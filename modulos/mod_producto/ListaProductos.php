@@ -259,6 +259,11 @@
                                 <li><a onclick="modalEstadoProductos();">Cambiar estado productos</a></li>
                             <?php
                             }
+                            if($ClasePermisos->getAccion("Crear", array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php'))==1){
+                            ?>
+                                <li><a onclick="crearHojaConteo();">Crear hoja de conteo</a></li>
+                            <?php
+                            }
                             ?>
                         </ul>
                         <?php

@@ -1,0 +1,280 @@
+<?php
+
+include_once $URLCom . '/clases/ClaseTFModelo.php';
+
+// @ Objetivo
+// La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
+// `stocksRegularizaciont` —la hoja— y `stocksRegularizacion` —sus productos—. Se crea, se rellena y
+// se da por terminada. Contar no cambia el stock del programa: el stock de cada producto se copia
+// al empezar el conteo, como la hoja de conteo de POSStock al generarse.
+//
+// Estados de la hoja: En creación, En conteo, Contada. De cada producto: Sin contar, Contado, Borrado.
+class ClaseHojasConteo extends TFModelo
+{
+    const HOJA_EN_CREACION = 'En creación';
+    const HOJA_EN_CONTEO = 'En conteo';
+    const HOJA_CONTADA = 'Contada';
+
+    public function hoja($id)
+    {
+        // @ Objetivo
+        // Leer la hoja.
+        // @ Devolvemos
+        //      array con la fila de la hoja, o null si no existe.
+        $filas = $this->consulta('SELECT * FROM stocksRegularizaciont WHERE id = ?', array((int) $id));
+        return empty($filas['datos']) ? null : $filas['datos'][0];
+    }
+
+    public function productos($id)
+    {
+        // @ Objetivo
+        // Los productos de la hoja que no están borrados, con su nombre, en el orden en que se pusieron.
+        $filas = $this->consulta(
+            'SELECT r.*, a.articulo_name FROM stocksRegularizacion r'
+            . ' JOIN articulos a ON a.idArticulo = r.idArticulo'
+            . ' WHERE r.idstocksRegularizaciont = ? AND r.estado <> ? ORDER BY r.id',
+            array((int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function hojas()
+    {
+        // @ Objetivo
+        // Las hojas, la más reciente primero, con cuántos productos tienen y cuántos están contados.
+        $filas = $this->consulta(
+            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado = ?) AS contados'
+            . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id'
+            . ' GROUP BY t.id ORDER BY t.id DESC',
+            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function crear($idTienda, $idUsuario, $idsProductos)
+    {
+        // @ Objetivo
+        // Crear una hoja a mano, en creación, con cada producto una vez y sin contar.
+        // @ Devolvemos
+        //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsProductos))));
+        if (count($ids) === 0) {
+            return $this->rechazo('No hay productos seleccionados para la hoja de conteo.');
+        }
+        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids) {
+            $hoja = $this->consultaDML(
+                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), ?, ?, ?, ?)',
+                array((int) $idTienda, (int) $idUsuario, 'A mano', self::HOJA_EN_CREACION)
+            );
+            if ($hoja === false) {
+                return false;
+            }
+            foreach ($ids as $idArticulo) {
+                $linea = $this->consultaDML(
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado) VALUES (?, ?, ?, ?, ?)',
+                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+                );
+                if ($linea === false) {
+                    return false;
+                }
+            }
+            return array('ok' => true, 'id' => $hoja['insert_id']);
+        });
+    }
+
+    public function quitar($id, $idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Quitar un producto de una hoja en creación: queda borrado, la fila no se borra.
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
+            return $this->rechazo('Solo se quitan productos de una hoja en creación.');
+        }
+        return $this->enTransaccion(function () use ($id, $idLinea, $idUsuario) {
+            $linea = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
+                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $id)
+            );
+            if ($linea === false || $linea['affected_rows'] !== 1) {
+                return false;
+            }
+            return $this->modificada($id, $idUsuario) ? array('ok' => true) : false;
+        });
+    }
+
+    public function empezar($id, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Empezar el conteo: guardar la hora y el stock que tiene el programa de cada producto en
+        // este momento, y pasar la hoja a conteo.
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
+            return $this->rechazo('Solo se empieza a contar una hoja en creación.');
+        }
+        if (count($this->productos($id)) === 0) {
+            return $this->rechazo('La hoja no tiene productos que contar.');
+        }
+        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario) {
+            $stock = $this->consultaDML(
+                'UPDATE stocksRegularizacion r LEFT JOIN articulosStocks s ON s.idArticulo = r.idArticulo AND s.idTienda = ?'
+                . ' SET r.stockActual = IFNULL(s.stockOn, 0), r.actualizado_en = NOW()'
+                . ' WHERE r.idstocksRegularizaciont = ? AND r.estado = ?',
+                array((int) $idTienda, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+            );
+            $hoja = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $id)
+            );
+            return ($stock === false || $hoja === false) ? false : array('ok' => true);
+        });
+    }
+
+    public function guardar($id, $fechaFinal, $contados, $idUsuario)
+    {
+        // @ Objetivo
+        // Guardar lo contado de cada producto y la hora de fin, en una hoja en conteo. Lo contado es
+        // un número, cero o más, o vacío si no se contó. Si algo no vale, no se guarda nada.
+        // @ Parametros
+        //      $fechaFinal -> string 'AAAA-MM-DD HH:MM', o vacía.
+        //      $contados -> array [idLinea => valor tecleado].
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CONTEO) {
+            return $this->rechazo('Solo se guarda lo contado de una hoja en conteo.');
+        }
+        $fin = null;
+        if (trim((string) $fechaFinal) !== '') {
+            $fecha = DateTime::createFromFormat('Y-m-d H:i', trim((string) $fechaFinal));
+            if ($fecha === false) {
+                return $this->rechazo('La hora de fin del conteo no es una fecha y hora válida.');
+            }
+            $fin = $fecha->format('Y-m-d H:i:00');
+        }
+        $valores = array();
+        foreach ((array) $contados as $idLinea => $valor) {
+            $valor = str_replace(',', '.', trim((string) $valor));
+            if ($valor === '') {
+                $valores[(int) $idLinea] = null;
+            } elseif (is_numeric($valor) && (float) $valor >= 0) {
+                $valores[(int) $idLinea] = (float) $valor;
+            } else {
+                return $this->rechazo('Lo contado tiene que ser un número, cero o más.');
+            }
+        }
+        return $this->enTransaccion(function () use ($id, $fin, $valores, $idUsuario) {
+            // El ayudante de la base envía un null como texto vacío: el vacío va escrito en la sentencia.
+            foreach ($valores as $idLinea => $valor) {
+                $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR);
+                $stockFinal = 'NULL';
+                if ($valor !== null) {
+                    $stockFinal = '?';
+                    array_unshift($parametros, $valor);
+                }
+                $linea = $this->consultaDML(
+                    'UPDATE stocksRegularizacion SET stockFinal = ' . $stockFinal . ', actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ? AND estado = ?',
+                    $parametros
+                );
+                if ($linea === false) {
+                    return false;
+                }
+            }
+            if ($fin === null) {
+                $hoja = $this->consultaDML(
+                    'UPDATE stocksRegularizaciont SET fechaFinal = NULL, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                    array((int) $idUsuario, (int) $id)
+                );
+            } else {
+                $hoja = $this->consultaDML(
+                    'UPDATE stocksRegularizaciont SET fechaFinal = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                    array($fin, (int) $idUsuario, (int) $id)
+                );
+            }
+            return $hoja === false ? false : array('ok' => true);
+        });
+    }
+
+    public function terminar($id, $idUsuario)
+    {
+        // @ Objetivo
+        // Dar la hoja por terminada: la diferencia de cada producto contado con el stock guardado al
+        // empezar, quién y la hora de fin. La hoja queda contada y ya no se edita.
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CONTEO) {
+            return $this->rechazo('Solo se da por terminada una hoja en conteo.');
+        }
+        if (empty($hoja['fechaFinal'])) {
+            return $this->rechazo('Falta la hora en que acabó el conteo.');
+        }
+        if ($hoja['fechaFinal'] < $hoja['fechaInicio']) {
+            return $this->rechazo('La hora de fin del conteo es anterior a la de inicio.');
+        }
+        if (strtotime($hoja['fechaFinal']) > time()) {
+            return $this->rechazo('La hora de fin del conteo es posterior a este momento.');
+        }
+        $contados = 0;
+        foreach ($this->productos($id) as $producto) {
+            if ($producto['stockFinal'] !== null) {
+                $contados++;
+            }
+        }
+        if ($contados === 0) {
+            return $this->rechazo('No hay ningún producto contado. Una hoja sin datos se anula.');
+        }
+        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
+            $lineas = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = ?, idUsuario = ?, estado = ?, actualizado_en = NOW()'
+                . ' WHERE idstocksRegularizaciont = ? AND estado = ? AND stockFinal IS NOT NULL',
+                array($hoja['fechaFinal'], (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+            );
+            $estado = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                array(self::HOJA_CONTADA, (int) $idUsuario, (int) $id)
+            );
+            return ($lineas === false || $estado === false) ? false : array('ok' => true);
+        });
+    }
+
+    private function modificada($id, $idUsuario)
+    {
+        // @ Objetivo
+        // Apuntar en la hoja el último cambio y quién lo hizo, como en los albaranes.
+        return $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+            array((int) $idUsuario, (int) $id)
+        ) !== false;
+    }
+
+    private function enTransaccion($trabajo)
+    {
+        // @ Objetivo
+        // Hacer el trabajo entero o nada. Si la conexión ya está dentro de una transacción, con un
+        // punto de guardado, para no confirmar la de quien llama; si no, con una propia.
+        $db = parent::getDbo();
+        $fila = $db->query('SELECT @@in_transaction')->fetch_row();
+        $dentro = $fila !== null && (int) $fila[0] === 1;
+        if ($dentro) {
+            $db->query('SAVEPOINT hoja_conteo');
+        } else {
+            $db->begin_transaction();
+        }
+        $resultado = $trabajo();
+        if ($resultado === false) {
+            if ($dentro) {
+                $db->query('ROLLBACK TO SAVEPOINT hoja_conteo');
+            } else {
+                $db->rollback();
+            }
+            return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $this->getFallo()['descripcion']);
+        }
+        if ($dentro) {
+            $db->query('RELEASE SAVEPOINT hoja_conteo');
+        } else {
+            $db->commit();
+        }
+        return $resultado;
+    }
+
+    private function rechazo($motivo)
+    {
+        return array('ok' => false, 'motivo' => $motivo);
+    }
+}

@@ -380,6 +380,51 @@ switch ($pulsado) {
         $respuesta['html'] = $modal;
         break;
 
+    // La hoja de conteo: cada orden pide su acción en la vista de la hoja, y el estado de la hoja
+    // decide si se atiende. Contar no cambia el stock del programa.
+    case 'crearHojaConteo':
+    case 'quitarProductoHojaConteo':
+    case 'empezarHojaConteo':
+    case 'guardarHojaConteo':
+    case 'terminarHojaConteo':
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        $accionesHoja = array(
+            'crearHojaConteo' => 'Crear',
+            'quitarProductoHojaConteo' => 'Crear',
+            'empezarHojaConteo' => 'Contar',
+            'guardarHojaConteo' => 'Contar',
+            'terminarHojaConteo' => 'Contar',
+        );
+        $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para esta acción de la hoja de conteo.');
+            break;
+        }
+        $CHojas = new ClaseHojasConteo();
+        $idTiendaHoja = $_SESSION['tiendaTpv']['idTienda'];
+        $idUsuarioHoja = $_SESSION['usuarioTpv']['id'];
+        $idHoja = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        switch ($pulsado) {
+            case 'crearHojaConteo':
+                $seleccion = isset($_SESSION['productos_seleccionados']) ? $_SESSION['productos_seleccionados'] : array();
+                $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, $seleccion);
+                break;
+            case 'quitarProductoHojaConteo':
+                $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
+                break;
+            case 'empezarHojaConteo':
+                $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja);
+                break;
+            case 'guardarHojaConteo':
+                $respuesta = $CHojas->guardar($idHoja, isset($_POST['fechaFinal']) ? $_POST['fechaFinal'] : '',
+                    isset($_POST['contado']) ? $_POST['contado'] : array(), $idUsuarioHoja);
+                break;
+            case 'terminarHojaConteo':
+                $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
+                break;
+        }
+        break;
+
     case 'modalEstadoProductos':
         $productos = $_SESSION['productos_seleccionados'];
         $posibles_estados = $NCArticulo->posiblesEstados('articulos');

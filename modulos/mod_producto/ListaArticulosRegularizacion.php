@@ -4,6 +4,10 @@ include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include './clases/ClaseRegularizaciones.php';
 $alArticulo = new alArticulosRegularizacion();
 $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
+// Las hojas de conteo, arriba; los ajustes antiguos —las regularizaciones hechas desde la ficha—, debajo.
+include_once './clases/ClaseHojasConteo.php';
+$CHojas = new ClaseHojasConteo();
+$hojas = $CHojas->hojas();
 ?>
 <!DOCTYPE html>
 <html>
@@ -27,7 +31,7 @@ $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_EST
     <div class="container">
         <div class="row">
             <div class="col-md-12 text-center">
-                <h2> Productos: Pendientes de regularizar stock </h2>
+                <h2> Hojas de conteo </h2>
             </div>
             <div class="col-sm-2">
                 <div class="nav">
@@ -37,7 +41,39 @@ $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_EST
 
             </div>
             <div class="col-md-10">
-                <!-- TABLA DE PRODUCTOS -->
+                <!-- LAS HOJAS DE CONTEO -->
+                <div>
+                    <table class="table table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th>Nº</th>
+                                <th>Fecha</th>
+                                <th>Tipo</th>
+                                <th>Estado</th>
+                                <th>Productos</th>
+                                <th>Contados</th>
+                                <th>Inicio del conteo</th>
+                                <th>Fin del conteo</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <?php foreach ($hojas as $hoja) { ?>
+                            <tr>
+                                <td><?php echo (int) $hoja['id']; ?></td>
+                                <td><?php echo htmlspecialchars((string) $hoja['Fecha']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $hoja['tipoConteo']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $hoja['estado']); ?></td>
+                                <td><?php echo (int) $hoja['productos']; ?></td>
+                                <td><?php echo (int) $hoja['contados']; ?></td>
+                                <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
+                                <td><a class="btn btn-sm btn-default" href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Abrir</a></td>
+                            </tr>
+                        <?php } ?>
+                    </table>
+                </div>
+                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto -->
+                <h3> Ajustes antiguos </h3>
                 <div>
                     <form action="ordenar">
                     </form>

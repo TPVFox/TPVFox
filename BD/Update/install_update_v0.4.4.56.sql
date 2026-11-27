@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS `stocksRegularizaciont` (
   `idpedpro`          int(11)     DEFAULT NULL,
   `fechaTurno`        date        DEFAULT NULL,
   `turno`             varchar(12) DEFAULT NULL,
-  `estado`            varchar(12) NOT NULL DEFAULT 'Abierta',
+  `fechaInicio`       datetime    DEFAULT NULL,
+  `fechaFinal`        datetime    DEFAULT NULL,
+  `estado`            varchar(12) NOT NULL DEFAULT 'En creación',
   `fechaModificacion` datetime    DEFAULT NULL,
   `modify_by`         int(11)     DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -26,6 +28,12 @@ CREATE TABLE IF NOT EXISTS `stocksRegularizaciont` (
   CONSTRAINT `stocksregularizaciont_idusuario_foreign` FOREIGN KEY (`idUsuario`) REFERENCES `usuarios` (`id`),
   CONSTRAINT `stocksregularizaciont_idpedpro_foreign` FOREIGN KEY (`idpedpro`) REFERENCES `pedprot` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+
+-- Si la tabla ya existía de una aplicación anterior de este fichero, las columnas del conteo.
+ALTER TABLE `stocksRegularizaciont`
+  ADD COLUMN IF NOT EXISTS `fechaInicio` datetime DEFAULT NULL AFTER `turno`,
+  ADD COLUMN IF NOT EXISTS `fechaFinal`  datetime DEFAULT NULL AFTER `fechaInicio`,
+  MODIFY `estado` varchar(12) NOT NULL DEFAULT 'En creación';
 
 -- Los productos de la hoja: la hoja y el porqué, vacíos en las regularizaciones hechas desde la ficha.
 ALTER TABLE `stocksRegularizacion`

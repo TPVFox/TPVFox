@@ -1346,3 +1346,71 @@ function redirecionarMayor(idArticulo,adonde){
     }
 
 }
+
+// ---------------------------------------------------------------------------
+// La hoja de conteo
+// ---------------------------------------------------------------------------
+
+function peticionHojaConteo(parametros, alTerminar) {
+	// @ Objetivo: enviar una orden de la hoja de conteo y, si va bien, seguir; si no, decir por qué
+	console.log('Hoja de conteo: ' + parametros.pulsado);
+	$.ajax({
+		data: parametros,
+		url: 'tareas.php',
+		type: 'post',
+		success: function (response) {
+			var resultado = JSON.parse(response);
+			if (!resultado.ok) {
+				$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');
+				$('#avisoHojaConteo .alert').text(resultado.motivo);
+				return;
+			}
+			alTerminar(resultado);
+		},
+		error: function () {
+			$('#avisoHojaConteo').html('<div class="alert alert-danger">No se pudo comunicar con el servidor.</div>');
+		}
+	});
+}
+
+function crearHojaConteo() {
+	// @ Objetivo: crear una hoja de conteo con los productos seleccionados del listado, y abrirla
+	peticionHojaConteo({ pulsado: 'crearHojaConteo' }, function (resultado) {
+		window.location.href = 'hojaConteo.php?id=' + resultado.id;
+	});
+}
+
+function quitarProductoHojaConteo(idHoja, idLinea) {
+	peticionHojaConteo({ pulsado: 'quitarProductoHojaConteo', id: idHoja, idLinea: idLinea }, function () {
+		location.reload();
+	});
+}
+
+function empezarHojaConteo(idHoja) {
+	// @ Objetivo: empezar el conteo; el programa guarda la hora y el stock de cada producto
+	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja }, function () {
+		location.reload();
+	});
+}
+
+function noQuedaHojaConteo(idLinea) {
+	$('input[data-linea="' + idLinea + '"]').val('0');
+}
+
+function guardarHojaConteo(idHoja, terminar) {
+	// @ Objetivo: guardar lo contado y la hora de fin; con «Dar por terminada», después terminarla
+	var contado = {};
+	$('.contadoHojaConteo').each(function () {
+		contado[$(this).data('linea')] = $(this).val();
+	});
+	var fechaFinal = String($('#fechaFinalHojaConteo').val() || '').replace('T', ' ');
+	peticionHojaConteo({ pulsado: 'guardarHojaConteo', id: idHoja, fechaFinal: fechaFinal, contado: contado }, function () {
+		if (!terminar) {
+			location.reload();
+			return;
+		}
+		peticionHojaConteo({ pulsado: 'terminarHojaConteo', id: idHoja }, function () {
+			location.reload();
+		});
+	});
+}

@@ -26,7 +26,11 @@
         <accion nombre="verWebEnProducto" descripcion="Ver el Producto de Web" permiso="0"></accion>
         <accion nombre="eliminarRefWebDeProducto" descripcion="Eliminar referencia a web de un producto" permiso="0"></accion>
     </vista>
-    <vista nombre="ListaArticulosRegularizacion.php" descripcion="Articulos con stock regularizable" permiso="1">
+    <vista nombre="hojaConteo.php" descripcion="Hoja de conteo" permiso="1">
+        <accion nombre="Crear" descripcion="Crear hojas de conteo y quitar sus productos" permiso="0"></accion>
+        <accion nombre="Contar" descripcion="Empezar, rellenar y terminar el conteo de una hoja" permiso="0"></accion>
+    </vista>
+    <vista nombre="ListaArticulosRegularizacion.php" descripcion="Hojas de conteo" permiso="1">
     </vista>
 
 </modulo>
