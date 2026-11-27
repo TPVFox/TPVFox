@@ -639,6 +639,12 @@ function validarEntradaNombre(caja){
 }
 
 function seleccionProveedor(dedonde,idproveedor){
+	if (dedonde === 'hojaConteo') {
+		// Desde la hoja de conteo, el proveedor elegido añade sus productos a la hoja.
+		cerrarPopUp();
+		anadirProveedorHojaConteo(idproveedor);
+		return;
+	}
 	console.log('Estoy en seleccionar nuevo proveedor para producto:'+producto.idArticulo);
 	var parametros = {
 		"pulsado" 		: 'obtenerCostesProveedor',
@@ -1422,15 +1428,63 @@ function nuevaHojaConteo() {
 	});
 }
 
-function anadirProductosHojaConteo(idHoja) {
-	// @ Objetivo: añadir a la hoja los productos de una familia o de unos identificadores, como la hoja de conteo de informes
+function anadirProductosHojaConteo(metodo) {
+	// @ Objetivo: añadir a la hoja en bloque, como la hoja de conteo de informes: los productos de unos
+	// identificadores (metodo 'ids') o de una familia (metodo 'familia')
+	var parametros = {
+		pulsado: 'anadirProductosHojaConteo',
+		id: idHojaConteo,
+		solo_activos: $('#soloActivosHojaConteo').is(':checked') ? '1' : '0'
+	};
+	if (metodo === 'familia') {
+		parametros.id_familia = $('#familiaHojaConteo').val();
+	} else {
+		parametros.ids_articulos = $('#idsHojaConteo').val();
+	}
+	peticionHojaConteo(parametros, function () {
+		location.reload();
+	});
+}
+
+function anadirProveedorHojaConteo(idProveedor) {
+	// @ Objetivo: añadir a la hoja los productos de un proveedor
+	console.log('Hoja de conteo: productos del proveedor ' + idProveedor);
 	peticionHojaConteo({
 		pulsado: 'anadirProductosHojaConteo',
-		id: idHoja,
-		id_familia: $('#familiaHojaConteo').val(),
-		ids_articulos: $('#idsHojaConteo').val(),
+		id: idHojaConteo,
+		id_proveedor: idProveedor,
 		solo_activos: $('#soloActivosHojaConteo').is(':checked') ? '1' : '0'
 	}, function () {
+		location.reload();
+	});
+}
+
+function anadirUnProductoHojaConteo(idArticulo) {
+	// @ Objetivo: añadir a la hoja el producto encontrado con la fila de entrada
+	console.log('Hoja de conteo: añadir el producto ' + idArticulo);
+	peticionHojaConteo({
+		pulsado: 'anadirProductosHojaConteo',
+		id: idHojaConteo,
+		ids_articulos: idArticulo,
+		solo_activos: '0'
+	}, function () {
+		location.reload();
+	});
+}
+
+function escribirProductoSeleccionado(campo, cref, cdetalle, ctipoIva, ccodebar, ultimoCoste, id) {
+	// @ Objetivo: el producto elegido en el modal «Listado productos encontrados», que es el de los
+	// documentos de compras; en la hoja de conteo se añade a la hoja
+	cerrarPopUp();
+	anadirUnProductoHojaConteo(id);
+}
+
+function borrarAjusteAntiguo(idLinea) {
+	// @ Objetivo: dejar «Borrado» un ajuste antiguo de la lista de hojas de conteo, tras confirmarlo
+	if (!confirm('¿Borrar este ajuste antiguo?')) {
+		return;
+	}
+	peticionHojaConteo({ pulsado: 'borrarAjusteAntiguo', idLinea: idLinea }, function () {
 		location.reload();
 	});
 }

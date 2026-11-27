@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Las cajas de la hoja de conteo (hojaConteo.php), aparte de parametros.xml porque tienen los nombres de las
+cajas de albaranes, facturas y pedidos de compras, y una de ellas (cajaReferencia) ya la usa la ficha del producto.
+-->
+<parametros>
+	<cajas_input data-obj="id_input">
+		<!-- La fila de entrada de los productos, como en los documentos de compras -->
+		<caja_input>
+			<nombre id_input="idArticulo">cajaidArticulo</nombre>
+			<teclas>
+				<action tecla="13">AccionBuscarProductos</action>
+				<action tecla="9">AccionBuscarProductos</action>
+				<action tecla="39">Saltar_Siguiente</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo">a.idArticulo</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="Referencia">cajaReferencia</nombre>
+			<teclas>
+				<action tecla="13">AccionBuscarProductos</action>
+				<action tecla="9">AccionBuscarProductos</action>
+				<action tecla="37">Saltar_Anterior</action>
+				<action tecla="39">Saltar_Siguiente</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo">at.crefTienda</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="Codbarras">cajaCodBarras</nombre>
+			<teclas>
+				<action tecla="13">AccionBuscarProductos</action>
+				<action tecla="9">AccionBuscarProductos</action>
+				<action tecla="37">Saltar_Anterior</action>
+				<action tecla="39">Saltar_Siguiente</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo">ac.codBarras</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="Descripcion">cajaDescripcion</nombre>
+			<teclas>
+				<action tecla="13">AccionBuscarProductos</action>
+				<action tecla="37">Saltar_Anterior</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo">a.articulo_name</parametro>
+			</parametros>
+		</caja_input>
+		<!-- El modal «Listado productos encontrados» -->
+		<caja_input>
+			<nombre id_input="cajaBusqueda">cajaBusquedaproductos</nombre>
+			<teclas>
+				<action tecla="13">AccionBuscarProductos</action>
+				<action tecla="40">mover_down</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo">a.articulo_name</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="N_">idN</nombre>
+			<teclas>
+				<action tecla="40">mover_down</action>
+				<action tecla="38">mover_up</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+				<parametro nombre="campo"></parametro>
+				<parametro nombre="prefijo">N_</parametro>
+			</parametros>
+			<after>
+				<estado>Si</estado>
+			</after>
+			<before>
+				<estado>Si</estado>
+			</before>
+		</caja_input>
+		<!-- Añadir en bloque: los identificadores y el proveedor -->
+		<caja_input>
+			<nombre id_input="idsHojaConteo">cajaIdsHojaConteo</nombre>
+			<teclas>
+				<action tecla="13">anadirIdsHojaConteo</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="id_proveedor">cajaIdProveedor</nombre>
+			<teclas>
+				<action tecla="13">buscarProveedorHojaConteo</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="Proveedor">cajaProveedor</nombre>
+			<teclas>
+				<action tecla="13">buscarProveedorHojaConteo</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+			</parametros>
+		</caja_input>
+		<caja_input>
+			<nombre id_input="cajaBusquedaproveedor">cajaBusquedaproveedor</nombre>
+			<teclas>
+				<action tecla="13">buscarProveedor</action>
+				<action tecla="40">mover_down</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">hojaConteo</parametro>
+			</parametros>
+		</caja_input>
+	</cajas_input>
+</parametros>

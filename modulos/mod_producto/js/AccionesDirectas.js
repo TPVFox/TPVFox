@@ -165,9 +165,36 @@ function controladorAcciones(caja, accion, tecla) {
     case "buscarProveedor":
       // Solo venimos a esta accion cuando pulsamos intro cajaBusquedaproveedor
       // entonce enviamos dedonde=popup, el buscar=Valor cja... que puede ser vacio..
+      // Desde la hoja de conteo mandamos hojaConteo, para que el proveedor elegido añada sus productos.
       var buscar = caja.darValor();
       var dedonde = "popup";
+      if (typeof caja.darParametro === "function" && caja.darParametro("dedonde") === "hojaConteo") {
+        dedonde = "hojaConteo";
+      }
       BuscarProveedor(dedonde, buscar);
+      break;
+
+    case "buscarProveedorHojaConteo":
+      // Hoja de conteo: con el ID del proveedor añadimos sus productos; con el nombre, lo buscamos.
+      var idProveedor = $("#id_proveedor").val();
+      if (idProveedor !== "") {
+        anadirProveedorHojaConteo(idProveedor);
+      } else {
+        BuscarProveedor("hojaConteo", $("#Proveedor").val());
+      }
+      break;
+
+    case "anadirIdsHojaConteo":
+      anadirProductosHojaConteo("ids");
+      break;
+
+    case "Saltar_Siguiente":
+      // Fila de entrada de la hoja de conteo: a la caja de la derecha.
+      $("#" + caja.id_input).closest(".form-group").next().find("input").focus();
+      break;
+
+    case "Saltar_Anterior":
+      $("#" + caja.id_input).closest(".form-group").prev().find("input").focus();
       break;
 
     case "mover_down":
@@ -210,6 +237,10 @@ function after_constructor(padre_caja, event) {
   if (padre_caja.id_input.indexOf("pvpRecomendado") > -1) {
     padre_caja.id_input = event.target.id;
   }
+  if (padre_caja.parametros && padre_caja.parametros.prefijo) {
+    // Es una fila de un listado del modal (N_0, N_1...): tomamos su id.
+    padre_caja.id_input = event.target.id;
+  }
   return padre_caja;
 }
 
@@ -221,5 +252,65 @@ function before_constructor(caja) {
   if (caja.id_input.indexOf("pvpRecomendado_") > -1) {
     caja.fila = caja.id_input.slice(15);
   }
+  if (caja.parametros && caja.parametros.prefijo) {
+    // La fila del listado del modal, para subir y bajar con las flechas.
+    caja.fila = caja.id_input.slice(caja.parametros.prefijo.length);
+  }
   return caja;
+}
+
+// ---------------------------------  Hoja de conteo: la fila de entrada de productos ------------------------------ //
+
+function AccionBuscarProductos(caja, tecla) {
+  // @ Objetivo:
+  //  Buscar un producto desde las cajas de la fila de entrada de la hoja de conteo, como en albaranes,
+  //  facturas y pedidos de compras: con un resultado se añade a la hoja, y con varios se abre el modal
+  //  «Listado productos encontrados» para elegirlo.
+  var idcaja = caja.id_input;
+  var busqueda = caja.darValor();
+  if (busqueda === "" && idcaja !== "Descripcion" && idcaja !== "cajaBusqueda") {
+    // Sin nada que buscar, pasamos a la caja siguiente.
+    $("#" + idcaja).closest(".form-group").next().find("input").focus();
+    return;
+  }
+  var parametros = {
+    pulsado: "buscarProductosHojaConteo",
+    id: idHojaConteo,
+    id_input: caja.name_cja,
+    valorCampo: busqueda,
+    campo: caja.darParametro("campo"),
+    idcaja: idcaja,
+    dedonde: caja.darParametro("dedonde"),
+  };
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    beforeSend: function () {
+      console.log("*********  Envio datos para Buscar Producto en la hoja de conteo  ****************");
+    },
+    success: function (response) {
+      console.log("******** Respuesta de buscarProductosHojaConteo *********");
+      var resultado = $.parseJSON(response);
+      if (resultado.ok === false) {
+        $("#avisoHojaConteo").html('<div class="alert alert-danger"></div>');
+        $("#avisoHojaConteo .alert").text(resultado.motivo);
+        return;
+      }
+      if (resultado.Nitems === 1 && idcaja !== "cajaBusqueda") {
+        if (resultado["datos"][0]["estadoTabla"] == "Baja") {
+          alert("Este producto no se puede añadir ya que el estado del producto es BAJA");
+        } else {
+          anadirUnProductoHojaConteo(resultado["datos"][0]["idArticulo"]);
+        }
+      } else if (typeof resultado.html !== "undefined") {
+        abrirModal("Listado productos encontrados ", resultado.html);
+        if (idcaja === "cajaBusqueda" && resultado.Nitems > 0) {
+          $("#N_0").focus();
+        } else {
+          focusAlLanzarModal("cajaBusqueda");
+        }
+      }
+    },
+  });
 }

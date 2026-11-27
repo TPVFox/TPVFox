@@ -385,6 +385,7 @@ switch ($pulsado) {
     case 'crearHojaConteo':
     case 'nuevaHojaConteo':
     case 'anadirProductosHojaConteo':
+    case 'buscarProductosHojaConteo':
     case 'quitarProductoHojaConteo':
     case 'empezarHojaConteo':
     case 'guardarHojaConteo':
@@ -394,6 +395,7 @@ switch ($pulsado) {
             'crearHojaConteo' => 'Crear',
             'nuevaHojaConteo' => 'Crear',
             'anadirProductosHojaConteo' => 'Crear',
+            'buscarProductosHojaConteo' => 'Crear',
             'quitarProductoHojaConteo' => 'Crear',
             'empezarHojaConteo' => 'Contar',
             'guardarHojaConteo' => 'Contar',
@@ -419,9 +421,21 @@ switch ($pulsado) {
             case 'anadirProductosHojaConteo':
                 // Los productos se eligen con el método de la hoja de conteo de informes: una familia,
                 // unos identificadores y solo los activos. Su consulta se reutiliza tal cual.
-                // Sin familia ni identificadores, la consulta daría el catálogo entero: no se atiende.
+                // Por proveedor, sus productos se buscan con la consulta de POSStock y pasan como identificadores.
+                // Sin familia, identificadores ni proveedor, la consulta daría el catálogo entero: no se atiende.
+                $idProveedorHoja = (int) (isset($_POST['id_proveedor']) ? $_POST['id_proveedor'] : 0);
+                if ($idProveedorHoja > 0) {
+                    include_once $URLCom . '/modulos/mod_informes/clases/PosstockQueryRepository.php';
+                    $deProveedor = (new PosstockQueryRepository($BDTpv))->queryIdsArticulosByProveedoresTodos((string) $idProveedorHoja);
+                    if (isset($deProveedor['error']) || count($deProveedor) === 0) {
+                        $respuesta = array('ok' => false, 'motivo' => 'Ese proveedor no tiene productos.');
+                        break;
+                    }
+                    $_POST['ids_articulos'] = implode(',', array_column($deProveedor, 'idArticulo'));
+                    $_POST['id_familia'] = 0;
+                }
                 if (trim(isset($_POST['ids_articulos']) ? $_POST['ids_articulos'] : '') === '' && (int) (isset($_POST['id_familia']) ? $_POST['id_familia'] : 0) === 0) {
-                    $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o escribe los identificadores de los productos.');
+                    $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o un proveedor, o escribe los identificadores de los productos.');
                     break;
                 }
                 $respuesta = array();
@@ -431,6 +445,15 @@ switch ($pulsado) {
                 } else {
                     $respuesta = $CHojas->anadir($idHoja, array_column($respuesta['filas'], 'idArticulo'), $idTiendaHoja, $idUsuarioHoja);
                 }
+                break;
+            case 'buscarProductosHojaConteo':
+                // La búsqueda de la fila de entrada, la misma de albaranes, facturas y pedidos de compras:
+                // con un resultado lo devuelve, y con varios, el listado del modal. La hoja no tiene proveedor.
+                include_once $URLCom . '/modulos/mod_compras/funciones.php';
+                $_POST['idProveedor'] = 0;
+                $_POST['dedonde'] = 'hojaConteo';
+                $respuesta = array();
+                include $URLCom . '/modulos/mod_compras/tareas/buscarProducto.php';
                 break;
             case 'quitarProductoHojaConteo':
                 $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
@@ -446,6 +469,16 @@ switch ($pulsado) {
                 $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
                 break;
         }
+        break;
+
+    case 'borrarAjusteAntiguo':
+        // Un ajuste antiguo de la lista de hojas queda «Borrado», con la acción Borrar de la lista.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para borrar ajustes antiguos.');
+            break;
+        }
+        $respuesta = (new ClaseHojasConteo())->borrarAjusteAntiguo(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0);
         break;
 
     case 'modalEstadoProductos':

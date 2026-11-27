@@ -38,17 +38,43 @@ class ClaseHojasConteo extends TFModelo
         return empty($filas['datos']) ? array() : $filas['datos'];
     }
 
-    public function hojas()
+    public function hojas($filtro = '', $filtroParams = array(), $limite = '')
     {
         // @ Objetivo
         // Las hojas, la más reciente primero, con cuántos productos tienen y cuántos están contados.
+        // @ Parametros
+        // $filtro, $filtroParams y $limite -> el WHERE, sus valores y el LIMIT del paginado de los listados.
         $filas = $this->consulta(
             'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado = ?) AS contados'
-            . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id'
-            . ' GROUP BY t.id ORDER BY t.id DESC',
-            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+            . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
+            . $filtro . ' GROUP BY t.id ORDER BY t.id DESC' . $limite,
+            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO), $filtroParams)
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function contarHojas($filtro = '', $filtroParams = array())
+    {
+        // @ Objetivo
+        // Cuántas hojas hay con el filtro del paginado.
+        $filas = $this->consulta('SELECT COUNT(*) AS total FROM stocksRegularizaciont t ' . $filtro, $filtroParams);
+        return empty($filas['datos']) ? 0 : (int) $filas['datos'][0]['total'];
+    }
+
+    public function borrarAjusteAntiguo($idLinea)
+    {
+        // @ Objetivo
+        // Dejar «Borrado» un ajuste antiguo: una regularización activa que no es de ninguna hoja.
+        // La fila no se borra.
+        $linea = $this->consultaDML(
+            'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW()'
+            . ' WHERE id = ? AND estado = ? AND idstocksRegularizaciont IS NULL',
+            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        if ($linea === false || $linea['affected_rows'] !== 1) {
+            return $this->rechazo('Solo se borra un ajuste antiguo activo.');
+        }
+        return array('ok' => true);
     }
 
     public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false)

@@ -6,9 +6,21 @@ $alArticulo = new alArticulosRegularizacion();
 $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
 // Las hojas de conteo, arriba; los ajustes antiguos —las regularizaciones hechas desde la ficha—, debajo.
 include_once './clases/ClaseHojasConteo.php';
+include_once $URLCom . '/plugins/paginacion/ClasePaginacion.php';
 $CHojas = new ClaseHojasConteo();
-$hojas = $CHojas->hojas();
+// ===========    Paginacion y filtro por estado, como en los listados  ====================== //
+$NPaginado = new PluginClasePaginacion(__FILE__);
+$NPaginado->SetCampoFiltro('t.estado');
+$filtro = $NPaginado->GetFiltroWhere();
+$filtroParams = $NPaginado->GetFiltroParams();
+$NPaginado->SetCantidadRegistros($CHojas->contarHojas($filtro, $filtroParams));
+$htmlPG = $NPaginado->htmlPaginado();
+$estadosHojas = array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA);
+$htmlFiltrar = $NPaginado->htmlFiltrar($estadosHojas, 'Filtrar por estado');
+$hojas = $CHojas->hojas($filtro, $filtroParams, $NPaginado->GetLimitConsulta());
+// =================================================== //
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+$puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 ?>
 <!DOCTYPE html>
@@ -59,6 +71,8 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                     </p>
                 <?php } ?>
                 <div>
+                    <?php echo $htmlFiltrar; ?>
+                    <?php echo $htmlPG; ?>
                     <table class="table table-bordered table-hover">
                         <thead>
                             <tr>
@@ -88,7 +102,8 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                         <?php } ?>
                     </table>
                 </div>
-                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto -->
+                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto; sin ninguno, no sale -->
+                <?php if (!empty($Productos)) { ?>
                 <h3> Ajustes antiguos </h3>
                 <div>
                     <form action="ordenar">
@@ -124,7 +139,12 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                                     <td><?php echo $producto['idUsuario']; ?></td>
                                     <td><?php echo $producto['idAlbaran']; ?></td>
                                     <td><?php echo $producto['estado']; ?></td>
-                                    <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button></td>
+                                    <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button>
+                                        <?php if ($puedeBorrarAjuste) { ?>
+                                            <a class="glyphicon glyphicon-trash" title="Borrar el ajuste"
+                                                onclick="borrarAjusteAntiguo(<?php echo (int) $producto['id']; ?>)"></a>
+                                        <?php } ?>
+                                    </td>
                                 </tr>
                         <?php
                             }
@@ -132,6 +152,7 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                         ?>
                     </table>
                 </div>
+                <?php } ?>
             </div>
         </div>
     </div>

@@ -1,6 +1,10 @@
 <?php
 $respuesta 		= array();
 $dedonde 		= 'producto';
+if (isset($_POST['dedonde']) && $_POST['dedonde'] === 'hojaConteo') {
+	// Desde la hoja de conteo: el proveedor elegido añade sus productos a la hoja.
+	$dedonde = 'hojaConteo';
+}
 $busqueda =  $_POST['busqueda']; // Este valor puede venir vacio , por lo que...
 $DescartIdsProv = isset($_POST['idsProveedores']) ? $_POST['idsProveedores'] : array(); // Descartamos los ids de los proveedores que ya tiene
 // el producto, para que no pueda seleccionarlo.
