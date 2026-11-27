@@ -8,6 +8,8 @@ $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_EST
 include_once './clases/ClaseHojasConteo.php';
 $CHojas = new ClaseHojasConteo();
 $hojas = $CHojas->hojas();
+$puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+$seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 ?>
 <!DOCTYPE html>
 <html>
@@ -42,6 +44,17 @@ $hojas = $CHojas->hojas();
             </div>
             <div class="col-md-10">
                 <!-- LAS HOJAS DE CONTEO -->
+                <div id="avisoHojaConteo"></div>
+                <?php if ($puedeCrearHoja) { ?>
+                    <p>
+                        <?php if ($seleccionados > 0) { ?>
+                            <button type="button" class="btn btn-primary" onclick="crearHojaConteo();">Crear hoja de conteo con los <?php echo (int) $seleccionados; ?> productos seleccionados</button>
+                        <?php } else { ?>
+                            Para crear una hoja de conteo, selecciona los productos en el
+                            <a href="ListaProductos.php">listado de productos</a> y vuelve aquí, o usa allí «Crear hoja de conteo».
+                        <?php } ?>
+                    </p>
+                <?php } ?>
                 <div>
                     <table class="table table-bordered table-hover">
                         <thead>
