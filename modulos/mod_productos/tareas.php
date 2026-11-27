@@ -69,7 +69,7 @@ try {
             $stocksumar  = floatval($stockReal) - $Producto['stocks']['stockOn'];
             $idTienda    = isset($_SESSION['tiendaTpv']) ? $_SESSION['tiendaTpv']['idTienda'] : 1;
             $idUsuario   = isset($_SESSION['usuarioTpv']) ? $_SESSION['usuarioTpv']['id'] : 0;
-            $respuesta['cambioStock'] = alArticulosStocks::regularizaStock($idArticulo, $idTienda, $stocksumar, K_STOCKARTICULO_SUMA);
+            $respuesta['cambioStock'] = alArticulosStocks::regularizaStock($idArticulo, $idTienda, $stocksumar, $idUsuario);
             $datos = [
                 'idArticulo'      => $idArticulo,
                 'idTienda'        => $idTienda,
