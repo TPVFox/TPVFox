@@ -17,6 +17,8 @@ $puedeCrear = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vista
 $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $enCreacion = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION;
 $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO;
+// Las familias, en el árbol que usa el filtro del listado de productos.
+$arbolFamilias = ($enCreacion && $puedeCrear) ? selectFamilias(0, '', array(), $BDTpv) : array();
 
 // La diferencia, con palabras: «Faltan 2», «Sobran 1» o «Coincide».
 function textoDiferenciaHojaConteo($diferencia)
@@ -74,6 +76,27 @@ function textoDiferenciaHojaConteo($diferencia)
                         <p><strong>Fin del conteo:</strong> <?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></p>
                     <?php } ?>
                 </div>
+                <?php if ($enCreacion && $puedeCrear) { ?>
+                    <!-- Añadir productos, con el método de la hoja de conteo de informes -->
+                    <div class="col-md-12">
+                        <div class="panel panel-default">
+                            <div class="panel-heading">Añadir productos</div>
+                            <div class="panel-body form-inline">
+                                <label for="familiaHojaConteo">Familia</label>
+                                <select class="form-control input-sm" id="familiaHojaConteo">
+                                    <option value="0">—</option>
+                                    <?php foreach ($arbolFamilias as $familia) { ?>
+                                        <option value="<?php echo (int) $familia['id']; ?>"><?php echo htmlspecialchars($familia['name']); ?></option>
+                                    <?php } ?>
+                                </select>
+                                <label for="idsHojaConteo">o identificadores</label>
+                                <input type="text" class="form-control input-sm" id="idsHojaConteo" placeholder="12, 15, 40">
+                                <label><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
+                                <button type="button" class="btn btn-sm btn-primary" onclick="anadirProductosHojaConteo(<?php echo (int) $hoja['id']; ?>)">Añadir a la hoja</button>
+                            </div>
+                        </div>
+                    </div>
+                <?php } ?>
                 <div class="col-md-12">
                     <table class="table table-bordered table-hover">
                         <thead>
@@ -115,6 +138,11 @@ function textoDiferenciaHojaConteo($diferencia)
                     </table>
                 </div>
                 <div class="col-md-12">
+                    <?php if (count($productos) > 0) { ?>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('normal')">Imprimir hoja</button>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega')">Imprimir hoja ciega</button>
+                        <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
+                    <?php } ?>
                     <?php if ($enCreacion && $puedeContar) { ?>
                         <button type="button" class="btn btn-primary" onclick="empezarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Empezar conteo</button>
                     <?php } ?>

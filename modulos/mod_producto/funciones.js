@@ -1414,3 +1414,42 @@ function guardarHojaConteo(idHoja, terminar) {
 		});
 	});
 }
+
+function nuevaHojaConteo() {
+	// @ Objetivo: crear una hoja de conteo vacía, como un albarán nuevo, y abrirla
+	peticionHojaConteo({ pulsado: 'nuevaHojaConteo' }, function (resultado) {
+		window.location.href = 'hojaConteo.php?id=' + resultado.id;
+	});
+}
+
+function anadirProductosHojaConteo(idHoja) {
+	// @ Objetivo: añadir a la hoja los productos de una familia o de unos identificadores, como la hoja de conteo de informes
+	peticionHojaConteo({
+		pulsado: 'anadirProductosHojaConteo',
+		id: idHoja,
+		id_familia: $('#familiaHojaConteo').val(),
+		ids_articulos: $('#idsHojaConteo').val(),
+		solo_activos: $('#soloActivosHojaConteo').is(':checked') ? '1' : '0'
+	}, function () {
+		location.reload();
+	});
+}
+
+function imprimirHojaConteo(modo) {
+	// @ Objetivo: imprimir la hoja para contar en papel, con el PDF de la hoja de conteo de informes
+	console.log('Hoja de conteo: imprimir ' + modo);
+	$.post('../mod_informes/tareas.php', {
+		pulsado: 'imprimirInventarioConteoPDF',
+		ids_articulos: idsProductosHojaConteo,
+		solo_activos: '0',
+		titulo: $('h2').first().text().trim(),
+		modo: modo
+	}, function (resp) {
+		if (resp.error) {
+			$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');
+			$('#avisoHojaConteo .alert').text(resp.error);
+		} else if (resp.url) {
+			window.open(resp.url, '_blank');
+		}
+	}, 'json');
+}

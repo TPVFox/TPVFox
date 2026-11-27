@@ -47,11 +47,14 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                 <div id="avisoHojaConteo"></div>
                 <?php if ($puedeCrearHoja) { ?>
                     <p>
+                        <button type="button" class="btn btn-primary" onclick="nuevaHojaConteo();">Nueva hoja de conteo</button>
+                    </p>
+                    <p>
                         <?php if ($seleccionados > 0) { ?>
-                            <button type="button" class="btn btn-primary" onclick="crearHojaConteo();">Crear hoja de conteo con los <?php echo (int) $seleccionados; ?> productos seleccionados</button>
+                            <button type="button" class="btn btn-default" onclick="crearHojaConteo();">Crear hoja de conteo con los <?php echo (int) $seleccionados; ?> productos seleccionados</button>
                         <?php } else { ?>
-                            Para crear una hoja de conteo, selecciona los productos en el
-                            <a href="ListaProductos.php">listado de productos</a> y vuelve aquí, o usa allí «Crear hoja de conteo».
+                            También se puede crear con los productos seleccionados en el
+                            <a href="ListaProductos.php">listado de productos</a>.
                         <?php } ?>
                     </p>
                 <?php } ?>

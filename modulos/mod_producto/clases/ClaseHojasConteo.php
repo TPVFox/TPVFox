@@ -51,14 +51,15 @@ class ClaseHojasConteo extends TFModelo
         return empty($filas['datos']) ? array() : $filas['datos'];
     }
 
-    public function crear($idTienda, $idUsuario, $idsProductos)
+    public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false)
     {
         // @ Objetivo
-        // Crear una hoja a mano, en creación, con cada producto una vez y sin contar.
+        // Crear una hoja a mano, en creación, con cada producto una vez y sin contar. Vacía, como un
+        // albarán nuevo, si se pide así: los productos se añaden después.
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsProductos))));
-        if (count($ids) === 0) {
+        if (count($ids) === 0 && !$vacia) {
             return $this->rechazo('No hay productos seleccionados para la hoja de conteo.');
         }
         return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids) {
@@ -79,6 +80,35 @@ class ClaseHojasConteo extends TFModelo
                 }
             }
             return array('ok' => true, 'id' => $hoja['insert_id']);
+        });
+    }
+
+    public function anadir($id, $idsProductos, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Añadir productos a una hoja en creación: los que no están ya, cada uno una vez, sin contar.
+        // @ Devolvemos
+        //      array ['ok' => true, 'anadidos' => n] o ['ok' => false, 'motivo' => ..].
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
+            return $this->rechazo('Solo se añaden productos a una hoja en creación.');
+        }
+        $yaEstan = array_map('intval', array_column($this->productos($id), 'idArticulo'));
+        $nuevos = array_values(array_diff(array_unique(array_filter(array_map('intval', (array) $idsProductos))), $yaEstan));
+        if (count($nuevos) === 0) {
+            return array('ok' => true, 'anadidos' => 0);
+        }
+        return $this->enTransaccion(function () use ($id, $nuevos, $idTienda, $idUsuario) {
+            foreach ($nuevos as $idArticulo) {
+                $linea = $this->consultaDML(
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado) VALUES (?, ?, ?, ?, ?)',
+                    array((int) $id, $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+                );
+                if ($linea === false) {
+                    return false;
+                }
+            }
+            return $this->modificada($id, $idUsuario) ? array('ok' => true, 'anadidos' => count($nuevos)) : false;
         });
     }
 

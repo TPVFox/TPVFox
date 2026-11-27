@@ -383,6 +383,8 @@ switch ($pulsado) {
     // La hoja de conteo: cada orden pide su acción en la vista de la hoja, y el estado de la hoja
     // decide si se atiende. Contar no cambia el stock del programa.
     case 'crearHojaConteo':
+    case 'nuevaHojaConteo':
+    case 'anadirProductosHojaConteo':
     case 'quitarProductoHojaConteo':
     case 'empezarHojaConteo':
     case 'guardarHojaConteo':
@@ -390,6 +392,8 @@ switch ($pulsado) {
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
+            'nuevaHojaConteo' => 'Crear',
+            'anadirProductosHojaConteo' => 'Crear',
             'quitarProductoHojaConteo' => 'Crear',
             'empezarHojaConteo' => 'Contar',
             'guardarHojaConteo' => 'Contar',
@@ -408,6 +412,25 @@ switch ($pulsado) {
             case 'crearHojaConteo':
                 $seleccion = isset($_SESSION['productos_seleccionados']) ? $_SESSION['productos_seleccionados'] : array();
                 $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, $seleccion);
+                break;
+            case 'nuevaHojaConteo':
+                $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, array(), true);
+                break;
+            case 'anadirProductosHojaConteo':
+                // Los productos se eligen con el método de la hoja de conteo de informes: una familia,
+                // unos identificadores y solo los activos. Su consulta se reutiliza tal cual.
+                // Sin familia ni identificadores, la consulta daría el catálogo entero: no se atiende.
+                if (trim(isset($_POST['ids_articulos']) ? $_POST['ids_articulos'] : '') === '' && (int) (isset($_POST['id_familia']) ? $_POST['id_familia'] : 0) === 0) {
+                    $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o escribe los identificadores de los productos.');
+                    break;
+                }
+                $respuesta = array();
+                include $URLCom . '/modulos/mod_informes/tareas/getArticulosConteoData.php';
+                if (isset($respuesta['error'])) {
+                    $respuesta = array('ok' => false, 'motivo' => $respuesta['error']);
+                } else {
+                    $respuesta = $CHojas->anadir($idHoja, array_column($respuesta['filas'], 'idArticulo'), $idTiendaHoja, $idUsuarioHoja);
+                }
                 break;
             case 'quitarProductoHojaConteo':
                 $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
