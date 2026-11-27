@@ -1,0 +1,57 @@
+-- Hojas de conteo: la tabla de la hoja y, en la de regularizaciones, la hoja a la que pertenece
+-- cada fila y por qué se cuenta el producto. El estado de las regularizaciones pasa de número a
+-- texto, como el resto de estados del programa.
+-- Repetible: se puede aplicar más de una vez. No inserta datos. De los que hay, solo convierte el
+-- estado: las regularizaciones de 1 pasan a «Activo» y las de 2 a «Borrado».
+-- Se instala junto con el programa que lee el estado en texto.
+
+-- La hoja de conteo: una fila por hoja. Sus productos van en `stocksRegularizacion`.
+CREATE TABLE IF NOT EXISTS `stocksRegularizaciont` (
+  `id`                int(11)     NOT NULL AUTO_INCREMENT,
+  `Fecha`             datetime    NOT NULL,
+  `idTienda`          int(11)     NOT NULL,
+  `idUsuario`         int(11)     NOT NULL,
+  `tipoConteo`        varchar(20) NOT NULL,
+  `idpedpro`          int(11)     DEFAULT NULL,
+  `fechaTurno`        date        DEFAULT NULL,
+  `turno`             varchar(12) DEFAULT NULL,
+  `estado`            varchar(12) NOT NULL DEFAULT 'Abierta',
+  `fechaModificacion` datetime    DEFAULT NULL,
+  `modify_by`         int(11)     DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `stocksregularizaciont_idtienda_foreign` (`idTienda`),
+  KEY `stocksregularizaciont_idusuario_foreign` (`idUsuario`),
+  KEY `stocksregularizaciont_idpedpro_foreign` (`idpedpro`),
+  CONSTRAINT `stocksregularizaciont_idtienda_foreign` FOREIGN KEY (`idTienda`) REFERENCES `tiendas` (`idTienda`),
+  CONSTRAINT `stocksregularizaciont_idusuario_foreign` FOREIGN KEY (`idUsuario`) REFERENCES `usuarios` (`id`),
+  CONSTRAINT `stocksregularizaciont_idpedpro_foreign` FOREIGN KEY (`idpedpro`) REFERENCES `pedprot` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci;
+
+-- Los productos de la hoja: la hoja y el porqué, vacíos en las regularizaciones hechas desde la ficha.
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `idstocksRegularizaciont` int(11) DEFAULT NULL AFTER `id`,
+  ADD COLUMN IF NOT EXISTS `porQue` varchar(60) DEFAULT NULL AFTER `idUsuario`;
+
+ALTER TABLE `stocksRegularizacion`
+  ADD INDEX IF NOT EXISTS `stocksregularizacion_idstocksregularizaciont_foreign` (`idstocksRegularizaciont`);
+
+ALTER TABLE `stocksRegularizacion`
+  ADD CONSTRAINT `stocksregularizacion_idstocksregularizaciont_foreign`
+  FOREIGN KEY IF NOT EXISTS (`idstocksRegularizaciont`) REFERENCES `stocksRegularizaciont` (`id`);
+
+-- Un producto de una hoja, sin contar todavía, no tiene cantidades, ni fecha, ni quién lo contó.
+ALTER TABLE `stocksRegularizacion`
+  MODIFY `fechaRegularizacion` datetime      NULL DEFAULT current_timestamp(),
+  MODIFY `stockActual`         decimal(17,6) DEFAULT NULL,
+  MODIFY `stockModif`          decimal(17,6) DEFAULT NULL,
+  MODIFY `stockFinal`          decimal(17,6) DEFAULT NULL,
+  MODIFY `idUsuario`           int(11)       DEFAULT NULL;
+
+-- El estado, en texto. Al cambiar el tipo, los números quedan como «1» y «2»; las dos sentencias
+-- siguientes los convierten. En una segunda aplicación no encuentran nada que convertir.
+ALTER TABLE `stocksRegularizacion`
+  MODIFY `estado` varchar(12) NOT NULL DEFAULT 'Activo';
+
+UPDATE `stocksRegularizacion` SET `estado` = 'Activo' WHERE `estado` = '1';
+
+UPDATE `stocksRegularizacion` SET `estado` = 'Borrado' WHERE `estado` = '2';

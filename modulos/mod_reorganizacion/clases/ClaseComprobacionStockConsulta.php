@@ -335,7 +335,7 @@ class ClaseComprobacionStockConsulta extends TFModelo
             SELECT DISTINCT idArticulo
             FROM stocksRegularizacion
             WHERE idArticulo IN ($idsCsv)
-              AND estado = 1
+              AND estado = 'Activo'
               AND fechaRegularizacion BETWEEN '$desde 00:00:00' AND '$hasta 23:59:59'
         ");
     }

@@ -20,8 +20,12 @@ define('K_STOCKARTICULO_REGULARIZA', 0);
 define('K_STOCKARTICULO_SUMA', 1);
 define('K_STOCKARTICULO_RESTA', -1);
 
-define('K_STOCKREGULARIZACION_ESTADO_ACTIVO', '1');
-define('K_STOCKREGULARIZACION_ESTADO_BORRADO', '2');
+// El estado de una regularización, en texto como el resto de estados. «Activo»: se aplicó al stock.
+// «Sin contar» y «Contado» son de los productos de una hoja de conteo, que no cambian el stock.
+define('K_STOCKREGULARIZACION_ESTADO_ACTIVO', 'Activo');
+define('K_STOCKREGULARIZACION_ESTADO_BORRADO', 'Borrado');
+define('K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR', 'Sin contar');
+define('K_STOCKREGULARIZACION_ESTADO_CONTADO', 'Contado');
 
 /**
  * Description of claseModelo
