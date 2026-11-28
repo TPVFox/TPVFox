@@ -417,12 +417,14 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
     $modelo = $conStock ? 'Con el stock' : 'Para contar';
     $html = '<table border="1" cellpadding="5" cellspacing="0" width="100%"><tr><td>'
         . '<font size="10"><b>Cómo contar</b></font><br/><font size="9">'
-        . '1. Comprueba la fecha y la hora de inicio. Si no son las de ahora, corrígelas.<br/>'
-        . '2. Cuenta en el orden de la hoja, sin mirar la pantalla.<br/>'
-        . '3. «Cuenta»: lo que vas sumando (3 + 4 + 2). «Total»: el número final.<br/>'
-        . '4. Si no hay, pon 0. Si una casilla no se puede rellenar, pon NA. Nada en blanco.<br/>'
-        . '5. Para corregir, tacha con una raya que deje leerlo y escribe al lado.<br/>'
-        . '6. Al acabar, apunta la hora de fin y firma.'
+        . '1. Escribe tu nombre en «Contado por».<br/>'
+        . '2. Comprueba la fecha y la hora de inicio. Si son las de ahora, pon NA en «Corregida»; si no, escribe en «Corregida» las buenas.<br/>'
+        . '3. Cuenta los productos en el orden de la hoja, uno a uno, sin mirar la pantalla.<br/>'
+        . '4. En «Cuenta», apunta lo que vas sumando (3 + 4 + 2). En «Total», el número final.<br/>'
+        . '5. Si no hay ninguno, pon 0 en «Total». Si no puedes contar un producto o no usas una casilla, pon NA. No dejes nada en blanco.<br/>'
+        . '6. Si te equivocas, tacha con una sola raya, que se pueda leer, y escribe al lado el número bueno.<br/>'
+        . '7. Al terminar, apunta la hora de fin y firma.<br/>'
+        . '8. Entrega la hoja al encargado.'
         . '</font></td></tr></table><br/>';
 
     $html .= '<table border="0" cellpadding="2" cellspacing="0" width="100%"><tr>'
