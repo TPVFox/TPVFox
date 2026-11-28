@@ -337,15 +337,16 @@ class ClaseHojasConteo extends TFModelo
         // de las hojas contadas de la tienda, en la hora de fin del conteo, y los ajustes antiguos activos
         // —las regularizaciones de la ficha, sin hoja—, en su fecha. Solo se enseñan: no entran en las cuentas.
         // @ Devolvemos
-        //      array de filas: idHoja (vacío en un ajuste), tipo, fecha, contado y diferencia.
+        //      array de filas: idHoja (vacío en un ajuste), tipo, fecha, contado, stockHoja —el del programa al
+        //      contar— y diferencia.
         $filas = $this->consulta(
-            'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado,'
+            'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockActual AS stockHoja,'
             . ' r.stockFinal - r.stockActual AS diferencia, r.id AS orden'
             . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
             . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
             . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
             . ' UNION ALL'
-            . ' SELECT NULL, ?, r.fechaRegularizacion, r.stockFinal, r.stockFinal - r.stockActual, r.id'
+            . ' SELECT NULL, ?, r.fechaRegularizacion, r.stockFinal, r.stockActual, r.stockFinal - r.stockActual, r.id'
             . ' FROM stocksRegularizacion r'
             . ' WHERE r.idArticulo = ? AND r.idTienda = ? AND r.idstocksRegularizaciont IS NULL AND r.estado = ?'
             . ' AND DATE(r.fechaRegularizacion) >= ? AND DATE(r.fechaRegularizacion) <= ?'
