@@ -263,7 +263,9 @@ class ClaseHojasConteo extends TFModelo
         if ($hoja['fechaFinal'] < $hoja['fechaInicio']) {
             return $this->rechazo('La hora de fin del conteo es anterior a la de inicio.');
         }
-        if (strtotime($hoja['fechaFinal']) > time()) {
+        // Con la hora de la base, la misma que escribe la de inicio: la de PHP puede ir en otra zona.
+        $ahora = $this->consulta('SELECT NOW() AS ahora');
+        if ($hoja['fechaFinal'] > $ahora['datos'][0]['ahora']) {
             return $this->rechazo('La hora de fin del conteo es posterior a este momento.');
         }
         $contados = 0;
