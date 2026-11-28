@@ -305,24 +305,24 @@ class ClaseHojasConteo extends TFModelo
         // Hacer el trabajo entero o nada. Si la conexión ya está dentro de una transacción, con un
         // punto de guardado, para no confirmar la de quien llama; si no, con una propia.
         $db = parent::getDbo();
-        $fila = $db->query('SELECT @@in_transaction')->fetch_row();
-        $dentro = $fila !== null && (int) $fila[0] === 1;
+        $fila = $this->consulta('SELECT @@in_transaction AS dentro');
+        $dentro = !empty($fila['datos']) && (int) $fila['datos'][0]['dentro'] === 1;
         if ($dentro) {
-            $db->query('SAVEPOINT hoja_conteo');
+            $db->savepoint('hoja_conteo');
         } else {
             $db->begin_transaction();
         }
         $resultado = $trabajo();
         if ($resultado === false) {
             if ($dentro) {
-                $db->query('ROLLBACK TO SAVEPOINT hoja_conteo');
+                $this->consultaDML('ROLLBACK TO SAVEPOINT hoja_conteo');
             } else {
                 $db->rollback();
             }
             return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $this->getFallo()['descripcion']);
         }
         if ($dentro) {
-            $db->query('RELEASE SAVEPOINT hoja_conteo');
+            $db->release_savepoint('hoja_conteo');
         } else {
             $db->commit();
         }
