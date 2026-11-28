@@ -420,7 +420,7 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
         . '1. Comprueba que la fecha y la hora de inicio de abajo son las de ahora. Si no, escribe las buenas en «Corregida».<br/>'
         . '2. Cuenta en el orden de la hoja, cada producto de una vez, sin mirar la pantalla.<br/>'
         . '3. En «Cuenta», lo que vayas contando: si un producto está en varios sitios, la suma (3 + 4 + 2). En «Total», el número final.<br/>'
-        . '4. No dejes ninguna casilla de «Total» en blanco. Si no hay, escribe 0; si no puedes contarlo, escribe NA.<br/>'
+        . '4. Ninguna casilla para rellenar se deja en blanco. Si no hay producto, escribe 0 en «Total». Si una casilla no se puede rellenar o no aplica —un producto que no puedes contar, una «Corregida» que no hace falta, una «Cuenta» que no usas—, escribe NA.<br/>'
         . '5. Si corriges un número, táchalo con una raya, de forma que lo tachado se siga leyendo, y escribe el bueno al lado.<br/>'
         . '6. Al acabar, apunta la hora de fin y firma.<br/>'
         . '7. Pasa al programa el «Total» de cada producto el mismo día, con la hora de fin, y guarda esta hoja.'
