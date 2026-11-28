@@ -311,7 +311,8 @@ function arbolFamiliasConteo($familias)
     // @ Parametros
     // $familias -> array de filas con idFamilia, familiaNombre y familiaPadre.
     // @ Devolvemos
-    // array idFamilia => nombre, nivel (0 la de arriba) y orden (su puesto al recorrer el árbol).
+    // array idFamilia => nombre, ruta (de la de arriba a ella, «Verdura › Hoja»), nivel (0 la de arriba) y orden
+    // (su puesto al recorrer el árbol).
     $hijos = array();
     $existe = array();
     foreach ($familias as $familia) {
@@ -322,7 +323,7 @@ function arbolFamiliasConteo($familias)
         $hijos[$padre][] = $familia;
     }
     $arbol = array();
-    $recorrer = function ($padre, $nivel) use (&$recorrer, &$arbol, $hijos) {
+    $recorrer = function ($padre, $nivel, $rutaPadre) use (&$recorrer, &$arbol, $hijos) {
         if (!isset($hijos[$padre])) {
             return;
         }
@@ -332,11 +333,12 @@ function arbolFamiliasConteo($familias)
         });
         foreach ($hermanas as $familia) {
             $id = (int) $familia['idFamilia'];
-            $arbol[$id] = array('nombre' => $familia['familiaNombre'], 'nivel' => $nivel, 'orden' => count($arbol));
-            $recorrer($id, $nivel + 1);
+            $ruta = $rutaPadre === '' ? $familia['familiaNombre'] : $rutaPadre . ' › ' . $familia['familiaNombre'];
+            $arbol[$id] = array('nombre' => $familia['familiaNombre'], 'ruta' => $ruta, 'nivel' => $nivel, 'orden' => count($arbol));
+            $recorrer($id, $nivel + 1, $ruta);
         }
     };
-    $recorrer(0, 0);
+    $recorrer(0, 0, '');
     return $arbol;
 }
 
@@ -368,7 +370,7 @@ function agruparProductosConteo($productos, $arbol)
     // @ Parametros
     // $productos -> array de filas con idArticulo, articulo_name y familias (sus idFamilia).
     // @ Devolvemos
-    // array de grupos: familia (su nombre, o «Sin familia») y productos.
+    // array de grupos: familia (su ruta, «Verdura › Hoja», o «Sin familia») y productos.
     $porFamilia = array();
     $sinFamilia = array();
     foreach ($productos as $producto) {
@@ -388,7 +390,7 @@ function agruparProductosConteo($productos, $arbol)
     $grupos = array();
     foreach ($porFamilia as $id => $lista) {
         usort($lista, $porNombre);
-        $grupos[] = array('familia' => $arbol[$id]['nombre'], 'productos' => $lista);
+        $grupos[] = array('familia' => $arbol[$id]['ruta'], 'productos' => $lista);
     }
     if (count($sinFamilia) > 0) {
         usort($sinFamilia, $porNombre);
@@ -458,7 +460,8 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
     $anchos = array('numero' => 5, 'id' => 8, 'referencia' => $conReferencia ? 12 : 0, 'stock' => $conStock ? 10 : 0, 'cuenta' => 16, 'total' => 10);
     $anchos['producto'] = 100 - array_sum($anchos);
 
-    $html .= '<table border="1" cellpadding="6" cellspacing="0" width="100%"><thead><tr bgcolor="#000000">'
+    // Filas de unos 7,5 mm: sitio para escribir a mano, y unas 23 en la primera página y 33 en las demás.
+    $html .= '<table border="1" cellpadding="4" cellspacing="0" width="100%"><thead><tr bgcolor="#000000">'
         . '<th width="' . $anchos['numero'] . '%" align="center"><font color="#ffffff" size="8"><b>Nº</b></font></th>'
         . '<th width="' . $anchos['id'] . '%" align="center"><font color="#ffffff" size="8"><b>ID</b></font></th>';
     if ($conReferencia) {
