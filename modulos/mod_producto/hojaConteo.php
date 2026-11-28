@@ -6,6 +6,8 @@
 //   En conteo   -> se pone lo contado de cada producto («No queda» es 0) y la hora de fin; Guardar y
 //                  «Dar por terminada».
 //   Contada     -> todo en solo lectura, con la diferencia de cada producto.
+//   Anulada     -> como contada, sin ningún botón de orden.
+// En creación, en conteo o contada, se puede anular.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include_once $URLCom . '/controllers/Controladores.php';
@@ -22,25 +24,13 @@ $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vis
 $enCreacion = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION;
 $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO;
 $anadir = $enCreacion && $puedeCrear;
+$puedeAnular = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
+$anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true);
 // Las familias, en el árbol que usa el filtro del listado de productos.
 $arbolFamilias = $anadir ? selectFamilias(0, '', array(), $BDTpv) : array();
 // Las cajas de la hoja y sus teclas, con los nombres de las de los documentos de compras.
 $ClasesParametros = new ClaseParametros('parametrosHojaConteo.xml');
 $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
-
-// La diferencia, con palabras: «Faltan 2», «Sobran 1» o «Coincide».
-function textoDiferenciaHojaConteo($diferencia)
-{
-    if ($diferencia === null) {
-        return '';
-    }
-    $diferencia = (float) $diferencia;
-    if (abs($diferencia) < 0.0005) {
-        return 'Coincide';
-    }
-    $cantidad = rtrim(rtrim(number_format(abs($diferencia), 3, ',', ''), '0'), ',');
-    return ($diferencia < 0 ? 'Faltan ' : 'Sobran ') . $cantidad;
-}
 ?>
 <!DOCTYPE html>
 <html>
@@ -84,6 +74,9 @@ function textoDiferenciaHojaConteo($diferencia)
                     <?php if ($enConteo && $puedeContar) { ?>
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
+                    <?php } ?>
+                    <?php if ($anulable && $puedeAnular) { ?>
+                        <button type="button" class="btn btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
                     <?php } ?>
                 </div>
                 <!-- La cabecera -->

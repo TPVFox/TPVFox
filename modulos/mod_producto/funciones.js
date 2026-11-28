@@ -1489,6 +1489,27 @@ function borrarAjusteAntiguo(idLinea) {
 	});
 }
 
+function anularHojaConteo(id) {
+	// @ Objetivo: anular una hoja de conteo, desde la hoja o desde la lista, tras confirmarlo
+	if (!confirm('¿Anular esta hoja de conteo? Sus conteos dejan de salir en el mayor.')) {
+		return;
+	}
+	peticionHojaConteo({ pulsado: 'anularHojaConteo', id: id }, function () {
+		location.reload();
+	});
+}
+
+function verConteosMayor() {
+	// @ Objetivo: en el mayor, enseñar u ocultar las líneas de conteo según la casilla «Ver conteos»
+	var ver = $('#verConteos').is(':checked');
+	console.log('Mayor: ver conteos ' + ver);
+	if (ver) {
+		$('.filaConteo').show();
+	} else {
+		$('.filaConteo').hide();
+	}
+}
+
 function imprimirHojaConteo(modo) {
 	// @ Objetivo: imprimir la hoja para contar en papel, con el PDF de la hoja de conteo de informes
 	console.log('Hoja de conteo: imprimir ' + modo);

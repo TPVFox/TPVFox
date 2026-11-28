@@ -21,6 +21,9 @@ $hojas = $CHojas->hojas($filtro, $filtroParams, $NPaginado->GetLimitConsulta());
 // =================================================== //
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
+$puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+// Las hojas que se pueden anular: en creación, en conteo o contadas.
+$hojasAnulables = array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA);
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 ?>
 <!DOCTYPE html>
@@ -97,7 +100,11 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                                 <td><?php echo (int) $hoja['contados']; ?></td>
                                 <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
                                 <td><?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
-                                <td><a class="btn btn-sm btn-default" href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Abrir</a></td>
+                                <td><a class="btn btn-sm btn-default" href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Abrir</a>
+                                    <?php if ($puedeAnularHoja && in_array($hoja['estado'], $hojasAnulables, true)) { ?>
+                                        <button type="button" class="btn btn-sm btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
+                                    <?php } ?>
+                                </td>
                             </tr>
                         <?php } ?>
                     </table>

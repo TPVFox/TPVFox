@@ -1290,3 +1290,63 @@ function sumar_reduce($result, $item)
     $result['ventas'] +=  $item['ventas'];
     return $result;
 }
+
+// La diferencia de un conteo, con palabras: «Faltan 2», «Sobran 1» o «Coincide».
+function textoDiferenciaHojaConteo($diferencia)
+{
+    if ($diferencia === null) {
+        return '';
+    }
+    $diferencia = (float) $diferencia;
+    if (abs($diferencia) < 0.0005) {
+        return 'Coincide';
+    }
+    return ($diferencia < 0 ? 'Faltan ' : 'Sobran ') . cantidadHojaConteo(abs($diferencia));
+}
+
+// Una cantidad de un conteo sin ceros de más: 7, 2,5 o 0,125.
+function cantidadHojaConteo($cantidad)
+{
+    return rtrim(rtrim(number_format((float) $cantidad, 3, ',', ''), '0'), ',');
+}
+
+function htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre)
+{
+    // @ Objetivo
+    // La línea de un conteo en el mayor: sin entrada ni salida, con la existencia que lleva el mayor en ese
+    // punto, lo contado, el stock de la hoja y la diferencia entre los dos, y el enlace a su hoja.
+    // Oculta si la casilla «Ver conteos» está desmarcada.
+    $estilo = $ver ? '' : ' style="display:none"';
+    return '<tr class="filaConteo info"' . $estilo . '>'
+        . '<td></td>'
+        . '<td>' . htmlspecialchars($conteo['fecha']) . '</td>'
+        . '<td></td><td></td>'
+        . '<td>' . $existencia . '</td>'
+        . '<td></td><td></td>'
+        . '<td>Hoja ' . (int) $conteo['idHoja'] . '</td>'
+        . '<td>Contado ' . cantidadHojaConteo($conteo['contado']) . ', stock de la hoja ' . cantidadHojaConteo($conteo['stockHoja']) . '</td>'
+        . '<td>' . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
+        . '<td><a target="_blank" href="' . $HostNombre . '/modulos/mod_producto/hojaConteo.php?id=' . (int) $conteo['idHoja'] . '"><span class="glyphicon glyphicon-list-alt"></span></a></td>'
+        . '</tr>';
+}
+
+function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $existencia, $ver, $HostNombre)
+{
+    // @ Objetivo
+    // Las líneas de los conteos que tocan en este punto del mayor, empezando por el siguiente sin pintar:
+    // los de hora anterior a $hasta (sin $hasta, todos) y, si se da $mes, solo los de ese mes.
+    // Los conteos llegan ordenados por su hora.
+    $html = '';
+    while ($siguiente < count($conteos)) {
+        $conteo = $conteos[$siguiente];
+        if ($hasta !== null && $conteo['fecha'] >= $hasta) {
+            break;
+        }
+        if ($mes !== null && Date("m", strtotime($conteo['fecha'])) != $mes) {
+            break;
+        }
+        $html .= htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre);
+        $siguiente++;
+    }
+    return $html;
+}

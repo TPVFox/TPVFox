@@ -45,6 +45,13 @@ $idTienda = $Tienda['idTienda'];
 $idUsuario = $Usuario['id'];
 $datos = compact("fecha_inicial", "fecha_final", "idArticulo", "idTienda", "idUsuario");
 $movimientos  = $CArticulo->calculaMayor($datos);
+// Los conteos de las hojas de conteo del producto: se pintan entre los movimientos, en su hora, sin cambiar
+// la existencia ni las cuentas. La casilla «Ver conteos» los oculta; al buscar, verConteos=0 la deja desmarcada.
+include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+$CHojas = new ClaseHojasConteo();
+$conteos = $CHojas->conteosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final);
+$siguienteConteo = 0;
+$verConteos = !isset($_GET['verConteos']) || $_GET['verConteos'] !== '0';
 
 $activarMensaje = false;
 
@@ -159,6 +166,9 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
             <div class="col-md-1">
                 <button id="buscar" class="btn btn-primary" onclick=clikMayor(event)>Buscar</button>
             </div>
+            <div class="col-md-2">
+                <label><input type="checkbox" id="verConteos" onchange="verConteosMayor()"<?php echo $verConteos ? ' checked' : ''; ?>> Ver conteos</label>
+            </div>
         </div>
 
         <div class="col-md-9 col-md-push-3 tablasEstilos">
@@ -212,6 +222,9 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
 
                                 $dia = Date("w", strtotime($movimiento['fecha'])); // Obtengo un numero de la semana (0-6)
 
+                                // Los conteos de antes de este movimiento que son del mes que se cierra, antes de su subtotal.
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], $mes, $stock, $verConteos, $HostNombre);
+
                                 if ($mes <> Date("m", strtotime($movimiento['fecha']))) {
                                     // Solo entra cuando el mes cambia
                                     // suma_reduce es una funcion para sumar.
@@ -234,6 +247,9 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                     $datosMesEs = array();
                                     $mes = Date("m", strtotime($movimiento['fecha']));
                                 }
+
+                                // Y los de antes de este movimiento que son ya de su mes.
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], null, $stock, $verConteos, $HostNombre);
 
                                 array_push($datosMes, $movimiento);
 
@@ -287,6 +303,8 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 echo '</tr>';
                             }
 
+                            // Los conteos del último mes, antes de su subtotal.
+                            echo pintarConteosMayor($conteos, $siguienteConteo, null, $mes, $stock, $verConteos, $HostNombre);
 
                             $datosMes = array_reduce($datosMes, 'sumar_reduce');
                             if (count($datosMesEs) > 0) {
@@ -300,6 +318,8 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                             $HtmlSubtotalesMeses = tablasSubMes('colorSubtotal', $datosGuardar[$mes], $e);
                             echo $HtmlSubtotalesMeses;
                         }
+                        // Los conteos que quedan: los de después del último mes, o todos si no hay movimientos.
+                        echo pintarConteosMayor($conteos, $siguienteConteo, null, null, $stock, $verConteos, $HostNombre);
                         ?>
                     </tbody>
                 </table>

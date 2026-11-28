@@ -8,12 +8,13 @@ include_once $URLCom . '/clases/ClaseTFModelo.php';
 // se da por terminada. Contar no cambia el stock del programa: el stock de cada producto se copia
 // al empezar el conteo, como la hoja de conteo de POSStock al generarse.
 //
-// Estados de la hoja: En creación, En conteo, Contada. De cada producto: Sin contar, Contado, Borrado.
+// Estados de la hoja: En creación, En conteo, Contada, Anulada. De cada producto: Sin contar, Contado, Borrado.
 class ClaseHojasConteo extends TFModelo
 {
     const HOJA_EN_CREACION = 'En creación';
     const HOJA_EN_CONTEO = 'En conteo';
     const HOJA_CONTADA = 'Contada';
+    const HOJA_ANULADA = 'Anulada';
 
     public function hoja($id)
     {
@@ -289,6 +290,48 @@ class ClaseHojasConteo extends TFModelo
             );
             return ($lineas === false || $estado === false) ? false : array('ok' => true);
         });
+    }
+
+    public function anular($id, $idUsuario)
+    {
+        // @ Objetivo
+        // Anular la hoja: se abandona sin rellenar, o se quita una contada mal contada. La hoja pasa a
+        // Anulada y sus productos a Borrado; lo contado se conserva y no se borra ninguna fila.
+        $hoja = $this->hoja($id);
+        $anulables = array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA);
+        if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
+            return $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
+        }
+        return $this->enTransaccion(function () use ($id, $idUsuario) {
+            $lineas = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE idstocksRegularizaciont = ? AND estado <> ?',
+                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)
+            );
+            $estado = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                array(self::HOJA_ANULADA, (int) $idUsuario, (int) $id)
+            );
+            return ($lineas === false || $estado === false) ? false : array('ok' => true);
+        });
+    }
+
+    public function conteosDelProducto($idArticulo, $idTienda, $fechaInicial, $fechaFinal)
+    {
+        // @ Objetivo
+        // Los conteos de un producto para su mayor: los productos contados de las hojas contadas de la
+        // tienda cuya hora de fin cae entre las dos fechas, por esa hora.
+        // @ Devolvemos
+        //      array de filas: idHoja, fecha (la hora de fin), stockHoja, contado y diferencia.
+        $filas = $this->consulta(
+            'SELECT h.id AS idHoja, h.fechaFinal AS fecha, r.stockActual AS stockHoja, r.stockFinal AS contado,'
+            . ' r.stockFinal - r.stockActual AS diferencia'
+            . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
+            . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
+            . ' ORDER BY h.fechaFinal, r.id',
+            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
     }
 
     private function modificada($id, $idUsuario)

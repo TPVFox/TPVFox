@@ -390,6 +390,7 @@ switch ($pulsado) {
     case 'empezarHojaConteo':
     case 'guardarHojaConteo':
     case 'terminarHojaConteo':
+    case 'anularHojaConteo':
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
@@ -400,6 +401,7 @@ switch ($pulsado) {
             'empezarHojaConteo' => 'Contar',
             'guardarHojaConteo' => 'Contar',
             'terminarHojaConteo' => 'Contar',
+            'anularHojaConteo' => 'Anular',
         );
         $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
@@ -467,6 +469,9 @@ switch ($pulsado) {
                 break;
             case 'terminarHojaConteo':
                 $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
+                break;
+            case 'anularHojaConteo':
+                $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
                 break;
         }
         break;

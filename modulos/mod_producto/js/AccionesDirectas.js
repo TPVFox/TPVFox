@@ -100,6 +100,10 @@ function rehacerMayor() {
     fechaFin = fechaFinalN;
   }
 
+  // La casilla «Ver conteos», desmarcada, se conserva al buscar.
+  let casillaConteos = document.getElementById("verConteos");
+  let sinConteos = casillaConteos && !casillaConteos.checked ? "&verConteos=0" : "";
+
   location.replace(
     rutaSinId[0] +
       "idArticulo=" +
@@ -107,7 +111,8 @@ function rehacerMayor() {
       "&fecha_inicial=" +
       fechaInicio +
       "&fecha_final=" +
-      fechaFin
+      fechaFin +
+      sinConteos
   );
 }
 
