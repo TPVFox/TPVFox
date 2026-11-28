@@ -164,8 +164,8 @@ foreach ($tiposParaChks as $ti) {
                         </button>
                         <button id="posstockBtnConteo" type="button"
                             class="btn btn-default btn-sm" style="display:none;"
-                            onclick="_posstockAbrirModoConteo(event)">
-                            <i class="glyphicon glyphicon-list-alt"></i> Conteo
+                            onclick="crearHojaConteoPosstock()">
+                            <i class="glyphicon glyphicon-list-alt"></i> Crear hoja de conteo
                         </button>
                     </div>
                 </div>

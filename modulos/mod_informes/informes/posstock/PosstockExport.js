@@ -158,140 +158,65 @@ function imprimirPOSStockPDF() {
     });
 }
 
-// ── Generar hoja de conteo físico desde POSStock ──────────────────────────────
+// ── Crear una hoja de conteo desde POSStock ───────────────────────────────────
 //
-// Envía los IDs de los artículos visibles (o todos si no hay filtro de badge)
-// al generador de PDF de conteo. Abre un modal ligero para elegir modo (normal/ciega).
+// Con los productos visibles del informe —cada uno una vez— crea una hoja de conteo en creación, de tipo
+// «POSStock», con los avisos de cada producto como su porqué, y la abre para editar. Se imprime desde ella.
 
-function imprimirConteoPosstockPDF(modo) {
+function crearHojaConteoPosstock() {
     var filas = window._posstockFilasVisibles;
     if (!filas || !filas.length) {
-        _posstockMostrarError("No hay artículos visibles para generar la hoja de conteo.");
+        _posstockMostrarError("No hay artículos visibles para crear la hoja de conteo.");
         return;
     }
 
-    var ids = filas
-        .map(function (tr) { return tr.getAttribute("data-idarticulo") || ""; })
-        .filter(Boolean)
-        // Deduplicar: un artículo puede aparecer en varios casos
-        .filter(function (id, idx, arr) { return arr.indexOf(id) === idx; });
-
-    if (!ids.length) {
-        _posstockMostrarError("No se pudieron obtener los IDs de los artículos.");
-        return;
-    }
+    // Cada producto una vez, con todos sus avisos.
+    var ids = [];
+    var porQue = {};
+    filas.forEach(function (tr) {
+        var id = tr.getAttribute("data-idarticulo") || "";
+        var aviso = tr.getAttribute("data-tipo") || "";
+        if (!id) {
+            return;
+        }
+        if (ids.indexOf(id) === -1) {
+            ids.push(id);
+            porQue[id] = [];
+        }
+        if (aviso && porQue[id].indexOf(aviso) === -1) {
+            porQue[id].push(aviso);
+        }
+    });
+    Object.keys(porQue).forEach(function (id) { porQue[id] = porQue[id].join(" · "); });
+    console.log("POSStock: crear hoja de conteo con " + ids.length + " productos");
 
     var btn = document.getElementById("posstockBtnConteo");
-    if (btn) { btn.disabled = true; btn.textContent = "Generando…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "Creando…"; }
 
     $.ajax({
-        url:  "tareas.php",
+        url:  "../mod_producto/tareas.php",
         type: "POST",
         data: {
-            pulsado:       "imprimirInventarioConteoPDF",
+            pulsado:       "crearHojaConteoDesdeInforme",
+            tipo:          "POSStock",
             ids_articulos: ids.join(","),
-            solo_activos:  "0",   // los IDs ya vienen de POSStock, no filtrar por estado
-            modo:          modo || "normal",
+            por_que:       JSON.stringify(porQue),
         },
         success: function (response) {
             var resultado = JSON.parse(response);
-            if (resultado.error) {
-                _posstockMostrarError("Error al generar hoja de conteo: " + resultado.error);
-            } else {
-                window.open(resultado.url, "_blank");
+            if (!resultado.ok) {
+                alert(resultado.motivo || "No se pudo crear la hoja de conteo.");
+                return;
             }
+            window.open("../mod_producto/hojaConteo.php?id=" + resultado.id + "&accion=editar", "_blank");
         },
         error: function () {
-            _posstockMostrarError("Error de comunicación al generar la hoja de conteo.");
+            alert("Error de comunicación al crear la hoja de conteo.");
         },
         complete: function () {
             if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="glyphicon glyphicon-list-alt"></i> Conteo';
-            }
-        },
-    });
-}
-
-// Muestra un mini-dropdown para elegir modo antes de generar
-function _posstockAbrirModoConteo(event) {
-    event.stopPropagation();
-    var existing = document.getElementById("_posstockModoConteoMenu");
-    if (existing) { existing.remove(); return; }
-
-    var btn  = document.getElementById("posstockBtnConteo");
-    var rect = btn.getBoundingClientRect();
-
-    var menu = document.createElement("div");
-    menu.id  = "_posstockModoConteoMenu";
-    menu.style.cssText = "position:fixed;z-index:9999;background:#fff;border:1px solid #ccc;"
-        + "border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.2);min-width:160px;"
-        + "top:" + (rect.bottom + 4) + "px;left:" + rect.left + "px;";
-    menu.innerHTML =
-        '<a style="display:block;padding:8px 14px;cursor:pointer;font-size:13px;" '
-        + 'onclick="imprimirConteoPosstockPDF(\'normal\');document.getElementById(\'_posstockModoConteoMenu\').remove();">'
-        + 'Normal (con stock)</a>'
-        + '<a style="display:block;padding:8px 14px;cursor:pointer;font-size:13px;border-top:1px solid #eee;" '
-        + 'onclick="imprimirConteoPosstockPDF(\'ciega\');document.getElementById(\'_posstockModoConteoMenu\').remove();">'
-        + 'Ciega (sin stock para operario)</a>'
-        + '<a style="display:block;padding:8px 14px;cursor:pointer;font-size:13px;border-top:2px solid #337ab7;color:#337ab7;" '
-        + 'onclick="imprimirHojaRapidaPosstockPDF();document.getElementById(\'_posstockModoConteoMenu\').remove();">'
-        + '<i class="glyphicon glyphicon-th-list"></i> Hoja r\u00e1pida (l\u00ednea a l\u00ednea)</a>';
-
-    document.body.appendChild(menu);
-    document.addEventListener("click", function _cerrar() {
-        var m = document.getElementById("_posstockModoConteoMenu");
-        if (m) m.remove();
-        document.removeEventListener("click", _cerrar);
-    });
-}
-
-// ── Hoja rápida de conteo desde POSStock ─────────────────────────────────────
-
-function imprimirHojaRapidaPosstockPDF() {
-    var filas = window._posstockFilasVisibles;
-    if (!filas || !filas.length) {
-        _posstockMostrarError("No hay artículos visibles para generar la hoja rápida.");
-        return;
-    }
-
-    var ids = filas
-        .map(function (tr) { return tr.getAttribute("data-idarticulo") || ""; })
-        .filter(Boolean)
-        .filter(function (id, idx, arr) { return arr.indexOf(id) === idx; });
-
-    if (!ids.length) {
-        _posstockMostrarError("No se pudieron obtener los IDs de los artículos.");
-        return;
-    }
-
-    var btn = document.getElementById("posstockBtnConteo");
-    if (btn) { btn.disabled = true; btn.textContent = "Generando…"; }
-
-    $.ajax({
-        url:  "tareas.php",
-        type: "POST",
-        data: {
-            pulsado:       "imprimirHojaRapidaConteoPDF",
-            ids_articulos: ids.join(","),
-            solo_activos:  "0",
-            mostrar_stock: "1",
-        },
-        success: function (response) {
-            var resultado = JSON.parse(response);
-            if (resultado.error) {
-                _posstockMostrarError("Error al generar hoja rápida: " + resultado.error);
-            } else {
-                window.open(resultado.url, "_blank");
-            }
-        },
-        error: function () {
-            _posstockMostrarError("Error de comunicación al generar la hoja rápida.");
-        },
-        complete: function () {
-            if (btn) {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="glyphicon glyphicon-list-alt"></i> Conteo';
+                btn.innerHTML = '<i class="glyphicon glyphicon-list-alt"></i> Crear hoja de conteo';
             }
         },
     });
@@ -299,14 +224,11 @@ function imprimirHojaRapidaPosstockPDF() {
 
 window.exportarPOSStockCSV              = exportarPOSStockCSV;
 window.imprimirPOSStockPDF              = imprimirPOSStockPDF;
-window.imprimirConteoPosstockPDF        = imprimirConteoPosstockPDF;
-window._posstockAbrirModoConteo         = _posstockAbrirModoConteo;
-window.imprimirHojaRapidaPosstockPDF    = imprimirHojaRapidaPosstockPDF;
+window.crearHojaConteoPosstock          = crearHojaConteoPosstock;
 
 export {
     _posstockGetArticulosFiltrados,
     exportarPOSStockCSV,
     imprimirPOSStockPDF,
-    imprimirConteoPosstockPDF,
-    imprimirHojaRapidaPosstockPDF,
+    crearHojaConteoPosstock,
 };

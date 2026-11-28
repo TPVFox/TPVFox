@@ -64,9 +64,6 @@ switch ($pulsado) {
     case 'getArticulosConteoData':
         include_once $URLCom . '/modulos/mod_informes/tareas/getArticulosConteoData.php';
         break;
-    case 'imprimirInventarioConteoPDF':
-        include_once $URLCom . '/modulos/mod_informes/tareas/imprimirInventarioConteoPDF.php';
-        break;
     case 'imprimirHojaRapidaConteoPDF':
         include_once $URLCom . '/modulos/mod_informes/tareas/imprimirHojaRapidaConteoPDF.php';
         break;
