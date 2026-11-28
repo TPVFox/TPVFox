@@ -15,6 +15,8 @@ class ClaseHojasConteo extends TFModelo
     const HOJA_EN_CONTEO = 'En conteo';
     const HOJA_CONTADA = 'Contada';
     const HOJA_ANULADA = 'Anulada';
+    // Los motivos de un aplicado: por qué se corrige el stock con un conteo.
+    const ORIGENES_APLICADO = array('Directo', 'Validación', 'Investigación');
 
     public function hoja($id)
     {
@@ -32,9 +34,11 @@ class ClaseHojasConteo extends TFModelo
     public function productos($id)
     {
         // @ Objetivo
-        // Los productos de la hoja que no están borrados, con su nombre, en el orden en que se pusieron.
+        // Los productos de la hoja que no están borrados, con su nombre y si su conteo ya se aplicó, en el orden en que
+        // se pusieron.
         $filas = $this->consulta(
-            'SELECT r.*, a.articulo_name FROM stocksRegularizacion r'
+            'SELECT r.*, a.articulo_name, (SELECT COUNT(*) FROM stocksRegularizacion ap WHERE ap.idConteo = r.id) AS aplicado'
+            . ' FROM stocksRegularizacion r'
             . ' JOIN articulos a ON a.idArticulo = r.idArticulo'
             . ' WHERE r.idstocksRegularizaciont = ? AND r.estado <> ? ORDER BY r.id',
             array((int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)
@@ -308,6 +312,186 @@ class ClaseHojasConteo extends TFModelo
             );
             return ($lineas === false || $estado === false) ? false : array('ok' => true);
         });
+    }
+
+    public function aplicadosAbiertos($idArticulo, $idTienda)
+    {
+        // @ Objetivo
+        // Los aplicados abiertos de un producto en una tienda: las regularizaciones activas sin hoja, que
+        // corrigieron el stock y todavía no se han resuelto. También los ajustes de antes, sin motivo.
+        $filas = $this->consulta(
+            'SELECT id, fechaRegularizacion, stockModif, origen, idConteo FROM stocksRegularizacion'
+            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL ORDER BY fechaRegularizacion',
+            array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function sumaAplicadosAbiertos($idArticulo, $idTienda)
+    {
+        // @ Objetivo
+        // Lo que suman los aplicados abiertos de un producto en una tienda: la regeneración del stock lo añade a
+        // lo que dan los documentos, para no perderlos.
+        $filas = $this->consulta(
+            'SELECT COALESCE(SUM(stockModif), 0) AS suma FROM stocksRegularizacion'
+            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL',
+            array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        return empty($filas['datos']) ? 0.0 : (float) $filas['datos'][0]['suma'];
+    }
+
+    public function aplicar($idLinea, $origen, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Aplicar al stock un producto contado de una hoja contada: se suma la diferencia del conteo —contado
+        // menos el stock al empezar— al stock de hoy, y queda un aplicado abierto con su motivo y su conteo.
+        // Un producto tiene como mucho un aplicado abierto, y un conteo se aplica una vez.
+        $comprobado = $this->aplicable($idLinea, $origen, $idTienda);
+        if (isset($comprobado['motivo'])) {
+            return $this->rechazo($comprobado['motivo']);
+        }
+        return $this->enTransaccion(function () use ($comprobado, $origen, $idTienda, $idUsuario) {
+            return $this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario) ? array('ok' => true) : false;
+        });
+    }
+
+    public function aplicarHoja($id, $origen, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Aplicar de una vez los productos de una hoja contada: cada uno como un aplicado propio, como si se
+        // aplicaran uno a uno. Los que no se pueden —sin diferencia, ya aplicados o con un aplicado abierto— se
+        // saltan, y se dice cuántos.
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_CONTADA) {
+            return $this->rechazo('Solo se aplica una hoja contada.');
+        }
+        if (!in_array($origen, self::ORIGENES_APLICADO, true)) {
+            return $this->rechazo('Falta el motivo del aplicado.');
+        }
+        $aplicables = array();
+        $saltados = 0;
+        foreach ($this->productos($id) as $producto) {
+            $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
+            if (isset($comprobado['motivo'])) {
+                $saltados++;
+            } else {
+                $aplicables[] = $comprobado;
+            }
+        }
+        return $this->enTransaccion(function () use ($aplicables, $saltados, $origen, $idTienda, $idUsuario) {
+            foreach ($aplicables as $comprobado) {
+                if (!$this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)) {
+                    return false;
+                }
+            }
+            return array('ok' => true, 'aplicados' => count($aplicables), 'saltados' => $saltados);
+        });
+    }
+
+    public function regularizarDesdeFicha($idArticulo, $stockReal, $idTienda, $idUsuario, $aplicar)
+    {
+        // @ Objetivo
+        // El modal de regularizar de la ficha: registra siempre el conteo, como una hoja de un producto ya
+        // contada —el stock de hoy y lo tecleado—; y, si se pide aplicar —quien tiene el permiso de regularizar—,
+        // lo aplica, como Directo. Sin sesión no se registra nada.
+        if ((int) $idUsuario <= 0) {
+            return $this->rechazo('Sin sesión no se regulariza.');
+        }
+        if (!is_numeric($stockReal)) {
+            return $this->rechazo('El stock real tiene que ser un número.');
+        }
+        $stocks = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $idArticulo, (int) $idTienda));
+        $stockHoy = empty($stocks['datos']) ? 0.0 : (float) $stocks['datos'][0]['stockOn'];
+        $registrado = $this->enTransaccion(function () use ($idArticulo, $stockReal, $idTienda, $idUsuario, $stockHoy) {
+            $hoja = $this->consultaDML(
+                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, NOW(), NOW())',
+                array((int) $idTienda, (int) $idUsuario, 'Ficha', self::HOJA_CONTADA)
+            );
+            if ($hoja === false) {
+                return false;
+            }
+            $linea = $this->consultaDML(
+                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado)'
+                . ' VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)',
+                array($hoja['insert_id'], (int) $idArticulo, (int) $idTienda, $stockHoy, (float) $stockReal, (float) $stockReal - $stockHoy,
+                    K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+            );
+            return $linea === false ? false : array('ok' => true, 'idHoja' => $hoja['insert_id'], 'idLinea' => $linea['insert_id']);
+        });
+        if (empty($registrado['ok']) || !$aplicar) {
+            return $registrado + array('aplicado' => false);
+        }
+        $aplicado = $this->aplicar($registrado['idLinea'], 'Directo', $idTienda, $idUsuario);
+        $registrado['aplicado'] = !empty($aplicado['ok']);
+        if (empty($aplicado['ok'])) {
+            $registrado['motivo'] = $aplicado['motivo'];
+        }
+        return $registrado;
+    }
+
+    private function aplicable($idLinea, $origen, $idTienda)
+    {
+        // @ Objetivo
+        // Comprobar que un producto de una hoja se puede aplicar: contado, de una hoja contada, con diferencia,
+        // sin aplicar ya, y sin otro aplicado abierto del producto en la tienda.
+        // @ Devolvemos
+        //      array con la línea y su diferencia, o con el motivo por el que no se puede.
+        if (!in_array($origen, self::ORIGENES_APLICADO, true)) {
+            return array('motivo' => 'Falta el motivo del aplicado.');
+        }
+        $filas = $this->consulta(
+            'SELECT r.*, h.estado AS estadoHoja FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont WHERE r.id = ?',
+            array((int) $idLinea)
+        );
+        if (empty($filas['datos'])) {
+            return array('motivo' => 'No existe ese producto de una hoja de conteo.');
+        }
+        $linea = $filas['datos'][0];
+        if ($linea['estadoHoja'] !== self::HOJA_CONTADA || $linea['estado'] !== K_STOCKREGULARIZACION_ESTADO_CONTADO) {
+            return array('motivo' => 'Solo se aplica un producto contado de una hoja contada.');
+        }
+        $diferencia = (float) $linea['stockFinal'] - (float) $linea['stockActual'];
+        if (abs($diferencia) < 0.0005) {
+            return array('motivo' => 'El producto no tiene diferencia que aplicar.');
+        }
+        $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ?', array((int) $idLinea));
+        if (!empty($yaAplicado['datos'])) {
+            return array('motivo' => 'Ese conteo ya se aplicó.');
+        }
+        if (count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda)) > 0) {
+            return array('motivo' => 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
+        }
+        return array('linea' => $linea, 'diferencia' => $diferencia);
+    }
+
+    private function escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Escribir un aplicado ya comprobado: la regularización activa, sin hoja, y el stock de hoy más la
+        // diferencia, con quién y cuándo. Dentro de la transacción de quien llama.
+        $linea = $comprobado['linea'];
+        $aplicado = $this->consultaDML(
+            'INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, stockOperacion, idUsuario, estado, origen, idConteo)'
+            . ' VALUES (?, ?, NOW(), ?, ?, ?, ?, ?, ?, ?, ?)',
+            array((int) $linea['idArticulo'], (int) $idTienda, (float) $linea['stockActual'], $comprobado['diferencia'], (float) $linea['stockFinal'],
+                K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_ACTIVO, $origen, (int) $linea['id'])
+        );
+        if ($aplicado === false) {
+            return false;
+        }
+        $existe = $this->consulta('SELECT id FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
+        if (empty($existe['datos'])) {
+            $stock = $this->consultaDML(
+                'INSERT INTO articulosStocks (idArticulo, idTienda, stockOn, stockMin, stockMax, fechaRegularizacion, usuarioRegularizacion) VALUES (?, ?, ?, 0, 0, NOW(), ?)',
+                array((int) $linea['idArticulo'], (int) $idTienda, $comprobado['diferencia'], (int) $idUsuario)
+            );
+        } else {
+            $stock = $this->consultaDML(
+                'UPDATE articulosStocks SET stockOn = stockOn + ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
+                array($comprobado['diferencia'], (int) $idUsuario, (int) $linea['idArticulo'], (int) $idTienda)
+            );
+        }
+        return $stock !== false;
     }
 
     public function guardarMotivo($id, $motivo, $idUsuario)

@@ -183,4 +183,10 @@ $OtrosVarJS = isset($OtrosVarJS) ? $OtrosVarJS : '';
 $VarJS = $Controler->ObtenerCajasInputParametros($parametros) . $OtrosVarJS;
 
 // --- Render vista ---
+// Los aplicados abiertos del producto, para el aviso bajo el stock.
+$htmlAplicados = '';
+if (!empty($Producto['idArticulo'])) {
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    $htmlAplicados = htmlAplicadosAbiertos((new ClaseHojasConteo())->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda']));
+}
 include __DIR__ . '/template/view_producto.php';

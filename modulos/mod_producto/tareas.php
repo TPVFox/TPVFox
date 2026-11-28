@@ -239,26 +239,31 @@ switch ($pulsado) {
         break;
 
     case 'grabarRegularizacion':
-        $idArticulo = $_POST['idarticulo'];
-        $stockReal = $_POST['stockReal'];
-        $Producto = $NCArticulo->GetProducto($idArticulo);
-        $stocksumar =  floatval($stockReal) - $Producto['stocks']['stockOn'];
+        // El modal de regularizar: registra siempre el conteo, como una hoja de un producto ya contada, y con el
+        // permiso de regularizar lo aplica al stock.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $idTienda = isset($_SESSION['tiendaTpv']) ? $_SESSION['tiendaTpv']['idTienda'] : 1;
         $idUsuario = isset($_SESSION['usuarioTpv']) ? $_SESSION['usuarioTpv']['id'] : 0;
-        // Ahora cambiamos el stock
-        $respuesta['cambioStock'] = alArticulosStocks::regularizaStock($idArticulo, $idTienda, $stocksumar, $idUsuario);
-        // Montamos array para grabar en tabla stocksRegularizacion
-        $datos = array(
-            'idArticulo' => $idArticulo,
-            'idTienda' => $idTienda,
-            'stockActual' => $Producto['stocks']['stockOn'],
-            'stockModif' => $stocksumar,
-            'stockFinal' => $stockReal,
-            'stockOperacion' => K_STOCKARTICULO_SUMA,
-            'idUsuario' => $idUsuario
-        );
-        $respuesta['registroRegularizacionStock'] = alArticulosStocks::grabarRegularizacion($datos);
+        $puedeAplicar = isset($ClasePermisos) && $ClasePermisos->getAccion('regularizar', array('modulo' => 'mod_producto', 'vista' => 'ListaProductos.php')) == 1;
+        $respuesta = (new ClaseHojasConteo())->regularizarDesdeFicha($_POST['idarticulo'] ?? 0, $_POST['stockReal'] ?? '', $idTienda, $idUsuario, $puedeAplicar);
+        $respuesta['html'] = htmlRespuestaRegularizacion($respuesta);
+        break;
 
+    case 'aplicarConteoHoja':
+    case 'aplicarHojaConteo':
+        // Aplicar al stock un producto contado de una hoja, o la hoja entera: con el permiso de regularizar.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('regularizar', array('modulo' => 'mod_producto', 'vista' => 'ListaProductos.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para aplicar conteos al stock.');
+            break;
+        }
+        $CHojasAplicar = new ClaseHojasConteo();
+        $origenAplicado = isset($_POST['origen']) ? (string) $_POST['origen'] : '';
+        if ($pulsado === 'aplicarConteoHoja') {
+            $respuesta = $CHojasAplicar->aplicar(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
+        } else {
+            $respuesta = $CHojasAplicar->aplicarHoja(isset($_POST['id']) ? (int) $_POST['id'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
+        }
         break;
 
     case 'Grabar_configuracion':

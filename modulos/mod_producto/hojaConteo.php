@@ -21,8 +21,11 @@ $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrear = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $puedeAnular = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
+// Aplicar un conteo al stock es regularizar: el mismo permiso que el de la ficha del producto.
+$puedeAplicar = isset($ClasePermisos) && $ClasePermisos->getAccion('regularizar', array('modulo' => 'mod_producto', 'vista' => 'ListaProductos.php')) == 1;
 $enCreacion = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION;
 $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO;
+$aplicar = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA && $puedeAplicar;
 $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true);
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
 $accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
@@ -97,6 +100,14 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                 </div>
                 <div class="col-md-4 text-right">
+                    <?php if ($aplicar) { ?>
+                        <select id="origenAplicado" title="Por qué se aplica">
+                            <?php foreach (ClaseHojasConteo::ORIGENES_APLICADO as $origen) { ?>
+                                <option value="<?php echo $origen; ?>"><?php echo $origen; ?></option>
+                            <?php } ?>
+                        </select>
+                        <button type="button" class="btn btn-warning" onclick="aplicarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Aplicar la hoja</button>
+                    <?php } ?>
                     <?php if ($anulable && $puedeAnular) { ?>
                         <button type="button" class="btn btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
                     <?php } ?>
@@ -289,6 +300,12 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                         <?php if ($anadir) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Quitar de la hoja"
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
+                                        <?php } ?>
+                                        <?php if ($aplicar && (int) $producto['aplicado'] > 0) { ?>
+                                            Aplicado
+                                        <?php } elseif ($aplicar && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
+                                            && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) { ?>
+                                            <button type="button" class="btn btn-xs btn-warning" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)">Aplicar</button>
                                         <?php } ?>
                                     </td>
                                 </tr>

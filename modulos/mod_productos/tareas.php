@@ -62,25 +62,14 @@ try {
             break;
 
         case 'grabarRegularizacion':
-            $NCArticulo  = new ClaseProductos($BDTpv);
-            $idArticulo  = $_POST['idarticulo'];
-            $stockReal   = $_POST['stockReal'];
-            $Producto    = $NCArticulo->GetProducto($idArticulo);
-            $stocksumar  = floatval($stockReal) - $Producto['stocks']['stockOn'];
+            // El modal de regularizar, como en mod_producto: registra el conteo y, con el permiso de regularizar
+            // de este módulo, lo aplica al stock.
+            include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
             $idTienda    = isset($_SESSION['tiendaTpv']) ? $_SESSION['tiendaTpv']['idTienda'] : 1;
             $idUsuario   = isset($_SESSION['usuarioTpv']) ? $_SESSION['usuarioTpv']['id'] : 0;
-            $respuesta['cambioStock'] = alArticulosStocks::regularizaStock($idArticulo, $idTienda, $stocksumar, $idUsuario);
-            $datos = [
-                'idArticulo'      => $idArticulo,
-                'idTienda'        => $idTienda,
-                'stockActual'     => $Producto['stocks']['stockOn'],
-                'stockModif'      => $stocksumar,
-                'stockFinal'      => $stockReal,
-                'stockOperacion'  => K_STOCKARTICULO_SUMA,
-                'idUsuario'       => $idUsuario,
-            ];
-            $respuesta['registroRegularizacionStock'] = alArticulosStocks::grabarRegularizacion($datos);
-            $respuesta['ok'] = true;
+            $puedeAplicar = isset($ClasePermisos) && $ClasePermisos->getAccion('regularizar', ['modulo' => 'mod_productos', 'vista' => 'ListaProductos.php']) == 1;
+            $respuesta = (new ClaseHojasConteo())->regularizarDesdeFicha($_POST['idarticulo'] ?? 0, $_POST['stockReal'] ?? '', $idTienda, $idUsuario, $puedeAplicar);
+            $respuesta['html'] = htmlRespuestaRegularizacion($respuesta);
             break;
 
         case 'HtmlCajaBuscarProveedor':

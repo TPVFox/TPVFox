@@ -1489,6 +1489,31 @@ function borrarAjusteAntiguo(idLinea) {
 	});
 }
 
+function aplicarConteoHoja(idLinea) {
+    // @ Objetivo: aplicar al stock la diferencia contada de un producto, con el motivo elegido.
+    var origen = $('#origenAplicado').val();
+    console.log('aplicarConteoHoja', idLinea, origen);
+    if (!confirm('¿Aplicar al stock la diferencia de este producto (' + origen + ')?')) {
+        return;
+    }
+    peticionHojaConteo({ pulsado: 'aplicarConteoHoja', idLinea: idLinea, origen: origen }, function () {
+        location.reload();
+    });
+}
+
+function aplicarHojaConteo(id) {
+    // @ Objetivo: aplicar al stock cada producto de la hoja con diferencia, uno a uno; los que no se pueden se saltan.
+    var origen = $('#origenAplicado').val();
+    console.log('aplicarHojaConteo', id, origen);
+    if (!confirm('¿Aplicar al stock la diferencia de cada producto de la hoja (' + origen + ')? Cada uno queda como un aplicado propio.')) {
+        return;
+    }
+    peticionHojaConteo({ pulsado: 'aplicarHojaConteo', id: id, origen: origen }, function (respuesta) {
+        alert('Aplicados: ' + respuesta.aplicados + '. Saltados: ' + respuesta.saltados + '.');
+        location.reload();
+    });
+}
+
 function guardarMotivoHojaConteo(id) {
 	// @ Objetivo: guardar el motivo de la hoja de conteo al cambiarlo, con la hoja en creación
 	peticionHojaConteo({ pulsado: 'guardarMotivoHojaConteo', id: id, motivo: $('#motivoHojaConteo').val() }, function () {

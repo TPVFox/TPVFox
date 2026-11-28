@@ -21,7 +21,7 @@ $hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasCont
 if ($verAjustes) {
     include './clases/ClaseRegularizaciones.php';
     $alArticulo = new alArticulosRegularizacion();
-    $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
+    $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name', 'TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias']);
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
     $NPaginado = new PluginClasePaginacion(__FILE__);
@@ -92,7 +92,7 @@ if ($verAjustes) {
             if ($verAjustes) {
                 echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php">Hojas de conteo</a>';
             } else {
-                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php?ajustes=1">Ajustes antiguos</a>';
+                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a>';
             }
             ?>
             <div class="col-md-12">
@@ -137,8 +137,9 @@ if ($verAjustes) {
         <div class="col-md-9">
             <div id="avisoHojaConteo"></div>
             <?php if ($verAjustes) { ?>
-                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto -->
-                <h3> Ajustes antiguos </h3>
+                <!-- LOS APLICADOS ABIERTOS: las regularizaciones activas sin hoja —los ajustes de la ficha y los conteos
+                     aplicados— que corrigieron el stock y falta resolver -->
+                <h3> Aplicados abiertos </h3>
                 <div>
                     <form action="ordenar">
                     </form>
@@ -155,6 +156,8 @@ if ($verAjustes) {
                                 <th>idUsuario</th>
                                 <th>idAlbaran</th>
                                 <th>Estado</th>
+                                <th>Motivo</th>
+                                <th>Días</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
@@ -173,6 +176,8 @@ if ($verAjustes) {
                                     <td><?php echo $producto['idUsuario']; ?></td>
                                     <td><?php echo $producto['idAlbaran']; ?></td>
                                     <td><?php echo $producto['estado']; ?></td>
+                                    <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
+                                    <td><?php echo (int) $producto['dias']; ?></td>
                                     <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button>
                                         <?php if ($puedeBorrarAjuste) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Borrar el ajuste"

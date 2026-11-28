@@ -1358,3 +1358,39 @@ function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $ver, $HostNomb
     }
     return $html;
 }
+
+function htmlRespuestaRegularizacion($respuesta)
+{
+    // @ Objetivo
+    // Lo que dice el modal de regularizar al grabar: que el conteo quedó registrado en su hoja y si se aplicó al
+    // stock, o por qué no.
+    if (empty($respuesta['ok'])) {
+        return '<div class="alert alert-danger">' . htmlspecialchars((string) ($respuesta['motivo'] ?? 'No se pudo regularizar.')) . '</div>';
+    }
+    $html = '<p>El conteo quedó registrado en la hoja nº ' . (int) $respuesta['idHoja'] . '.</p>';
+    if (!empty($respuesta['aplicado'])) {
+        $html .= '<p>Se aplicó al stock. Queda abierto hasta que se resuelva su causa.</p>';
+    } elseif (isset($respuesta['motivo'])) {
+        $html .= '<p class="text-warning">No se aplicó al stock: ' . htmlspecialchars((string) $respuesta['motivo']) . '</p>';
+    } else {
+        $html .= '<p>No se aplicó al stock: hace falta el permiso de regularizar.</p>';
+    }
+    return $html;
+}
+
+function htmlAplicadosAbiertos($aplicados)
+{
+    // @ Objetivo
+    // El aviso de la ficha bajo el stock: cada aplicado abierto del producto, con su diferencia, su fecha y su
+    // motivo. Sin ninguno, nada.
+    if (count($aplicados) === 0) {
+        return '';
+    }
+    $html = '<div class="alert alert-warning" style="margin-top:8px">';
+    foreach ($aplicados as $aplicado) {
+        $motivo = $aplicado['origen'] === null || $aplicado['origen'] === '' ? 'ajuste antiguo' : $aplicado['origen'];
+        $html .= '<div><b>Aplicado abierto:</b> ' . htmlspecialchars(textoDiferenciaHojaConteo($aplicado['stockModif']))
+            . ', del ' . date('d/m/Y', strtotime($aplicado['fechaRegularizacion'])) . ' (' . htmlspecialchars($motivo) . ')</div>';
+    }
+    return $html . '</div>';
+}

@@ -65,6 +65,9 @@ switch ($pulsado) {
 
         $resultado = ['totalProductos' => $totalProductos, 'pagina' => $pagina];
         $articulo = new alArticulos();
+        // Los aplicados abiertos corrigieron el stock sin documento: se suman a lo que dan los documentos.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        $CHojasRegenerar = new ClaseHojasConteo();
         $seleccionArticulos = $articulo->leer(0, $inicial, $pagina);
         if ($seleccionArticulos) {
             $resultado['elementos'] = count($seleccionArticulos);
@@ -74,7 +77,7 @@ switch ($pulsado) {
 
                 $idArticulo = $seleccionado['idArticulo'];
                 if ($articulo->existe($idArticulo)) {
-                    $stock = $articulo->calculaStock($idArticulo);
+                    $stock = $articulo->calculaStock($idArticulo) + $CHojasRegenerar->sumaAplicadosAbiertos($idArticulo, $idTienda);
                     if ($stock != 0) {
                         alArticulosStocks::actualizarStock($idArticulo, $idTienda, $stock, K_STOCKARTICULO_SUMA);
                         $resultado['stocks'][] = ['id' => $idArticulo, 'stock' => $stock];

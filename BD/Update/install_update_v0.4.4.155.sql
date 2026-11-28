@@ -42,6 +42,15 @@ ALTER TABLE `stocksRegularizacion`
   ADD COLUMN IF NOT EXISTS `idstocksRegularizaciont` int(11) DEFAULT NULL AFTER `id`,
   ADD COLUMN IF NOT EXISTS `porQue` varchar(60) DEFAULT NULL AFTER `idUsuario`;
 
+-- El aplicado: una regularización activa sin hoja que corrige el stock con un conteo. Su motivo —Directo,
+-- Validación o Investigación; vacío en los ajustes de antes— y el producto de la hoja del que sale.
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `origen`   varchar(15) DEFAULT NULL AFTER `porQue`,
+  ADD COLUMN IF NOT EXISTS `idConteo` int(11)     DEFAULT NULL AFTER `origen`;
+
+ALTER TABLE `stocksRegularizacion`
+  ADD INDEX IF NOT EXISTS `stocksregularizacion_idconteo` (`idConteo`);
+
 ALTER TABLE `stocksRegularizacion`
   ADD INDEX IF NOT EXISTS `stocksregularizacion_idstocksregularizaciont_foreign` (`idstocksRegularizaciont`);
 

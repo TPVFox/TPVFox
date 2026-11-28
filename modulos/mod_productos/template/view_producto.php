@@ -162,6 +162,7 @@
                                data-obj="cajaStockOn"
                                value="<?= number_format($Producto['stocks']['stockOn'], 2, '.', '') ?>">
                     </div>
+                    <div class="col-md-12"><?= $htmlAplicados ?></div>
                 </div>
 
             </div><!-- /col-md-6 izquierda -->
