@@ -1310,13 +1310,13 @@ function cantidadHojaConteo($cantidad)
     return rtrim(rtrim(number_format((float) $cantidad, 3, ',', ''), '0'), ',');
 }
 
-function htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre)
+function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
 {
     // @ Objetivo
-    // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada ni salida y con la existencia que
-    // lleva el mayor en ese punto. Como un movimiento: el documento, la hoja; el nombre, el tipo de conteo
-    // —o «Ajuste», un ajuste antiguo—; el estado, lo contado y la diferencia. Oculta si la casilla «Ver
-    // conteos» está desmarcada.
+    // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada ni salida. Como un movimiento: en la
+    // columna del stock, lo contado —la existencia del mayor ya la da la fila de arriba—; el documento, la hoja;
+    // el nombre, el tipo de conteo —o «Ajuste», un ajuste antiguo—; el estado, la diferencia. Oculta si la
+    // casilla «Ver conteos» está desmarcada.
     $estilo = $ver ? '' : ' style="display:none"';
     $documento = '';
     $enlace = '';
@@ -1328,16 +1328,16 @@ function htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre)
         . '<td></td>'
         . '<td>' . htmlspecialchars($conteo['fecha']) . '</td>'
         . '<td></td><td></td>'
-        . '<td>' . $existencia . '</td>'
+        . '<td>' . cantidadHojaConteo($conteo['contado']) . '</td>'
         . '<td></td><td></td>'
         . '<td>' . $documento . '</td>'
         . '<td>' . htmlspecialchars($conteo['tipo']) . '</td>'
-        . '<td>Contado ' . cantidadHojaConteo($conteo['contado']) . ' · ' . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
+        . '<td>' . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
         . '<td>' . $enlace . '</td>'
         . '</tr>';
 }
 
-function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $existencia, $ver, $HostNombre)
+function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $ver, $HostNombre)
 {
     // @ Objetivo
     // Las líneas de los conteos que tocan en este punto del mayor, empezando por el siguiente sin pintar:
@@ -1352,7 +1352,7 @@ function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $existencia, $v
         if ($mes !== null && Date("m", strtotime($conteo['fecha'])) != $mes) {
             break;
         }
-        $html .= htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre);
+        $html .= htmlLineaConteoMayor($conteo, $ver, $HostNombre);
         $siguiente++;
     }
     return $html;

@@ -223,7 +223,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 $dia = Date("w", strtotime($movimiento['fecha'])); // Obtengo un numero de la semana (0-6)
 
                                 // Los conteos de antes de este movimiento que son del mes que se cierra, antes de su subtotal.
-                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], $mes, $stock, $verConteos, $HostNombre);
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], $mes, $verConteos, $HostNombre);
 
                                 if ($mes <> Date("m", strtotime($movimiento['fecha']))) {
                                     // Solo entra cuando el mes cambia
@@ -249,7 +249,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 }
 
                                 // Y los de antes de este movimiento que son ya de su mes.
-                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], null, $stock, $verConteos, $HostNombre);
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], null, $verConteos, $HostNombre);
 
                                 array_push($datosMes, $movimiento);
 
@@ -311,7 +311,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                             }
 
                             // Los conteos del último mes, antes de su subtotal.
-                            echo pintarConteosMayor($conteos, $siguienteConteo, null, $mes, $stock, $verConteos, $HostNombre);
+                            echo pintarConteosMayor($conteos, $siguienteConteo, null, $mes, $verConteos, $HostNombre);
 
                             $datosMes = array_reduce($datosMes, 'sumar_reduce');
                             if (count($datosMesEs) > 0) {
@@ -326,7 +326,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                             echo $HtmlSubtotalesMeses;
                         }
                         // Los conteos que quedan: los de después del último mes, o todos si no hay movimientos.
-                        echo pintarConteosMayor($conteos, $siguienteConteo, null, null, $stock, $verConteos, $HostNombre);
+                        echo pintarConteosMayor($conteos, $siguienteConteo, null, null, $verConteos, $HostNombre);
                         ?>
                     </tbody>
                 </table>
