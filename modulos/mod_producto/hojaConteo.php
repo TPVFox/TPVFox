@@ -142,12 +142,34 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         <div id="avisoHojaConteo"></div>
                     </div>
                 </div>
-                <!-- Al lado, como el adjunto de un albarán: añadir en bloque, con el método de la hoja de conteo de informes -->
-                <div class="col-md-5 bg-success div_adjunto">
+                <!-- Al lado de la cabecera, donde el albarán pone su bloque: el resumen de la hoja -->
+                <div class="col-md-5">
+                        <table id="resumenHojaConteo" class="table">
+                            <thead>
+                                <tr>
+                                    <th colspan="2">Resumen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
+                                <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
+                                <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
+                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
+                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
+                            </tbody>
+                        </table>
+                </div>
+                <!-- Las líneas -->
+                <div class="col-md-12">
                     <?php if ($anadir) { ?>
-                        <label>Añadir en bloque</label>
-                        <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
-                        <div class="form-group">
+                    <!-- Añadir en bloque, con el método de la hoja de conteo de informes, en tercios, encima de la fila de entrada -->
+                    <div class="col-md-12 panel panel-default">
+                        <div class="panel-heading">Añadir en bloque
+                            <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
+                        </div>
+                        <div class="panel-body row">
+                            <div class="col-md-4">
+                                <div class="form-group">
                             <label for="idsHojaConteo">Identificadores</label>
                             <div class="input-group input-group-sm">
                                 <input type="text" class="form-control" id="idsHojaConteo" name="idsHojaConteo" data-obj="cajaIdsHojaConteo"
@@ -157,7 +179,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                 </span>
                             </div>
                         </div>
-                        <div class="form-group">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
                             <label for="familiaHojaConteo">Familia</label>
                             <div class="input-group input-group-sm">
                                 <select class="form-control" id="familiaHojaConteo">
@@ -171,7 +195,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                 </span>
                             </div>
                         </div>
-                        <div class="form-group">
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
                             <label for="id_proveedor">Proveedor</label>
                             <div class="row">
                                 <div class="col-xs-3" style="padding-right:0">
@@ -189,11 +215,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                 </div>
                             </div>
                         </div>
-                    <?php } ?>
-                </div>
-                <!-- Las líneas -->
-                <div class="col-md-12">
-                    <?php if ($anadir) { ?>
+                            </div>
+                        </div>
+                    </div>
                     <div class="col-md-12 form-inline bg-success" id="Row0">
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"
@@ -213,7 +237,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         </div>
                     </div>
                     <?php } ?>
-                    <div class="col-lg-9">
+                    <div class="col-md-12">
                     <table id="tabla" class="table table-striped">
                         <thead>
                             <tr>
@@ -237,7 +261,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                     <td><?php echo $producto['stockActual'] === null ? '' : number_format((float) $producto['stockActual'], 2, ',', ''); ?></td>
                                     <?php if ($contar) { ?>
                                         <td>
-                                            <input type="text" size="8" class="contadoHojaConteo" name="contado[<?php echo (int) $producto['id']; ?>]"
+                                            <input type="text" size="8" placeholder="Contado" class="contadoHojaConteo" name="contado[<?php echo (int) $producto['id']; ?>]"
                                                 data-linea="<?php echo (int) $producto['id']; ?>"
                                                 value="<?php echo $producto['stockFinal'] === null ? '' : htmlspecialchars((string) (float) $producto['stockFinal']); ?>">
                                             <button type="button" class="btn btn-xs btn-default" onclick="noQuedaHojaConteo(<?php echo (int) $producto['id']; ?>)">No queda</button>
@@ -256,24 +280,6 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                             <?php } ?>
                         </tbody>
                     </table>
-                </div>
-                    </div>
-                    <!-- El pie: el resumen de la hoja -->
-                    <div class="col-lg-3 pie-ticket">
-                        <table id="resumenHojaConteo" class="table">
-                            <thead>
-                                <tr>
-                                    <th colspan="2">Resumen</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
-                                <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
-                                <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
-                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
-                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
-                            </tbody>
-                        </table>
                     </div>
                 </div>
             </div>
