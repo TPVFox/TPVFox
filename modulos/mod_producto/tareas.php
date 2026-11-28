@@ -392,6 +392,7 @@ switch ($pulsado) {
     case 'terminarHojaConteo':
     case 'anularHojaConteo':
     case 'guardarMotivoHojaConteo':
+    case 'crearHojaConteoDesdeInforme':
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
@@ -404,6 +405,7 @@ switch ($pulsado) {
             'terminarHojaConteo' => 'Contar',
             'anularHojaConteo' => 'Anular',
             'guardarMotivoHojaConteo' => 'Crear',
+            'crearHojaConteoDesdeInforme' => 'Crear',
         );
         $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
@@ -474,6 +476,18 @@ switch ($pulsado) {
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
+                break;
+            case 'crearHojaConteoDesdeInforme':
+                // Desde un informe —hoy, POSStock—: sus productos, el porqué de cada uno y el tipo del informe.
+                $tiposDeInforme = array('POSStock');
+                $tipoHoja = isset($_POST['tipo']) ? (string) $_POST['tipo'] : '';
+                if (!in_array($tipoHoja, $tiposDeInforme, true)) {
+                    $respuesta = array('ok' => false, 'motivo' => 'Ese informe no crea hojas de conteo.');
+                    break;
+                }
+                $idsInforme = isset($_POST['ids_articulos']) ? explode(',', (string) $_POST['ids_articulos']) : array();
+                $porQueInforme = isset($_POST['por_que']) ? json_decode((string) $_POST['por_que'], true) : array();
+                $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, $idsInforme, false, $tipoHoja, is_array($porQueInforme) ? $porQueInforme : array());
                 break;
             case 'guardarMotivoHojaConteo':
                 $respuesta = $CHojas->guardarMotivo($idHoja, isset($_POST['motivo']) ? $_POST['motivo'] : '', $idUsuarioHoja);

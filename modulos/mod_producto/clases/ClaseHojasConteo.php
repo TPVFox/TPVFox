@@ -93,29 +93,32 @@ class ClaseHojasConteo extends TFModelo
         return array('ok' => true);
     }
 
-    public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false)
+    public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false, $tipo = 'A mano', $porQue = array())
     {
         // @ Objetivo
-        // Crear una hoja a mano, en creación, con cada producto una vez y sin contar. Vacía, como un
-        // albarán nuevo, si se pide así: los productos se añaden después.
+        // Crear una hoja en creación, con cada producto una vez y sin contar. Vacía, como un albarán nuevo, si
+        // se pide así: los productos se añaden después. Desde un informe, con su tipo y el porqué de cada
+        // producto ($porQue, por su identificador).
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsProductos))));
         if (count($ids) === 0 && !$vacia) {
             return $this->rechazo('No hay productos seleccionados para la hoja de conteo.');
         }
-        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids) {
+        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids, $tipo, $porQue) {
             $hoja = $this->consultaDML(
                 'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), ?, ?, ?, ?)',
-                array((int) $idTienda, (int) $idUsuario, 'A mano', self::HOJA_EN_CREACION)
+                array((int) $idTienda, (int) $idUsuario, $tipo, self::HOJA_EN_CREACION)
             );
             if ($hoja === false) {
                 return false;
             }
             foreach ($ids as $idArticulo) {
+                // El porqué, recortado a su columna; sin él, vacío.
+                $motivo = isset($porQue[$idArticulo]) ? mb_substr(trim((string) $porQue[$idArticulo]), 0, 60) : null;
                 $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado) VALUES (?, ?, ?, ?, ?)',
-                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, porQue) VALUES (?, ?, ?, ?, ?, ?)',
+                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, $motivo)
                 );
                 if ($linea === false) {
                     return false;
