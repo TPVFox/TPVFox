@@ -1509,7 +1509,13 @@ function aplicarHojaConteo(id) {
         return;
     }
     peticionHojaConteo({ pulsado: 'aplicarHojaConteo', id: id, origen: origen }, function (respuesta) {
-        alert('Aplicados: ' + respuesta.aplicados + '. Saltados: ' + respuesta.saltados + '.');
+        // Los saltados, con su motivo: cada motivo y los productos a los que les pasa.
+        var texto = 'Aplicados: ' + respuesta.aplicados + '. Saltados: ' + respuesta.saltados + '.';
+        var motivos = respuesta.saltadosPorMotivo || {};
+        for (var motivo in motivos) {
+            texto += '\n\n' + motivo + '\n  ' + motivos[motivo].join(', ');
+        }
+        alert(texto);
         location.reload();
     });
 }

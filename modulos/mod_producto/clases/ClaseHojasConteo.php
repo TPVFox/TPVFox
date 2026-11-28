@@ -360,7 +360,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // Aplicar de una vez los productos de una hoja contada: cada uno como un aplicado propio, como si se
         // aplicaran uno a uno. Los que no se pueden —sin diferencia, ya aplicados o con un aplicado abierto— se
-        // saltan, y se dice cuántos.
+        // saltan, y se dice cuántos y por qué: cada motivo, con los productos a los que les pasa.
         $hoja = $this->hoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_CONTADA) {
             return $this->rechazo('Solo se aplica una hoja contada.');
@@ -370,21 +370,23 @@ class ClaseHojasConteo extends TFModelo
         }
         $aplicables = array();
         $saltados = 0;
+        $saltadosPorMotivo = array();
         foreach ($this->productos($id) as $producto) {
             $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
             if (isset($comprobado['motivo'])) {
                 $saltados++;
+                $saltadosPorMotivo[$comprobado['motivo']][] = $producto['articulo_name'];
             } else {
                 $aplicables[] = $comprobado;
             }
         }
-        return $this->enTransaccion(function () use ($aplicables, $saltados, $origen, $idTienda, $idUsuario) {
+        return $this->enTransaccion(function () use ($aplicables, $saltados, $saltadosPorMotivo, $origen, $idTienda, $idUsuario) {
             foreach ($aplicables as $comprobado) {
                 if (!$this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)) {
                     return false;
                 }
             }
-            return array('ok' => true, 'aplicados' => count($aplicables), 'saltados' => $saltados);
+            return array('ok' => true, 'aplicados' => count($aplicables), 'saltados' => $saltados, 'saltadosPorMotivo' => $saltadosPorMotivo);
         });
     }
 
