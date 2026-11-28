@@ -258,7 +258,7 @@ if ($verAjustes) {
                                     echo '<td>' . htmlspecialchars((string) $hoja['estado']);
                                     if ((int) $hoja['productos'] > 0) {
                                         echo ' <a title="Imprimir hoja" style="cursor:pointer" class="glyphicon glyphicon-print"'
-                                            . " onclick=\"imprimirHojaConteo('normal', '" . htmlspecialchars((string) $hoja['idsArticulos']) . "', 'Hoja de conteo nº " . (int) $hoja['id'] . "')\"></a>";
+                                            . " onclick=\"imprimirHojaConteo('ciega', '" . htmlspecialchars((string) $hoja['idsArticulos']) . "', 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ")\"></a>";
                                     }
                                     echo '</td>';
                                     ?>

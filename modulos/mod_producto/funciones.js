@@ -1552,16 +1552,18 @@ function verConteosMayor() {
 	}
 }
 
-function imprimirHojaConteo(modo, ids, titulo) {
-	// @ Objetivo: imprimir la hoja para contar en papel, con el PDF de la hoja de conteo de informes,
-	// desde la hoja o desde la lista: ids son los productos de la hoja y titulo, su nombre
+function imprimirHojaConteo(modo, ids, titulo, idHoja) {
+	// @ Objetivo: imprimir la hoja para contar en papel, con la hoja de conteo impresa de informes, desde la hoja
+	// o desde la lista: «Para contar» (modo 'ciega') o «Con el stock» (modo 'normal'); ids son los productos de la
+	// hoja, titulo su nombre e idHoja su número, que lleva su tipo y su motivo a la cabecera
 	console.log('Hoja de conteo: imprimir ' + modo);
 	$.post('../mod_informes/tareas.php', {
-		pulsado: 'imprimirInventarioConteoPDF',
+		pulsado: 'imprimirHojaRapidaConteoPDF',
 		ids_articulos: ids,
 		solo_activos: '0',
 		titulo: titulo,
-		modo: modo
+		id_hoja: idHoja,
+		mostrar_stock: modo === 'ciega' ? '0' : '1'
 	}, function (resp) {
 		if (resp.error) {
 			$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');

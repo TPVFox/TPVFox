@@ -92,8 +92,8 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                     <?php if (count($productos) > 0) { ?>
                         <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
-                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('normal', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>')">Imprimir hoja</button>
-                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>')">Imprimir hoja ciega</button>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('normal', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>', <?php echo (int) $hoja['id']; ?>)">Imprimir con el stock</button>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>', <?php echo (int) $hoja['id']; ?>)">Imprimir para contar</button>
                     <?php } ?>
                 </div>
                 <div class="col-md-4 text-right">

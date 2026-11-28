@@ -298,3 +298,196 @@ function getRangoFechas($cabecera)
     $html = 'Listado entre las fechas :' . $cabecera['Fecha_Inicio'] . '-----' . $cabecera['Fecha_Final'];
     return $html;
 }
+
+// ── La hoja de conteo impresa: «Para contar» y «Con el stock» ─────────────────────────────────────────
+// Funciones que no leen la base: reciben las familias y los productos, y componen la hoja.
+
+// El fondo de los productos sin stock, solo en «Con el stock».
+if (!defined('HOJA_CONTEO_SIN_STOCK')) {
+    define('HOJA_CONTEO_SIN_STOCK', '#dcdcdc');
+}
+
+function arbolFamiliasConteo($familias)
+{
+    // @ Objetivo
+    // El árbol de las familias en el orden en que se recorre: cada familia antes que sus subfamilias, y las
+    // hermanas por nombre.
+    // @ Parametros
+    // $familias -> array de filas con idFamilia, familiaNombre y familiaPadre.
+    // @ Devolvemos
+    // array idFamilia => nombre, nivel (0 la de arriba) y orden (su puesto al recorrer el árbol).
+    $hijos = array();
+    $existe = array();
+    foreach ($familias as $familia) {
+        $existe[(int) $familia['idFamilia']] = true;
+    }
+    foreach ($familias as $familia) {
+        $padre = isset($existe[(int) $familia['familiaPadre']]) ? (int) $familia['familiaPadre'] : 0;
+        $hijos[$padre][] = $familia;
+    }
+    $arbol = array();
+    $recorrer = function ($padre, $nivel) use (&$recorrer, &$arbol, $hijos) {
+        if (!isset($hijos[$padre])) {
+            return;
+        }
+        $hermanas = $hijos[$padre];
+        usort($hermanas, function ($a, $b) {
+            return strcmp(mb_strtolower($a['familiaNombre']), mb_strtolower($b['familiaNombre']));
+        });
+        foreach ($hermanas as $familia) {
+            $id = (int) $familia['idFamilia'];
+            $arbol[$id] = array('nombre' => $familia['familiaNombre'], 'nivel' => $nivel, 'orden' => count($arbol));
+            $recorrer($id, $nivel + 1);
+        }
+    };
+    $recorrer(0, 0);
+    return $arbol;
+}
+
+function familiaDeConteo($idsFamilias, $arbol)
+{
+    // @ Objetivo
+    // La familia en la que sale un producto en la hoja: la más concreta de las suyas —la de más nivel— y, entre
+    // varias del mismo nivel, la primera del árbol. Sin ninguna que exista, null.
+    $elegida = null;
+    foreach ($idsFamilias as $id) {
+        $id = (int) $id;
+        if (!isset($arbol[$id])) {
+            continue;
+        }
+        if ($elegida === null
+            || $arbol[$id]['nivel'] > $arbol[$elegida]['nivel']
+            || ($arbol[$id]['nivel'] === $arbol[$elegida]['nivel'] && $arbol[$id]['orden'] < $arbol[$elegida]['orden'])) {
+            $elegida = $id;
+        }
+    }
+    return $elegida;
+}
+
+function agruparProductosConteo($productos, $arbol)
+{
+    // @ Objetivo
+    // Los productos de la hoja, en grupos por familia: cada producto una vez, en su familia más concreta; los
+    // grupos en el orden del árbol, los productos por nombre, y los que no tienen familia al final.
+    // @ Parametros
+    // $productos -> array de filas con idArticulo, articulo_name y familias (sus idFamilia).
+    // @ Devolvemos
+    // array de grupos: familia (su nombre, o «Sin familia») y productos.
+    $porFamilia = array();
+    $sinFamilia = array();
+    foreach ($productos as $producto) {
+        $id = familiaDeConteo($producto['familias'], $arbol);
+        if ($id === null) {
+            $sinFamilia[] = $producto;
+        } else {
+            $porFamilia[$id][] = $producto;
+        }
+    }
+    $porNombre = function ($a, $b) {
+        return strcmp(mb_strtolower($a['articulo_name']), mb_strtolower($b['articulo_name']));
+    };
+    uksort($porFamilia, function ($a, $b) use ($arbol) {
+        return $arbol[$a]['orden'] - $arbol[$b]['orden'];
+    });
+    $grupos = array();
+    foreach ($porFamilia as $id => $lista) {
+        usort($lista, $porNombre);
+        $grupos[] = array('familia' => $arbol[$id]['nombre'], 'productos' => $lista);
+    }
+    if (count($sinFamilia) > 0) {
+        usort($sinFamilia, $porNombre);
+        $grupos[] = array('familia' => 'Sin familia', 'productos' => $sinFamilia);
+    }
+    return $grupos;
+}
+
+function cantidadConteoImpresa($valor, $tipo)
+{
+    // @ Objetivo
+    // El stock con los decimales de su tipo: ninguno por unidades, tres al peso.
+    return number_format((float) $valor, $tipo === 'peso' ? 3 : 0, ',', '');
+}
+
+function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
+{
+    // @ Objetivo
+    // El HTML de la hoja impresa. Arriba, el protocolo para contar, que es lo primero que lee quien cuenta; luego
+    // la cabecera con los recuadros para rellenar; una línea por producto, en grupos por familia; y la firma.
+    // «Para contar» ($conStock false) no lleva nada que dependa del stock.
+    // @ Parametros
+    // $grupos   -> los de agruparProductosConteo, con referencia, stock y tipo en cada producto.
+    // $cabecera -> titulo y total; numero, tipo y motivo si sale de una hoja de conteo.
+    $modelo = $conStock ? 'Con el stock' : 'Para contar';
+    $html = '<table border="1" cellpadding="5" cellspacing="0" width="100%"><tr><td>'
+        . '<font size="10"><b>Cómo contar</b></font><br/><font size="9">'
+        . '1. Imprime esta hoja justo antes de contar, no antes.<br/>'
+        . '2. Al empezar, pulsa «Empezar conteo» en el programa y apunta aquí la fecha y la hora de inicio, a la vez.<br/>'
+        . '3. Cuenta en el orden de la hoja, cada producto de una vez, sin mirar la pantalla.<br/>'
+        . '4. Si un producto está en varios sitios, escribe la suma (3 + 4 + 2). Si no hay, marca «No queda»: no lo dejes en blanco.<br/>'
+        . '5. Si corriges un número, táchalo y escribe el bueno al lado, que se lea.<br/>'
+        . '6. Al acabar, apunta la hora de fin y firma.<br/>'
+        . '7. Pasa lo contado al programa el mismo día, con la hora de fin, y guarda esta hoja.'
+        . '</font></td></tr></table><br/>';
+
+    $html .= '<table border="0" cellpadding="2" cellspacing="0" width="100%"><tr>'
+        . '<td width="70%"><font size="13"><b>' . htmlspecialchars($cabecera['titulo']) . '</b></font></td>'
+        . '<td width="30%" align="right"><font size="10"><b>' . $modelo . '</b></font></td></tr><tr><td colspan="2"><font size="9">';
+    if (isset($cabecera['numero'])) {
+        $html .= 'Tipo: ' . htmlspecialchars((string) $cabecera['tipo']) . ' &nbsp;·&nbsp; Motivo: ' . htmlspecialchars((string) $cabecera['motivo']) . ' &nbsp;·&nbsp; ';
+    }
+    $html .= (int) $cabecera['total'] . ' productos</font></td></tr></table><br/>';
+
+    $html .= '<table border="1" cellpadding="6" cellspacing="0" width="100%"><tr>'
+        . '<td width="40%"><font size="9">Contado por:</font></td>'
+        . '<td width="20%"><font size="9">Fecha:</font></td>'
+        . '<td width="20%"><font size="9">Hora de inicio: &nbsp;__:__</font></td>'
+        . '<td width="20%"><font size="9">Hora de fin: &nbsp;__:__</font></td>'
+        . '</tr></table><br/>';
+
+    // Las columnas: sin el stock, el producto se queda con su anchura.
+    $anchoProducto = $conStock ? 40 : 52;
+    $html .= '<table border="1" cellpadding="6" cellspacing="0" width="100%"><thead><tr bgcolor="#000000">'
+        . '<th width="5%" align="center"><font color="#ffffff" size="8"><b>Nº</b></font></th>'
+        . '<th width="8%" align="center"><font color="#ffffff" size="8"><b>ID</b></font></th>'
+        . '<th width="12%"><font color="#ffffff" size="8"><b>Referencia</b></font></th>'
+        . '<th width="' . $anchoProducto . '%"><font color="#ffffff" size="8"><b>Producto</b></font></th>';
+    if ($conStock) {
+        $html .= '<th width="12%" align="center"><font color="#ffffff" size="8"><b>Stock</b></font></th>';
+    }
+    $html .= '<th width="15%" align="center"><font color="#ffffff" size="8"><b>Contado</b></font></th>'
+        . '<th width="8%" align="center"><font color="#ffffff" size="8"><b>No queda</b></font></th>'
+        . '</tr></thead><tbody>';
+    $columnas = $conStock ? 7 : 6;
+    $numero = 0;
+    foreach ($grupos as $grupo) {
+        $html .= '<tr nobr="true" bgcolor="#e8e8e8"><td colspan="' . $columnas . '"><font size="10"><b>'
+            . htmlspecialchars($grupo['familia']) . '</b></font></td></tr>';
+        foreach ($grupo['productos'] as $producto) {
+            $numero++;
+            $fondo = ($numero % 2 === 0) ? '#f7f7f7' : '#ffffff';
+            $stock = '';
+            if ($conStock) {
+                $sinStock = (float) $producto['stock'] == 0.0;
+                if ($sinStock) {
+                    $fondo = HOJA_CONTEO_SIN_STOCK;
+                }
+                $stock = '<td align="center"><font size="10">' . ($sinStock ? 'S/S' : cantidadConteoImpresa($producto['stock'], $producto['tipo'])) . '</font></td>';
+            }
+            $html .= '<tr nobr="true" bgcolor="' . $fondo . '">'
+                . '<td align="center"><font size="9">' . $numero . '</font></td>'
+                . '<td align="center"><font size="9">' . (int) $producto['idArticulo'] . '</font></td>'
+                . '<td><font size="9">' . htmlspecialchars((string) $producto['referencia']) . '</font></td>'
+                . '<td><font size="10">' . htmlspecialchars((string) $producto['articulo_name']) . '</font></td>'
+                . $stock
+                . '<td bgcolor="#ffffff"></td>'
+                . '<td bgcolor="#ffffff"></td>'
+                . '</tr>';
+        }
+    }
+    $html .= '</tbody></table><br/><br/>';
+
+    $html .= '<table border="0" cellpadding="4" cellspacing="0" width="100%"><tr>'
+        . '<td width="60%"></td><td width="40%" style="border-top:1px solid #000000;"><font size="9">Firma de quien contó</font></td>'
+        . '</tr></table>';
+    return $html;
+}

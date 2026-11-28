@@ -1,214 +1,164 @@
 <?php
-// @ Objetivo: generar hoja rápida de conteo línea a línea con TCPDF.
-//
-// Diseñada para usarse junto a un pedido a proveedor o preparación de pedido
-// de cliente. Una fila compacta por artículo: ID, nombre, stock en sistema y
-// casilla de conteo real. Los artículos sin stock se marcan visualmente.
+// @ Objetivo: generar la hoja de conteo impresa con TCPDF, una línea por producto, en sus dos modelos:
+//   «Con el stock»  (mostrar_stock = 1) — con el stock del programa, para el encargado.
+//   «Para contar»   (mostrar_stock = 0) — sin el stock ni nada que lo deje ver, para quien cuenta.
+// Arriba de la primera página, el protocolo para contar; los productos, en grupos por familia, cada uno en su
+// familia más concreta. La composición está en funciones.php.
 //
 // Parámetros POST:
 //   ids_articulos  — string, IDs separados por comas (opcional)
-//   id_familia     — int, filtro por familia (opcional)
-//   id_subfamilia  — int, filtro por subfamilia (opcional)
+//   id_familia     — int, la familia y todas sus subfamilias (opcional)
+//   id_subfamilia  — int, ídem, para una subfamilia (opcional)
 //   solo_activos   — '1'|'0', default '1'
 //   titulo         — string, título personalizado (opcional)
-//   mostrar_stock  — '1'|'0', default '1' (0 = conteo ciego, no muestra stock)
+//   mostrar_stock  — '1'|'0', default '1'
+//   id_hoja        — int, la hoja de conteo de la que sale: su número, tipo y motivo en la cabecera (opcional)
 
 require_once $RutaServidor . $HostNombre . '/clases/claseimprimir.php';
+include_once $URLCom . '/clases/DB.php';
+include_once $URLCom . '/modulos/mod_informes/funciones.php';
+
+$db = new DB($BDTpv);
 
 // ── Parámetros ────────────────────────────────────────────────────────────────
 
 $ids_raw       = trim($_POST['ids_articulos'] ?? '');
-$id_familia    = (int)($_POST['id_familia']   ?? 0);
-$id_subfamilia = (int)($_POST['id_subfamilia'] ?? 0);
+$id_familia    = (int) ($_POST['id_familia'] ?? 0);
+$id_subfamilia = (int) ($_POST['id_subfamilia'] ?? 0);
 $solo_activos  = ($_POST['solo_activos'] ?? '1') !== '0';
 $titulo_custom = trim($_POST['titulo'] ?? '');
 $mostrar_stock = ($_POST['mostrar_stock'] ?? '1') !== '0';
+$id_hoja       = (int) ($_POST['id_hoja'] ?? 0);
+$idTiendaHoja  = (int) $_SESSION['tiendaTpv']['idTienda'];
 
-// ── Construir WHERE ───────────────────────────────────────────────────────────
+// ── Las familias, en su árbol ─────────────────────────────────────────────────
 
-$where_parts = [];
+$arbol = arbolFamiliasConteo($db->select('SELECT idFamilia, familiaNombre, familiaPadre FROM familias'));
+
+// ── Construir WHERE: los identificadores o la familia, con sus subfamilias ────
+
+$where_parts = array();
+$params = array();
 
 if ($ids_raw !== '') {
-    $ids_limpios = array_filter(
+    $ids_limpios = array_values(array_filter(
         array_map('intval', explode(',', $ids_raw)),
         fn($id) => $id > 0
-    );
+    ));
     if (empty($ids_limpios)) {
         $respuesta['error'] = 'IDs de artículos inválidos';
         return;
     }
-    $where_parts[] = 'a.idArticulo IN (' . implode(',', $ids_limpios) . ')';
+    $where_parts[] = 'a.idArticulo IN (' . implode(',', array_fill(0, count($ids_limpios), '?')) . ')';
+    $params = array_merge($params, $ids_limpios);
 }
 
-if ($id_familia > 0) {
-    $where_parts[] = 'a.idArticulo IN (
-        SELECT idArticulo FROM articulosFamilias WHERE idFamilia = ' . (int)$id_familia . '
-    )';
+$id_rama = $id_subfamilia > 0 ? $id_subfamilia : $id_familia;
+if ($id_rama > 0) {
+    // La familia y todas las que cuelgan de ella.
+    $rama = array($id_rama);
+    $familiasRaw = $db->select('SELECT idFamilia, familiaPadre FROM familias');
+    $cambio = true;
+    while ($cambio) {
+        $cambio = false;
+        foreach ($familiasRaw as $familia) {
+            if (in_array((int) $familia['familiaPadre'], $rama, true) && !in_array((int) $familia['idFamilia'], $rama, true)) {
+                $rama[] = (int) $familia['idFamilia'];
+                $cambio = true;
+            }
+        }
+    }
+    $where_parts[] = 'a.idArticulo IN (SELECT idArticulo FROM articulosFamilias WHERE idFamilia IN ('
+        . implode(',', array_fill(0, count($rama), '?')) . '))';
+    $params = array_merge($params, $rama);
 }
 
-if ($id_subfamilia > 0) {
-    $where_parts[] = 'a.idArticulo IN (
-        SELECT idArticulo FROM articulosFamilias WHERE idSubFamilia = ' . (int)$id_subfamilia . '
-    )';
+// Sin identificadores ni familia, no hay hoja: no se imprime el catálogo entero.
+if (empty($where_parts)) {
+    $respuesta['error'] = 'Se requiere al menos un filtro (familia o lista de artículos).';
+    return;
 }
 
 if ($solo_activos) {
     $where_parts[] = "a.estado = 'Activo'";
 }
 
-if (empty($where_parts)) {
-    $respuesta['error'] = 'Se requiere al menos un filtro (familia o lista de artículos).';
-    return;
-}
+// ── Los productos, con el stock y la referencia de la tienda ──────────────────
 
-$where_sql = 'WHERE ' . implode(' AND ', $where_parts);
-
-// ── Consulta artículos ────────────────────────────────────────────────────────
-
-$sentencia = $BDTpv->query("
-    SELECT
-        a.idArticulo,
-        a.articulo_name,
-        COALESCE(SUM(s.stockOn), 0) AS stock_sistema
-    FROM articulos a
-    LEFT JOIN articulosStocks s ON s.idArticulo = a.idArticulo
-    $where_sql
-    GROUP BY a.idArticulo, a.articulo_name
-    ORDER BY a.articulo_name
-");
-
-if (!$sentencia) {
-    $respuesta['error'] = 'Error SQL: ' . $BDTpv->error;
-    return;
-}
-
-$articulos = [];
-while ($fila = $sentencia->fetch_assoc()) {
-    $articulos[] = $fila;
-}
+$articulos = $db->select(
+    'SELECT a.idArticulo, a.articulo_name, a.tipo, MAX(t.crefTienda) AS referencia, COALESCE(SUM(s.stockOn), 0) AS stock'
+    . ' FROM articulos a'
+    . ' LEFT JOIN articulosStocks s ON s.idArticulo = a.idArticulo AND s.idTienda = ?'
+    . ' LEFT JOIN articulosTiendas t ON t.idArticulo = a.idArticulo AND t.idTienda = ?'
+    . ' WHERE ' . implode(' AND ', $where_parts)
+    . ' GROUP BY a.idArticulo, a.articulo_name, a.tipo',
+    array_merge(array($idTiendaHoja, $idTiendaHoja), $params)
+);
 
 if (empty($articulos)) {
     $respuesta['error'] = 'No se encontraron artículos con los filtros indicados.';
     return;
 }
 
-// ── Constantes de diseño ──────────────────────────────────────────────────────
-
-$titulo      = $titulo_custom ?: 'Hoja rápida de conteo';
-$fecha_gen   = date('d/m/Y H:i');
-$n_articulos = count($articulos);
-
-// Paleta B/N, optimizada para impresión económica
-define('HR_TH_BG',      '#000000');
-define('HR_TH_FG',      '#ffffff');
-define('HR_ROW_PAR',    '#ffffff');
-define('HR_ROW_IMP',    '#f0f0f0');
-// Artículo sin stock: fondo muy claro con texto gris para identificar de un vistazo
-define('HR_SIN_STOCK_BG', '#e8e8e8');
-define('HR_SIN_STOCK_FG', '#888888');
-
-// ── HTML de cabecera ──────────────────────────────────────────────────────────
-
-$col_stock = $mostrar_stock ? 'Stock' : '---';
-$aviso_ciego = !$mostrar_stock
-    ? ' &nbsp;|&nbsp; <b>CONTEO CIEGO</b> &mdash; stock no visible'
-    : '';
-
-$html_cabecera = '
-<table border="0" cellpadding="2" cellspacing="0" width="100%">
-    <tr>
-        <td width="70%"><font size="11"><b>' . htmlspecialchars($titulo) . '</b></font></td>
-        <td width="30%" align="right"><font size="7">Generado: ' . $fecha_gen
-            . ' &nbsp;|&nbsp; ' . $n_articulos . ' art&iacute;culos'
-            . $aviso_ciego . '</font></td>
-    </tr>
-    <tr>
-        <td colspan="2" style="border-bottom:1px solid #000000; padding-bottom:1px;">
-            <font size="6" color="#555555">
-                Stock = valor sistema al generar. &nbsp;
-                Artículos <font color="' . HR_SIN_STOCK_FG . '"><b>en gris</b></font>
-                = sin stock registrado en sistema.
-            </font>
-        </td>
-    </tr>
-</table>';
-
-// ── HTML del cuerpo: tabla compacta ──────────────────────────────────────────
-//
-// Columnas:
-//   #      4%  — número de orden
-//   ID     8%  — idArticulo
-//   Nombre 56% — nombre del artículo
-//   Stock  12% — stock sistema (o "---" en modo ciego)
-//   Conteo 20% — casilla en blanco para escribir
-//
-// Los artículos con stock_sistema == 0 reciben fondo gris y un marcador "0"
-// o "S/S" (sin stock) para que el operario los identifique de un vistazo.
-
-$col_stock_header = $mostrar_stock ? 'Stock' : '&mdash;';
-
-$filas_html = '';
-foreach ($articulos as $n => $art) {
-    $sin_stock  = ((float)$art['stock_sistema'] == 0.0);
-    $row_bg     = $sin_stock
-        ? HR_SIN_STOCK_BG
-        : (($n % 2 === 0) ? HR_ROW_PAR : HR_ROW_IMP);
-    $fg_color   = $sin_stock ? HR_SIN_STOCK_FG : '#000000';
-
-    $num        = $n + 1;
-    $id_art     = htmlspecialchars((string)$art['idArticulo']);
-    $nombre     = htmlspecialchars($art['articulo_name']);
-
-    if ($mostrar_stock) {
-        $stock_val = $sin_stock
-            ? '<font color="' . HR_SIN_STOCK_FG . '"><b>S/S</b></font>'
-            : number_format((float)$art['stock_sistema'], 2, ',', '');
-    } else {
-        $stock_val = '&mdash;';
-    }
-
-    // nobr="true" evita que TCPDF parta la fila entre páginas
-    $filas_html .= '<tr nobr="true" bgcolor="' . $row_bg . '">'
-        . '<td width="4%"  align="center"><font size="7" color="' . $fg_color . '">' . $num . '</font></td>'
-        . '<td width="8%"  align="center"><font size="7" color="' . $fg_color . '"><b>' . $id_art . '</b></font></td>'
-        . '<td width="56%"><font size="8" color="' . $fg_color . '">' . $nombre . '</font></td>'
-        . '<td width="12%" align="center" bgcolor="' . ($sin_stock ? HR_SIN_STOCK_BG : '#e8e8e8') . '">'
-            . '<font size="8" color="' . $fg_color . '"><b>' . $stock_val . '</b></font>'
-        . '</td>'
-        . '<td width="20%" bgcolor="#ffffff">&nbsp;</td>'
-        . '</tr>';
+// Las familias de cada producto.
+$idsArticulos = array_map('intval', array_column($articulos, 'idArticulo'));
+$familiasDe = array();
+foreach ($db->select(
+    'SELECT idArticulo, idFamilia FROM articulosFamilias WHERE idArticulo IN (' . implode(',', array_fill(0, count($idsArticulos), '?')) . ')',
+    $idsArticulos
+) as $fila) {
+    $familiasDe[(int) $fila['idArticulo']][] = (int) $fila['idFamilia'];
 }
+foreach ($articulos as $n => $articulo) {
+    $articulos[$n]['familias'] = $familiasDe[(int) $articulo['idArticulo']] ?? array();
+}
+$grupos = agruparProductosConteo($articulos, $arbol);
 
-$html_tabla = '
-<table border="1" cellpadding="3" cellspacing="0" width="100%">
-    <thead>
-        <tr bgcolor="' . HR_TH_BG . '" nobr="true">
-            <th width="4%"  align="center"><font color="' . HR_TH_FG . '" size="7"><b>#</b></font></th>
-            <th width="8%"  align="center"><font color="' . HR_TH_FG . '" size="7"><b>ID</b></font></th>
-            <th width="56%"><font color="' . HR_TH_FG . '" size="7"><b>Nombre del art&iacute;culo</b></font></th>
-            <th width="12%" align="center"><font color="' . HR_TH_FG . '" size="7"><b>' . $col_stock_header . '</b></font></th>
-            <th width="20%" align="center"><font color="' . HR_TH_FG . '" size="7"><b>Conteo real</b></font></th>
-        </tr>
-    </thead>
-    <tbody>' . $filas_html . '</tbody>
-</table>';
+// ── La cabecera: de la hoja de conteo, si sale de una ─────────────────────────
+
+$cabecera = array('titulo' => $titulo_custom !== '' ? $titulo_custom : 'Hoja de conteo', 'total' => count($articulos));
+if ($id_hoja > 0) {
+    $hojas = $db->select('SELECT id, tipoConteo, motivo FROM stocksRegularizaciont WHERE id = ?', array($id_hoja));
+    if (!empty($hojas)) {
+        $cabecera['numero'] = (int) $hojas[0]['id'];
+        $cabecera['tipo'] = $hojas[0]['tipoConteo'];
+        $cabecera['motivo'] = $hojas[0]['motivo'];
+        if ($titulo_custom === '') {
+            $cabecera['titulo'] = 'Hoja de conteo nº ' . (int) $hojas[0]['id'];
+        }
+    }
+}
 
 // ── Generar PDF ───────────────────────────────────────────────────────────────
 
+$modelo = $mostrar_stock ? 'Con el stock' : 'Para contar';
 $pdf = new imprimirPDF('P', 'mm', 'A4', true, 'UTF-8', false);
 $pdf->SetCreator('TPVFox');
-$pdf->SetAuthor('Hoja Rápida Conteo');
-$pdf->SetTitle($titulo);
-$pdf->SetFont(PDF_FONT_NAME_MAIN, '', 7);
-$pdf->SetMargins(6, 18, 6);
-$pdf->SetAutoPageBreak(true, 6);
-$pdf->setCabecera($html_cabecera);
+$pdf->SetAuthor('Hoja de conteo');
+$pdf->SetTitle($cabecera['titulo']);
+$pdf->SetFont(PDF_FONT_NAME_MAIN, '', 9);
+// Márgenes de 15 mm, que ninguna impresora corta; la cabecera de cada página, arriba.
+$pdf->SetMargins(15, 22, 15);
+$pdf->SetAutoPageBreak(true, 18);
+$pdf->setCabecera('<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>'
+    . '<td width="70%"><font size="9"><b>' . htmlspecialchars($cabecera['titulo']) . '</b></font></td>'
+    . '<td width="30%" align="right"><font size="9">' . $modelo . '</font></td></tr></table>');
 $pdf->AddPage();
-$pdf->writeHTML($html_tabla, true, false, true, false, '');
+$pdf->writeHTML(htmlHojaConteoImpresa($grupos, $mostrar_stock, $cabecera), true, false, true, false, '');
 
 $fichero  = 'conteo_rapido_' . date('Ymd_His') . '.pdf';
 $filename = $RutaServidor . $rutatmp . '/' . $fichero;
 $pdf->Output($filename, 'F');
 
-$respuesta['url']   = $rutatmp . '/' . $fichero;
-$respuesta['total'] = $n_articulos;
+$productosRespuesta = array();
+foreach ($grupos as $grupo) {
+    foreach ($grupo['productos'] as $producto) {
+        $productosRespuesta[] = array('idArticulo' => (int) $producto['idArticulo'], 'familia' => $grupo['familia'], 'stock' => (float) $producto['stock']);
+    }
+}
+$respuesta['url']       = $rutatmp . '/' . $fichero;
+$respuesta['total']     = count($articulos);
+$respuesta['productos'] = $productosRespuesta;
+if (isset($cabecera['numero'])) {
+    $respuesta['hoja'] = $cabecera['numero'];
+}
