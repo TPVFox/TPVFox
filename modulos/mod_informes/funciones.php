@@ -419,7 +419,7 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
         . '<font size="10"><b>Cómo contar</b></font><br/><font size="9">'
         . '1. Comprueba que la fecha y la hora de inicio de abajo son las de ahora. Si no, escribe las buenas en «Corregida».<br/>'
         . '2. Cuenta en el orden de la hoja, cada producto de una vez, sin mirar la pantalla.<br/>'
-        . '3. Si un producto está en varios sitios, escribe la suma (3 + 4 + 2). Si no hay, marca «No queda»: no lo dejes en blanco.<br/>'
+        . '3. Si un producto está en varios sitios, escribe la suma (3 + 4 + 2). Si no hay, escribe 0: no lo dejes en blanco.<br/>'
         . '4. Si corriges un número, táchalo y escribe el bueno al lado, que se lea.<br/>'
         . '5. Al acabar, apunta la hora de fin y firma.<br/>'
         . '6. Pasa lo contado al programa el mismo día, con la hora de fin, y guarda esta hoja.'
@@ -453,7 +453,7 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
             }
         }
     }
-    $anchos = array('numero' => 5, 'id' => 8, 'referencia' => $conReferencia ? 12 : 0, 'stock' => $conStock ? 12 : 0, 'contado' => 15, 'noQueda' => 8);
+    $anchos = array('numero' => 5, 'id' => 8, 'referencia' => $conReferencia ? 12 : 0, 'stock' => $conStock ? 12 : 0, 'contado' => 20);
     $anchos['producto'] = 100 - array_sum($anchos);
 
     $html .= '<table border="1" cellpadding="6" cellspacing="0" width="100%"><thead><tr bgcolor="#000000">'
@@ -467,9 +467,8 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
         $html .= '<th width="' . $anchos['stock'] . '%" align="center"><font color="#ffffff" size="8"><b>Stock</b></font></th>';
     }
     $html .= '<th width="' . $anchos['contado'] . '%" align="center"><font color="#ffffff" size="8"><b>Contado</b></font></th>'
-        . '<th width="' . $anchos['noQueda'] . '%" align="center"><font color="#ffffff" size="8"><b>No queda</b></font></th>'
         . '</tr></thead><tbody>';
-    $columnas = 5 + ($conReferencia ? 1 : 0) + ($conStock ? 1 : 0);
+    $columnas = 4 + ($conReferencia ? 1 : 0) + ($conStock ? 1 : 0);
     $numero = 0;
     foreach ($grupos as $grupo) {
         $html .= '<tr nobr="true"><td colspan="' . $columnas . '" width="100%"><font size="10"><b>'
@@ -488,7 +487,6 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
                 $html .= '<td width="' . $anchos['stock'] . '%" style="text-align:center;"><font size="10">' . cantidadConteoImpresa($producto['stock'], $producto['tipo']) . '</font></td>';
             }
             $html .= '<td width="' . $anchos['contado'] . '%"></td>'
-                . '<td width="' . $anchos['noQueda'] . '%"></td>'
                 . '</tr>';
         }
     }
