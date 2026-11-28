@@ -1313,20 +1313,27 @@ function cantidadHojaConteo($cantidad)
 function htmlLineaConteoMayor($conteo, $existencia, $ver, $HostNombre)
 {
     // @ Objetivo
-    // La línea de un conteo en el mayor: sin entrada ni salida, con la existencia que lleva el mayor en ese
-    // punto, lo contado, el stock de la hoja y la diferencia entre los dos, y el enlace a su hoja.
-    // Oculta si la casilla «Ver conteos» está desmarcada.
+    // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada ni salida y con la existencia que
+    // lleva el mayor en ese punto. Como un movimiento: el documento, la hoja; el nombre, el tipo de conteo
+    // —o «Ajuste», un ajuste antiguo—; el estado, lo contado y la diferencia. Oculta si la casilla «Ver
+    // conteos» está desmarcada.
     $estilo = $ver ? '' : ' style="display:none"';
+    $documento = '';
+    $enlace = '';
+    if ($conteo['idHoja'] !== null) {
+        $documento = 'Hoja ' . (int) $conteo['idHoja'];
+        $enlace = '<a target="_blank" href="' . $HostNombre . '/modulos/mod_producto/hojaConteo.php?id=' . (int) $conteo['idHoja'] . '"><span class="glyphicon glyphicon-eye-open"></span></a>';
+    }
     return '<tr class="filaConteo info"' . $estilo . '>'
         . '<td></td>'
         . '<td>' . htmlspecialchars($conteo['fecha']) . '</td>'
         . '<td></td><td></td>'
         . '<td>' . $existencia . '</td>'
         . '<td></td><td></td>'
-        . '<td>Hoja ' . (int) $conteo['idHoja'] . '</td>'
-        . '<td>Contado ' . cantidadHojaConteo($conteo['contado']) . ', stock de la hoja ' . cantidadHojaConteo($conteo['stockHoja']) . '</td>'
-        . '<td>' . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
-        . '<td><a target="_blank" href="' . $HostNombre . '/modulos/mod_producto/hojaConteo.php?id=' . (int) $conteo['idHoja'] . '"><span class="glyphicon glyphicon-list-alt"></span></a></td>'
+        . '<td>' . $documento . '</td>'
+        . '<td>' . htmlspecialchars($conteo['tipo']) . '</td>'
+        . '<td>Contado ' . cantidadHojaConteo($conteo['contado']) . ' · ' . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
+        . '<td>' . $enlace . '</td>'
         . '</tr>';
 }
 

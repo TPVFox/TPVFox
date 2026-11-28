@@ -318,18 +318,27 @@ class ClaseHojasConteo extends TFModelo
     public function conteosDelProducto($idArticulo, $idTienda, $fechaInicial, $fechaFinal)
     {
         // @ Objetivo
-        // Los conteos de un producto para su mayor: los productos contados de las hojas contadas de la
-        // tienda cuya hora de fin cae entre las dos fechas, por esa hora.
+        // Los conteos de un producto para su mayor, entre las dos fechas y por su hora: los productos contados
+        // de las hojas contadas de la tienda, en la hora de fin del conteo, y los ajustes antiguos activos
+        // —las regularizaciones de la ficha, sin hoja—, en su fecha. Solo se enseñan: no entran en las cuentas.
         // @ Devolvemos
-        //      array de filas: idHoja, fecha (la hora de fin), stockHoja, contado y diferencia.
+        //      array de filas: idHoja (vacío en un ajuste), tipo, fecha, contado y diferencia.
         $filas = $this->consulta(
-            'SELECT h.id AS idHoja, h.fechaFinal AS fecha, r.stockActual AS stockHoja, r.stockFinal AS contado,'
-            . ' r.stockFinal - r.stockActual AS diferencia'
+            'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado,'
+            . ' r.stockFinal - r.stockActual AS diferencia, r.id AS orden'
             . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
             . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
             . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
-            . ' ORDER BY h.fechaFinal, r.id',
-            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
+            . ' UNION ALL'
+            . ' SELECT NULL, ?, r.fechaRegularizacion, r.stockFinal, r.stockFinal - r.stockActual, r.id'
+            . ' FROM stocksRegularizacion r'
+            . ' WHERE r.idArticulo = ? AND r.idTienda = ? AND r.idstocksRegularizaciont IS NULL AND r.estado = ?'
+            . ' AND DATE(r.fechaRegularizacion) >= ? AND DATE(r.fechaRegularizacion) <= ?'
+            . ' ORDER BY fecha, orden',
+            array(
+                (int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal,
+                'Ajuste', (int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal,
+            )
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
     }
