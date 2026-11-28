@@ -417,13 +417,12 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
     $modelo = $conStock ? 'Con el stock' : 'Para contar';
     $html = '<table border="1" cellpadding="5" cellspacing="0" width="100%"><tr><td>'
         . '<font size="10"><b>Cómo contar</b></font><br/><font size="9">'
-        . '1. Comprueba que la fecha y la hora de inicio de abajo son las de ahora. Si no, escribe las buenas en «Corregida».<br/>'
-        . '2. Cuenta en el orden de la hoja, cada producto de una vez, sin mirar la pantalla.<br/>'
-        . '3. En «Cuenta», lo que vayas contando: si un producto está en varios sitios, la suma (3 + 4 + 2). En «Total», el número final.<br/>'
-        . '4. Ninguna casilla para rellenar se deja en blanco. Si no hay producto, escribe 0 en «Total». Si una casilla no se puede rellenar o no aplica —un producto que no puedes contar, una «Corregida» que no hace falta, una «Cuenta» que no usas—, escribe NA.<br/>'
-        . '5. Si corriges un número, táchalo con una raya, de forma que lo tachado se siga leyendo, y escribe el bueno al lado.<br/>'
-        . '6. Al acabar, apunta la hora de fin y firma.<br/>'
-        . '7. Pasa al programa el «Total» de cada producto el mismo día, con la hora de fin, y guarda esta hoja.'
+        . '1. Comprueba la fecha y la hora de inicio. Si no son las de ahora, corrígelas.<br/>'
+        . '2. Cuenta en el orden de la hoja, sin mirar la pantalla.<br/>'
+        . '3. «Cuenta»: lo que vas sumando (3 + 4 + 2). «Total»: el número final.<br/>'
+        . '4. Si no hay, pon 0. Si una casilla no se puede rellenar, pon NA. Nada en blanco.<br/>'
+        . '5. Para corregir, tacha con una raya que deje leerlo y escribe al lado.<br/>'
+        . '6. Al acabar, apunta la hora de fin y firma.'
         . '</font></td></tr></table><br/>';
 
     $html .= '<table border="0" cellpadding="2" cellspacing="0" width="100%"><tr>'
