@@ -1,13 +1,12 @@
 <?php
 // @ Objetivo
-// La hoja de conteo, como un documento: la cabecera y sus productos. Según su estado:
-//   En creación -> se añaden productos de uno en uno con la fila de entrada, como en un albarán, o en bloque
-//                  por identificadores, familia o proveedor; se quitan con la papelera, y «Empezar conteo».
+// La hoja de conteo, como un albarán: se abre para ver o para editar (?id=&accion=ver|editar; sin accion, ver).
+// Se edita en creación con Crear y en conteo con Contar; si no, se ve. Al editar, según su estado:
+//   En creación -> se añaden productos de uno en uno con la fila de entrada, o en bloque por identificadores,
+//                  familia o proveedor; se quitan con la papelera, y «Empezar conteo».
 //   En conteo   -> se pone lo contado de cada producto («No queda» es 0) y la hora de fin; Guardar y
 //                  «Dar por terminada».
-//   Contada     -> todo en solo lectura, con la diferencia de cada producto.
-//   Anulada     -> como contada, sin ningún botón de orden.
-// En creación, en conteo o contada, se puede anular.
+// Contada o anulada, solo se ve. En creación, en conteo o contada, se puede anular.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include_once $URLCom . '/controllers/Controladores.php';
@@ -21,16 +20,39 @@ $productos = $hoja === null ? array() : $CHojas->productos($idHoja);
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrear = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
+$puedeAnular = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
 $enCreacion = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION;
 $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO;
-$anadir = $enCreacion && $puedeCrear;
-$puedeAnular = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
 $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true);
+// Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
+$accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
+if ($accion === 'editar' && !(($enCreacion && $puedeCrear) || ($enConteo && $puedeContar))) {
+    $accion = 'ver';
+}
+$editar = $accion === 'editar';
+$anadir = $editar && $enCreacion;
+$contar = $editar && $enConteo;
 // Las familias, en el árbol que usa el filtro del listado de productos.
 $arbolFamilias = $anadir ? selectFamilias(0, '', array(), $BDTpv) : array();
 // Las cajas de la hoja y sus teclas, con los nombres de las de los documentos de compras.
 $ClasesParametros = new ClaseParametros('parametrosHojaConteo.xml');
 $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
+// El resumen del pie: cuántos productos, contados y sin contar, y cuánto falta y sobra.
+$resumen = array('productos' => count($productos), 'contados' => 0, 'faltan' => 0, 'sobran' => 0);
+foreach ($productos as $producto) {
+    if ($producto['stockFinal'] !== null) {
+        $resumen['contados']++;
+        if ($producto['stockActual'] !== null) {
+            $diferencia = (float) $producto['stockFinal'] - (float) $producto['stockActual'];
+            if ($diferencia < 0) {
+                $resumen['faltan'] -= $diferencia;
+            } else {
+                $resumen['sobran'] += $diferencia;
+            }
+        }
+    }
+}
+$titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] . ' - ' . $accion);
 ?>
 <!DOCTYPE html>
 <html>
@@ -50,122 +72,127 @@ $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
 <body>
     <?php include_once $URLCom . '/modulos/mod_menu/menu.php'; ?>
     <div class="container">
-        <div class="row">
-            <div class="col-md-12 text-center">
-                <h2> Hoja de conteo <?php echo $hoja === null ? '' : 'nº ' . (int) $hoja['id']; ?></h2>
+        <h3 class="text-center"><?php echo $titulo; ?></h3>
+        <?php if ($hoja === null) { ?>
+            <div class="col-md-12">
+                <a href="ListaArticulosRegularizacion.php">Volver a las hojas de conteo</a>
+                <div class="alert alert-warning">No existe esa hoja de conteo.</div>
             </div>
-            <?php if ($hoja === null) { ?>
-                <div class="col-md-12">
-                    <a href="ListaArticulosRegularizacion.php">Volver a las hojas de conteo</a>
-                    <div class="alert alert-warning">No existe esa hoja de conteo.</div>
-                </div>
-            <?php } else { ?>
-                <!-- Los botones del documento -->
-                <div class="col-md-12">
-                    <a class="btn btn-default" href="ListaArticulosRegularizacion.php">Volver</a>
-                    <?php if (count($productos) > 0) { ?>
-                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('normal')">Imprimir hoja</button>
-                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega')">Imprimir hoja ciega</button>
-                        <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
-                    <?php } ?>
-                    <?php if ($enCreacion && $puedeContar) { ?>
-                        <button type="button" class="btn btn-primary" onclick="empezarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Empezar conteo</button>
-                    <?php } ?>
-                    <?php if ($enConteo && $puedeContar) { ?>
+        <?php } else { ?>
+            <!-- Los botones del documento -->
+            <div class="col-md-12">
+                <div class="col-md-8">
+                    <?php if ($contar) { ?>
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
                     <?php } ?>
+                    <?php if ($anadir && $puedeContar) { ?>
+                        <button type="button" class="btn btn-primary" onclick="empezarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Empezar conteo</button>
+                    <?php } ?>
+                    <?php if (count($productos) > 0) { ?>
+                        <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('normal', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>')">Imprimir hoja</button>
+                        <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega', idsProductosHojaConteo, '<?php echo 'Hoja de conteo nº ' . (int) $hoja['id']; ?>')">Imprimir hoja ciega</button>
+                    <?php } ?>
+                </div>
+                <div class="col-md-4 text-right">
                     <?php if ($anulable && $puedeAnular) { ?>
                         <button type="button" class="btn btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
                     <?php } ?>
                 </div>
+            </div>
+            <div class="row">
                 <!-- La cabecera -->
-                <div class="col-md-12" style="margin-top:10px">
-                    <!-- La cabecera en una línea: cada dato en su form-group dentro de form-inline -->
-                    <style>
-                        #cabeceraHojaConteo .form-group { margin-right: 18px; }
-                        #cabeceraHojaConteo label { margin-right: 4px; }
-                    </style>
-                    <div class="form-inline" id="cabeceraHojaConteo" style="margin-bottom:15px">
-                        <div class="form-group">
-                            <label>Estado:</label> <input type="text" class="form-control input-sm" size="10" value="<?php echo htmlspecialchars($hoja['estado']); ?>" readonly>
+                <div class="col-md-7">
+                    <div class="col-md-12">
+                        <div class="col-md-3">
+                            <label>Fecha:</label>
+                            <input type="text" size="16" value="<?php echo htmlspecialchars((string) $hoja['Fecha']); ?>" readonly>
                         </div>
-                        <div class="form-group">
-                            <label>Tipo:</label> <input type="text" class="form-control input-sm" size="8" value="<?php echo htmlspecialchars($hoja['tipoConteo']); ?>" readonly>
+                        <div class="col-md-3">
+                            <label>Estado:</label>
+                            <input type="text" id="estado" size="10" value="<?php echo htmlspecialchars($hoja['estado']); ?>" readonly>
                         </div>
-                        <div class="form-group">
-                            <label>Creada:</label> <input type="text" class="form-control input-sm" size="16" value="<?php echo htmlspecialchars((string) $hoja['Fecha']); ?>" readonly>
+                        <div class="col-md-3">
+                            <label>Creado por:</label>
+                            <input type="text" size="10" value="<?php echo htmlspecialchars((string) $hoja['creadoPor']); ?>" readonly>
                         </div>
-                        <div class="form-group">
-                            <label>Inicio del conteo:</label> <input type="text" class="form-control input-sm" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?>" readonly>
+                        <div class="col-md-3">
+                            <label>Tipo:</label>
+                            <input type="text" size="8" value="<?php echo htmlspecialchars($hoja['tipoConteo']); ?>" readonly>
                         </div>
-                        <div class="form-group">
+                    </div>
+                    <div class="col-md-12">
+                        <div class="col-md-6">
+                            <label>Inicio del conteo:</label>
+                            <input type="text" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?>" readonly>
+                        </div>
+                        <div class="col-md-6">
                             <label for="fechaFinalHojaConteo">Fin del conteo:</label>
-                            <?php if ($enConteo && $puedeContar) { ?>
-                                <input type="datetime-local" class="form-control input-sm" id="fechaFinalHojaConteo"
+                            <?php if ($contar) { ?>
+                                <input type="datetime-local" id="fechaFinalHojaConteo"
                                     value="<?php echo $hoja['fechaFinal'] === null ? '' : htmlspecialchars(str_replace(' ', 'T', substr($hoja['fechaFinal'], 0, 16))); ?>">
                             <?php } else { ?>
-                                <input type="text" class="form-control input-sm" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?>" readonly>
+                                <input type="text" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?>" readonly>
                             <?php } ?>
                         </div>
                     </div>
-                    <div id="avisoHojaConteo"></div>
-                </div>
-                <?php if ($anadir) { ?>
-                    <!-- Añadir en bloque, con el método de la hoja de conteo de informes -->
                     <div class="col-md-12">
-                        <div class="panel panel-default">
-                            <div class="panel-heading">Añadir en bloque
-                                <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
+                        <div id="avisoHojaConteo"></div>
+                    </div>
+                </div>
+                <!-- Al lado, como el adjunto de un albarán: añadir en bloque, con el método de la hoja de conteo de informes -->
+                <div class="col-md-5 bg-success div_adjunto">
+                    <?php if ($anadir) { ?>
+                        <label>Añadir en bloque</label>
+                        <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
+                        <div class="form-group">
+                            <label for="idsHojaConteo">Identificadores</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="idsHojaConteo" name="idsHojaConteo" data-obj="cajaIdsHojaConteo"
+                                    placeholder="12, 15, 40" onkeydown="controlEventos(event)">
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-default" title="Añadir" onclick="anadirProductosHojaConteo('ids')"><i class="glyphicon glyphicon-plus"></i></button>
+                                </span>
                             </div>
-                            <!-- Las tres formas una al lado de otra, en tercios -->
-                            <div class="panel-body row">
-                                <div class="col-md-4">
-                                    <label for="idsHojaConteo">Identificadores</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="text" class="form-control" id="idsHojaConteo" name="idsHojaConteo" data-obj="cajaIdsHojaConteo"
-                                            placeholder="12, 15, 40" onkeydown="controlEventos(event)">
-                                        <span class="input-group-btn">
-                                            <button type="button" class="btn btn-default" title="Añadir" onclick="anadirProductosHojaConteo('ids')"><i class="glyphicon glyphicon-plus"></i></button>
-                                        </span>
-                                    </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="familiaHojaConteo">Familia</label>
+                            <div class="input-group input-group-sm">
+                                <select class="form-control" id="familiaHojaConteo">
+                                    <option value="0">—</option>
+                                    <?php foreach ($arbolFamilias as $familia) { ?>
+                                        <option value="<?php echo (int) $familia['id']; ?>"><?php echo htmlspecialchars($familia['name']); ?></option>
+                                    <?php } ?>
+                                </select>
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-default" title="Añadir" onclick="anadirProductosHojaConteo('familia')"><i class="glyphicon glyphicon-plus"></i></button>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="id_proveedor">Proveedor</label>
+                            <div class="row">
+                                <div class="col-xs-3" style="padding-right:0">
+                                    <input type="text" class="form-control input-sm" id="id_proveedor" name="id_proveedor" data-obj="cajaIdProveedor"
+                                        placeholder="ID" onkeydown="controlEventos(event)">
                                 </div>
-                                <div class="col-md-4">
-                                    <label for="familiaHojaConteo">Familia</label>
+                                <div class="col-xs-9">
                                     <div class="input-group input-group-sm">
-                                        <select class="form-control" id="familiaHojaConteo">
-                                            <option value="0">—</option>
-                                            <?php foreach ($arbolFamilias as $familia) { ?>
-                                                <option value="<?php echo (int) $familia['id']; ?>"><?php echo htmlspecialchars($familia['name']); ?></option>
-                                            <?php } ?>
-                                        </select>
+                                        <input type="text" class="form-control" id="Proveedor" name="Proveedor" data-obj="cajaProveedor"
+                                            placeholder="Nombre..." onkeydown="controlEventos(event)">
                                         <span class="input-group-btn">
-                                            <button type="button" class="btn btn-default" title="Añadir" onclick="anadirProductosHojaConteo('familia')"><i class="glyphicon glyphicon-plus"></i></button>
+                                            <button type="button" class="btn btn-default" title="Buscar" onclick="BuscarProveedor('hojaConteo', $('#Proveedor').val())"><i class="glyphicon glyphicon-search"></i></button>
                                         </span>
-                                    </div>
-                                </div>
-                                <div class="col-md-4">
-                                    <label for="id_proveedor">Proveedor</label>
-                                    <div class="row">
-                                        <div class="col-xs-3" style="padding-right:0">
-                                            <input type="text" class="form-control input-sm" id="id_proveedor" name="id_proveedor" data-obj="cajaIdProveedor"
-                                                placeholder="ID" onkeydown="controlEventos(event)">
-                                        </div>
-                                        <div class="col-xs-9">
-                                            <div class="input-group input-group-sm">
-                                                <input type="text" class="form-control" id="Proveedor" name="Proveedor" data-obj="cajaProveedor"
-                                                    placeholder="Nombre..." onkeydown="controlEventos(event)">
-                                                <span class="input-group-btn">
-                                                    <button type="button" class="btn btn-default" title="Buscar" onclick="BuscarProveedor('hojaConteo', $('#Proveedor').val())"><i class="glyphicon glyphicon-search"></i></button>
-                                                </span>
-                                            </div>
-                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    <!-- La fila de entrada de productos, como en albaranes, facturas y pedidos -->
+                    <?php } ?>
+                </div>
+                <!-- Las líneas -->
+                <div class="col-md-12">
+                    <?php if ($anadir) { ?>
                     <div class="col-md-12 form-inline bg-success" id="Row0">
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"
@@ -184,9 +211,8 @@ $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
                                 data-obj="cajaDescripcion" size="17" value="" onkeydown="controlEventos(event)">
                         </div>
                     </div>
-                <?php } ?>
-                <!-- Las líneas -->
-                <div class="col-md-12">
+                    <?php } ?>
+                    <div class="col-lg-9">
                     <table id="tabla" class="table table-striped">
                         <thead>
                             <tr>
@@ -208,7 +234,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
                                     <td><?php echo htmlspecialchars($producto['articulo_name']); ?></td>
                                     <td><?php echo htmlspecialchars((string) $producto['porQue']); ?></td>
                                     <td><?php echo $producto['stockActual'] === null ? '' : number_format((float) $producto['stockActual'], 2, ',', ''); ?></td>
-                                    <?php if ($enConteo && $puedeContar) { ?>
+                                    <?php if ($contar) { ?>
                                         <td>
                                             <input type="text" size="8" class="contadoHojaConteo" name="contado[<?php echo (int) $producto['id']; ?>]"
                                                 data-linea="<?php echo (int) $producto['id']; ?>"
@@ -230,8 +256,27 @@ $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
                         </tbody>
                     </table>
                 </div>
-            <?php } ?>
-        </div>
+                    </div>
+                    <!-- El pie: el resumen de la hoja -->
+                    <div class="col-lg-3 pie-ticket">
+                        <table id="resumenHojaConteo" class="table">
+                            <thead>
+                                <tr>
+                                    <th colspan="2">Resumen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
+                                <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
+                                <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
+                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
+                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        <?php } ?>
     </div>
     <?php // El modal de los listados de productos y proveedores
     echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';

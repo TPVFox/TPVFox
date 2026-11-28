@@ -1,30 +1,54 @@
 <?php
+// @ Objetivo
+// La lista de hojas de conteo, como la lista de albaranes de compras: a la izquierda las opciones generales y
+// las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. Con ?ajustes=1, la
+// derecha enseña los ajustes antiguos —las regularizaciones hechas desde la ficha del producto—.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
-include './clases/ClaseRegularizaciones.php';
-$alArticulo = new alArticulosRegularizacion();
-$Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
-// Las hojas de conteo, arriba; los ajustes antiguos —las regularizaciones hechas desde la ficha—, debajo.
 include_once './clases/ClaseHojasConteo.php';
 include_once $URLCom . '/plugins/paginacion/ClasePaginacion.php';
 $CHojas = new ClaseHojasConteo();
-// ===========    Paginacion y filtro por estado, como en los listados  ====================== //
-$NPaginado = new PluginClasePaginacion(__FILE__);
-$NPaginado->SetCampoFiltro('t.estado');
-$filtro = $NPaginado->GetFiltroWhere();
-$filtroParams = $NPaginado->GetFiltroParams();
-$NPaginado->SetCantidadRegistros($CHojas->contarHojas($filtro, $filtroParams));
-$htmlPG = $NPaginado->htmlPaginado();
-$estadosHojas = array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA);
-$htmlFiltrar = $NPaginado->htmlFiltrar($estadosHojas, 'Filtrar por estado');
-$hojas = $CHojas->hojas($filtro, $filtroParams, $NPaginado->GetLimitConsulta());
-// =================================================== //
-$puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+$verAjustes = isset($_GET['ajustes']) && $_GET['ajustes'] === '1';
+$vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
+$puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
+$puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
+$puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
 $puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
-$puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
-// Las hojas que se pueden anular: en creación, en conteo o contadas.
-$hojasAnulables = array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA);
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
+// Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
+$hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO));
+
+if ($verAjustes) {
+    include './clases/ClaseRegularizaciones.php';
+    $alArticulo = new alArticulosRegularizacion();
+    $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
+} else {
+    // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
+    $NPaginado = new PluginClasePaginacion(__FILE__);
+    $NPaginado->SetCamposControler(array('t.id', 't.tipoConteo'));
+    // Solo se ordena por el número o por la fecha.
+    $ordenPedido = isset($_GET['orden']) ? explode(':', $_GET['orden'])[0] : '';
+    if (in_array($ordenPedido, array('t.id', 't.Fecha'), true)) {
+        $NPaginado->SetOrderByConsulta($_GET['orden']);
+    } else {
+        // Por defecto, la más reciente primero.
+        $NPaginado->SetDireccionOrd('DESC');
+        $NPaginado->SetOrderConsulta('t.id');
+    }
+    $NPaginado->SetCampoFiltro('t.estado');
+    $filtro = $NPaginado->GetFiltroWhere('OR');
+    $filtroParams = $NPaginado->GetFiltroParams();
+    $CantidadRegistros = $CHojas->contarHojas($filtro, $filtroParams);
+    $NPaginado->SetCantidadRegistros($CantidadRegistros);
+    $htmlPG = $NPaginado->htmlPaginado();
+    $htmlBuscar = $NPaginado->htmlBuscar();
+    $estadosHojas = array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA, ClaseHojasConteo::HOJA_ANULADA);
+    $htmlFiltrar = $NPaginado->htmlFiltrar($estadosHojas, 'Filtrar por estado');
+    $htmlOrdenarNumero = $NPaginado->htmlOrdenar('t.id');
+    $htmlOrdenarFecha = $NPaginado->htmlOrdenar('t.Fecha');
+    $hojas = $CHojas->hojas($filtro, $filtroParams, $NPaginado->GetLimitConsulta());
+    // =================================================== //
+}
 ?>
 <!DOCTYPE html>
 <html>
@@ -46,71 +70,74 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
     include_once $URLCom . '/modulos/mod_menu/menu.php';
     ?>
     <div class="container">
-        <div class="row">
-            <div class="col-md-12 text-center">
-                <h2> Hojas de conteo </h2>
-            </div>
-            <div class="col-sm-2">
-                <div class="nav">
-                    <h4> Productos</h4>
-                    <h5> Opciones para una selección</h5>
-                </div>
-
-            </div>
-            <div class="col-md-10">
-                <!-- LAS HOJAS DE CONTEO -->
-                <div id="avisoHojaConteo"></div>
-                <?php if ($puedeCrearHoja) { ?>
-                    <p>
-                        <button type="button" class="btn btn-primary" onclick="nuevaHojaConteo();">Nueva hoja de conteo</button>
-                    </p>
-                    <p>
-                        <?php if ($seleccionados > 0) { ?>
-                            <button type="button" class="btn btn-default" onclick="crearHojaConteo();">Crear hoja de conteo con los <?php echo (int) $seleccionados; ?> productos seleccionados</button>
-                        <?php } else { ?>
-                            También se puede crear con los productos seleccionados en el
-                            <a href="ListaProductos.php">listado de productos</a>.
-                        <?php } ?>
-                    </p>
-                <?php } ?>
-                <div>
-                    <?php echo $htmlFiltrar; ?>
-                    <?php echo $htmlPG; ?>
-                    <table class="table table-bordered table-hover">
-                        <thead>
-                            <tr>
-                                <th>Nº</th>
-                                <th>Fecha</th>
-                                <th>Tipo</th>
-                                <th>Estado</th>
-                                <th>Productos</th>
-                                <th>Contados</th>
-                                <th>Inicio del conteo</th>
-                                <th>Fin del conteo</th>
-                                <th></th>
+        <div class="col-md-12 text-center">
+            <h2> Hojas de conteo </h2>
+        </div>
+        <div class="col-sm-3">
+            <h4> Opciones generales</h4>
+            <?php
+            if ($puedeCrearHoja) {
+                echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
+            }
+            echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'ver'" . ')">Ver</button>';
+            if ($puedeCrearHoja || $puedeContarHoja) {
+                echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'editar'" . ')">Modificar</button>';
+            }
+            if ($puedeAnularHoja) {
+                echo '<button class="btn btn-default" onclick="anularHojasConteoMarcadas()">Anular</button>';
+            }
+            if ($puedeCrearHoja && $seleccionados > 0) {
+                echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
+            }
+            if ($verAjustes) {
+                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php">Hojas de conteo</a>';
+            } else {
+                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php?ajustes=1">Ajustes antiguos</a>';
+            }
+            ?>
+            <div class="col-md-12">
+                <h4 class="text-center"> Hojas abiertas</h4>
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>Nº</th>
+                            <th>Tipo</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php
+                        foreach ($hojasAbiertas as $abierta) {
+                            $url = 'hojaConteo.php?id=' . (int) $abierta['id'] . '&accion=editar';
+                            $tdl = '<td style="cursor:pointer" onclick="redireccionA(' . "'" . $url . "'" . ')">';
+                        ?>
+                            <tr class="hojaAbierta">
+                                <?php
+                                echo $tdl . (int) $abierta['id'] . '</td>'
+                                    . $tdl . htmlspecialchars((string) $abierta['tipoConteo']) . '</td>'
+                                    . $tdl . htmlspecialchars((string) $abierta['estado']) . '</td>';
+                                if ($puedeAnularHoja) {
+                                ?>
+                                    <td>
+                                        <a title="Anular la hoja" onclick="anularHojaConteo(<?php echo (int) $abierta['id']; ?>)">
+                                            <span class="glyphicon glyphicon-trash"></span>
+                                        </a>
+                                    </td>
+                                <?php
+                                }
+                                ?>
                             </tr>
-                        </thead>
-                        <?php foreach ($hojas as $hoja) { ?>
-                            <tr>
-                                <td><?php echo (int) $hoja['id']; ?></td>
-                                <td><?php echo htmlspecialchars((string) $hoja['Fecha']); ?></td>
-                                <td><?php echo htmlspecialchars((string) $hoja['tipoConteo']); ?></td>
-                                <td><?php echo htmlspecialchars((string) $hoja['estado']); ?></td>
-                                <td><?php echo (int) $hoja['productos']; ?></td>
-                                <td><?php echo (int) $hoja['contados']; ?></td>
-                                <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
-                                <td><?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
-                                <td><a class="btn btn-sm btn-default" href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Abrir</a>
-                                    <?php if ($puedeAnularHoja && in_array($hoja['estado'], $hojasAnulables, true)) { ?>
-                                        <button type="button" class="btn btn-sm btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
-                                    <?php } ?>
-                                </td>
-                            </tr>
-                        <?php } ?>
-                    </table>
-                </div>
-                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto; sin ninguno, no sale -->
-                <?php if (!empty($Productos)) { ?>
+                        <?php
+                        }
+                        ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="col-md-9">
+            <div id="avisoHojaConteo"></div>
+            <?php if ($verAjustes) { ?>
+                <!-- LOS AJUSTES ANTIGUOS: las regularizaciones hechas desde la ficha del producto -->
                 <h3> Ajustes antiguos </h3>
                 <div>
                     <form action="ordenar">
@@ -159,10 +186,94 @@ $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['
                         ?>
                     </table>
                 </div>
-                <?php } ?>
-            </div>
+            <?php } else { ?>
+                <p>
+                    -Hojas encontradas filtradas:
+                    <?php echo (int) $CantidadRegistros; ?>
+                </p>
+                <?php echo $htmlPG; ?>
+                <div class="row">
+                    <div class="col-md-6">
+                        <?php echo $htmlBuscar; ?>
+                    </div>
+                    <div class="col-md-6 text-right">
+                        <?php echo $htmlFiltrar; ?>
+                    </div>
+                </div>
+                <div>
+                    <table class="table table-bordered table-hover">
+                        <thead>
+                            <tr>
+                                <th></th>
+                                <th></th>
+                                <th></th>
+                                <th>Nº <?php echo $htmlOrdenarNumero; ?></th>
+                                <th>FECHA <?php echo $htmlOrdenarFecha; ?></th>
+                                <th>TIPO</th>
+                                <th>PRODUCTOS</th>
+                                <th>CONTADOS</th>
+                                <th>INICIO DEL CONTEO</th>
+                                <th>FIN DEL CONTEO</th>
+                                <th>ESTADO</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php
+                            $checkUser = 0;
+                            foreach ($hojas as $hoja) {
+                                $checkUser++;
+                                // Se edita en creación con Crear, y en conteo con Contar.
+                                $editable = ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION && $puedeCrearHoja)
+                                    || ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO && $puedeContarHoja);
+                            ?>
+                                <tr>
+                                    <td class="rowUsuario">
+                                        <?php
+                                        $check_name = 'checkUsu' . $checkUser;
+                                        echo '<input type="checkbox" id="' . $check_name . '" name="' . $check_name . '" value="' . (int) $hoja['id'] . '" class="check_hoja">';
+                                        ?>
+                                    </td>
+                                    <td>
+                                        <?php
+                                        if ($editable) {
+                                            echo '<a title="Editar hoja" class="glyphicon glyphicon-pencil" href="./hojaConteo.php?id=' . (int) $hoja['id'] . '&accion=editar"></a>';
+                                        }
+                                        ?>
+                                    </td>
+                                    <td>
+                                        <?php
+                                        echo '<a title="Ver hoja" class="glyphicon glyphicon-eye-open" href="./hojaConteo.php?id=' . (int) $hoja['id'] . '&accion=ver"></a>';
+                                        ?>
+                                    </td>
+                                    <td><?php echo (int) $hoja['id']; ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['Fecha']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['tipoConteo']); ?></td>
+                                    <td><?php echo (int) $hoja['productos']; ?></td>
+                                    <td><?php echo (int) $hoja['contados']; ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
+                                    <?php
+                                    echo '<td>' . htmlspecialchars((string) $hoja['estado']);
+                                    if ((int) $hoja['productos'] > 0) {
+                                        echo ' <a title="Imprimir hoja" style="cursor:pointer" class="glyphicon glyphicon-print"'
+                                            . " onclick=\"imprimirHojaConteo('normal', '" . htmlspecialchars((string) $hoja['idsArticulos']) . "', 'Hoja de conteo nº " . (int) $hoja['id'] . "')\"></a>";
+                                    }
+                                    echo '</td>';
+                                    ?>
+                                </tr>
+                            <?php
+                            }
+                            ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php } ?>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    include $URLCom . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 
 </html>

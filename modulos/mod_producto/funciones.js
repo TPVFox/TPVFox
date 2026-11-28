@@ -1382,7 +1382,7 @@ function peticionHojaConteo(parametros, alTerminar) {
 function crearHojaConteo() {
 	// @ Objetivo: crear una hoja de conteo con los productos seleccionados del listado, y abrirla
 	peticionHojaConteo({ pulsado: 'crearHojaConteo' }, function (resultado) {
-		window.location.href = 'hojaConteo.php?id=' + resultado.id;
+		window.location.href = 'hojaConteo.php?id=' + resultado.id + '&accion=editar';
 	});
 }
 
@@ -1424,7 +1424,7 @@ function guardarHojaConteo(idHoja, terminar) {
 function nuevaHojaConteo() {
 	// @ Objetivo: crear una hoja de conteo vacía, como un albarán nuevo, y abrirla
 	peticionHojaConteo({ pulsado: 'nuevaHojaConteo' }, function (resultado) {
-		window.location.href = 'hojaConteo.php?id=' + resultado.id;
+		window.location.href = 'hojaConteo.php?id=' + resultado.id + '&accion=editar';
 	});
 }
 
@@ -1499,6 +1499,41 @@ function anularHojaConteo(id) {
 	});
 }
 
+function verHojaConteoMarcada(accion) {
+	// @ Objetivo: en la lista de hojas, abrir la marcada para ver o para editar, como Ver y Modificar en la
+	// lista de albaranes
+	var marcadas = leerChecked('check_hoja');
+	if (marcadas.length !== 1) {
+		alert('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
+		return;
+	}
+	window.location.href = './hojaConteo.php?id=' + marcadas[0].value + '&accion=' + accion;
+}
+
+function anularHojasConteoMarcadas() {
+	// @ Objetivo: en la lista de hojas, anular las marcadas tras una confirmación, una tras otra; al acabar,
+	// recargar la lista
+	var marcadas = leerChecked('check_hoja');
+	if (marcadas.length === 0) {
+		alert('Marca las hojas que quieres anular.');
+		return;
+	}
+	if (!confirm('¿Anular las ' + marcadas.length + ' hojas marcadas? Sus conteos dejan de salir en el mayor.')) {
+		return;
+	}
+	var ids = marcadas.map(function (marcada) { return marcada.value; });
+	var anularSiguiente = function (indice) {
+		if (indice >= ids.length) {
+			location.reload();
+			return;
+		}
+		peticionHojaConteo({ pulsado: 'anularHojaConteo', id: ids[indice] }, function () {
+			anularSiguiente(indice + 1);
+		});
+	};
+	anularSiguiente(0);
+}
+
 function verConteosMayor() {
 	// @ Objetivo: en el mayor, enseñar u ocultar las líneas de conteo según la casilla «Ver conteos»
 	var ver = $('#verConteos').is(':checked');
@@ -1510,14 +1545,15 @@ function verConteosMayor() {
 	}
 }
 
-function imprimirHojaConteo(modo) {
-	// @ Objetivo: imprimir la hoja para contar en papel, con el PDF de la hoja de conteo de informes
+function imprimirHojaConteo(modo, ids, titulo) {
+	// @ Objetivo: imprimir la hoja para contar en papel, con el PDF de la hoja de conteo de informes,
+	// desde la hoja o desde la lista: ids son los productos de la hoja y titulo, su nombre
 	console.log('Hoja de conteo: imprimir ' + modo);
 	$.post('../mod_informes/tareas.php', {
 		pulsado: 'imprimirInventarioConteoPDF',
-		ids_articulos: idsProductosHojaConteo,
+		ids_articulos: ids,
 		solo_activos: '0',
-		titulo: $('h2').first().text().trim(),
+		titulo: titulo,
 		modo: modo
 	}, function (resp) {
 		if (resp.error) {

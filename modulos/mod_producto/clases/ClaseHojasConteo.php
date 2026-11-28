@@ -19,10 +19,13 @@ class ClaseHojasConteo extends TFModelo
     public function hoja($id)
     {
         // @ Objetivo
-        // Leer la hoja.
+        // Leer la hoja, con el nombre de quien la creó.
         // @ Devolvemos
         //      array con la fila de la hoja, o null si no existe.
-        $filas = $this->consulta('SELECT * FROM stocksRegularizaciont WHERE id = ?', array((int) $id));
+        $filas = $this->consulta(
+            'SELECT t.*, u.nombre AS creadoPor FROM stocksRegularizaciont t LEFT JOIN usuarios u ON u.id = t.idUsuario WHERE t.id = ?',
+            array((int) $id)
+        );
         return empty($filas['datos']) ? null : $filas['datos'][0];
     }
 
@@ -45,11 +48,19 @@ class ClaseHojasConteo extends TFModelo
         // Las hojas, la más reciente primero, con cuántos productos tienen y cuántos están contados.
         // @ Parametros
         // $filtro, $filtroParams y $limite -> el WHERE, sus valores y el LIMIT del paginado de los listados.
+        // El filtro del paginado puede traer su ORDER BY al final: va después del GROUP BY.
+        $orden = ' ORDER BY t.id DESC';
+        $posicion = strpos($filtro, ' ORDER BY ');
+        if ($posicion !== false) {
+            $orden = substr($filtro, $posicion);
+            $filtro = substr($filtro, 0, $posicion);
+        }
         $filas = $this->consulta(
-            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado = ?) AS contados'
+            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado = ?) AS contados,'
+            . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
             . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
-            . $filtro . ' GROUP BY t.id ORDER BY t.id DESC' . $limite,
-            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO), $filtroParams)
+            . $filtro . ' GROUP BY t.id' . $orden . $limite,
+            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
     }
@@ -58,6 +69,10 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Cuántas hojas hay con el filtro del paginado.
+        $posicion = strpos($filtro, ' ORDER BY ');
+        if ($posicion !== false) {
+            $filtro = substr($filtro, 0, $posicion);
+        }
         $filas = $this->consulta('SELECT COUNT(*) AS total FROM stocksRegularizaciont t ' . $filtro, $filtroParams);
         return empty($filas['datos']) ? 0 : (int) $filas['datos'][0]['total'];
     }
