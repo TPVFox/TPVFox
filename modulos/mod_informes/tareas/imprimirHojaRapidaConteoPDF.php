@@ -118,7 +118,7 @@ $grupos = agruparProductosConteo($articulos, $arbol);
 
 $cabecera = array('titulo' => $titulo_custom !== '' ? $titulo_custom : 'Hoja de conteo', 'total' => count($articulos));
 if ($id_hoja > 0) {
-    $hojas = $db->select('SELECT id, tipoConteo, motivo FROM stocksRegularizaciont WHERE id = ?', array($id_hoja));
+    $hojas = $db->select('SELECT id, tipoConteo, motivo, fechaInicio FROM stocksRegularizaciont WHERE id = ?', array($id_hoja));
     if (!empty($hojas)) {
         $cabecera['numero'] = (int) $hojas[0]['id'];
         $cabecera['tipo'] = $hojas[0]['tipoConteo'];
@@ -126,8 +126,18 @@ if ($id_hoja > 0) {
         if ($titulo_custom === '') {
             $cabecera['titulo'] = 'Hoja de conteo nº ' . (int) $hojas[0]['id'];
         }
+        $inicio = $hojas[0]['fechaInicio'];
     }
 }
+
+// La fecha y la hora de inicio, ya puestas: las de la hoja si ya está en conteo; si no, las de ahora, con la hora de
+// la base —la misma que apunta «Empezar conteo»—, no la de PHP, que puede ir en otra zona horaria.
+if (empty($inicio)) {
+    $ahora = $db->select('SELECT NOW() AS ahora');
+    $inicio = $ahora[0]['ahora'];
+}
+$cabecera['fecha'] = date('d/m/Y', strtotime($inicio));
+$cabecera['horaInicio'] = date('H:i', strtotime($inicio));
 
 // ── Generar PDF ───────────────────────────────────────────────────────────────
 
@@ -137,8 +147,9 @@ $pdf->SetCreator('TPVFox');
 $pdf->SetAuthor('Hoja de conteo');
 $pdf->SetTitle($cabecera['titulo']);
 $pdf->SetFont(PDF_FONT_NAME_MAIN, '', 9);
-// Márgenes de 15 mm, que ninguna impresora corta; la cabecera de cada página, arriba.
-$pdf->SetMargins(15, 22, 15);
+// Márgenes de 15 mm, que ninguna impresora corta, también para la cabecera de cada página.
+$pdf->SetHeaderMargin(15);
+$pdf->SetMargins(15, 28, 15);
 $pdf->SetAutoPageBreak(true, 18);
 $pdf->setCabecera('<table border="0" cellpadding="0" cellspacing="0" width="100%"><tr>'
     . '<td width="70%"><font size="9"><b>' . htmlspecialchars($cabecera['titulo']) . '</b></font></td>'
@@ -159,6 +170,7 @@ foreach ($grupos as $grupo) {
 $respuesta['url']       = $rutatmp . '/' . $fichero;
 $respuesta['total']     = count($articulos);
 $respuesta['productos'] = $productosRespuesta;
+$respuesta['inicio']    = $cabecera['fecha'] . ' ' . $cabecera['horaInicio'];
 if (isset($cabecera['numero'])) {
     $respuesta['hoja'] = $cabecera['numero'];
 }
