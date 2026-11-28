@@ -82,6 +82,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
             <!-- Los botones del documento -->
             <div class="col-md-12">
                 <div class="col-md-8">
+                    <?php echo $Controler->getHtmlLinkVolver('Volver'); ?>
                     <?php if ($contar) { ?>
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
