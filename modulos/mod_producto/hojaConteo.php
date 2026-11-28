@@ -141,28 +141,8 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <div class="col-md-12">
                         <div id="avisoHojaConteo"></div>
                     </div>
-                </div>
-                <!-- Al lado de la cabecera, donde el albarán pone su bloque: el resumen de la hoja -->
-                <div class="col-md-5">
-                        <table id="resumenHojaConteo" class="table">
-                            <thead>
-                                <tr>
-                                    <th colspan="2">Resumen</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
-                                <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
-                                <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
-                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
-                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
-                            </tbody>
-                        </table>
-                </div>
-                <!-- Las líneas -->
-                <div class="col-md-12">
                     <?php if ($anadir) { ?>
-                    <!-- Añadir en bloque, con el método de la hoja de conteo de informes, en tercios, encima de la fila de entrada -->
+                    <!-- Añadir en bloque, con el método de la hoja de conteo de informes: dentro de la cabecera, en tercios -->
                     <div class="col-md-12 panel panel-default">
                         <div class="panel-heading">Añadir en bloque
                             <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
@@ -218,6 +198,28 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                             </div>
                         </div>
                     </div>
+                    <?php } ?>
+                </div>
+                <!-- Al lado de la cabecera, donde el albarán pone su bloque: el resumen de la hoja -->
+                <div class="col-md-5">
+                        <table id="resumenHojaConteo" class="table">
+                            <thead>
+                                <tr>
+                                    <th colspan="2">Resumen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
+                                <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
+                                <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
+                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
+                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
+                            </tbody>
+                        </table>
+                </div>
+                <!-- Las líneas -->
+                <div class="col-md-12">
+                    <?php if ($anadir) { ?>
                     <div class="col-md-12 form-inline bg-success" id="Row0">
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"
