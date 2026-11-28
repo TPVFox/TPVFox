@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS `stocksRegularizaciont` (
   `idpedpro`          int(11)     DEFAULT NULL,
   `fechaTurno`        date        DEFAULT NULL,
   `turno`             varchar(12) DEFAULT NULL,
+  `motivo`            varchar(120) DEFAULT NULL,
   `fechaInicio`       datetime    DEFAULT NULL,
   `fechaFinal`        datetime    DEFAULT NULL,
   `estado`            varchar(12) NOT NULL DEFAULT 'En creación',
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS `stocksRegularizaciont` (
 ALTER TABLE `stocksRegularizaciont`
   ADD COLUMN IF NOT EXISTS `fechaInicio` datetime DEFAULT NULL AFTER `turno`,
   ADD COLUMN IF NOT EXISTS `fechaFinal`  datetime DEFAULT NULL AFTER `fechaInicio`,
+  ADD COLUMN IF NOT EXISTS `motivo`      varchar(120) DEFAULT NULL AFTER `turno`,
   MODIFY `estado` varchar(12) NOT NULL DEFAULT 'En creación';
 
 -- Los productos de la hoja: la hoja y el porqué, vacíos en las regularizaciones hechas desde la ficha.

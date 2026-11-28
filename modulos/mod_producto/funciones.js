@@ -1489,6 +1489,13 @@ function borrarAjusteAntiguo(idLinea) {
 	});
 }
 
+function guardarMotivoHojaConteo(id) {
+	// @ Objetivo: guardar el motivo de la hoja de conteo al cambiarlo, con la hoja en creación
+	peticionHojaConteo({ pulsado: 'guardarMotivoHojaConteo', id: id, motivo: $('#motivoHojaConteo').val() }, function () {
+		console.log('Hoja de conteo: motivo guardado');
+	});
+}
+
 function anularHojaConteo(id) {
 	// @ Objetivo: anular una hoja de conteo, desde la hoja o desde la lista, tras confirmarlo
 	if (!confirm('¿Anular esta hoja de conteo? Sus conteos dejan de salir en el mayor.')) {

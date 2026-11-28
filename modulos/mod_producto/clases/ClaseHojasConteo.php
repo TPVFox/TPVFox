@@ -307,6 +307,21 @@ class ClaseHojasConteo extends TFModelo
         });
     }
 
+    public function guardarMotivo($id, $motivo, $idUsuario)
+    {
+        // @ Objetivo
+        // Guardar por qué se crea la hoja. Solo en creación: después, el motivo ya no cambia.
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
+            return $this->rechazo('El motivo solo se cambia con la hoja en creación.');
+        }
+        $guardado = $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET motivo = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+            array(mb_substr(trim((string) $motivo), 0, 120), (int) $idUsuario, (int) $id)
+        );
+        return $guardado === false ? $this->rechazo('No se pudo guardar el motivo.') : array('ok' => true);
+    }
+
     public function anular($id, $idUsuario)
     {
         // @ Objetivo

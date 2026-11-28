@@ -124,6 +124,17 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         </div>
                     </div>
                     <div class="col-md-12">
+                        <div class="col-md-12">
+                            <label for="motivoHojaConteo">Motivo:</label>
+                            <?php if ($anadir) { ?>
+                                <input type="text" id="motivoHojaConteo" size="60" maxlength="120" placeholder="Por qué se crea la hoja"
+                                    value="<?php echo htmlspecialchars((string) $hoja['motivo']); ?>" onchange="guardarMotivoHojaConteo(<?php echo (int) $hoja['id']; ?>)">
+                            <?php } else { ?>
+                                <input type="text" id="motivoHojaConteo" size="60" value="<?php echo htmlspecialchars((string) $hoja['motivo']); ?>" readonly>
+                            <?php } ?>
+                        </div>
+                    </div>
+                    <div class="col-md-12">
                         <div class="col-md-6">
                             <label>Inicio del conteo:</label>
                             <input type="text" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?>" readonly>

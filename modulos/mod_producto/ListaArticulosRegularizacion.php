@@ -25,7 +25,7 @@ if ($verAjustes) {
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
     $NPaginado = new PluginClasePaginacion(__FILE__);
-    $NPaginado->SetCamposControler(array('t.id', 't.tipoConteo'));
+    $NPaginado->SetCamposControler(array('t.id', 't.tipoConteo', 't.motivo'));
     // Solo se ordena por el número o por la fecha.
     $ordenPedido = isset($_GET['orden']) ? explode(':', $_GET['orden'])[0] : '';
     if (in_array($ordenPedido, array('t.id', 't.Fecha'), true)) {
@@ -210,6 +210,7 @@ if ($verAjustes) {
                                 <th>Nº <?php echo $htmlOrdenarNumero; ?></th>
                                 <th>FECHA <?php echo $htmlOrdenarFecha; ?></th>
                                 <th>TIPO</th>
+                                <th>MOTIVO</th>
                                 <th>PRODUCTOS</th>
                                 <th>CONTADOS</th>
                                 <th>INICIO DEL CONTEO</th>
@@ -248,6 +249,7 @@ if ($verAjustes) {
                                     <td><?php echo (int) $hoja['id']; ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['Fecha']); ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['tipoConteo']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['motivo']); ?></td>
                                     <td><?php echo (int) $hoja['productos']; ?></td>
                                     <td><?php echo (int) $hoja['contados']; ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
