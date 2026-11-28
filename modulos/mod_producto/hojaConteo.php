@@ -143,7 +143,8 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     </div>
                     <?php if ($anadir) { ?>
                     <!-- Añadir en bloque, con el método de la hoja de conteo de informes: dentro de la cabecera, en tercios -->
-                    <div class="col-md-12 panel panel-default">
+                    <div class="col-md-12" style="margin-top:15px">
+                    <div class="panel panel-default">
                         <div class="panel-heading">Añadir en bloque
                             <label class="pull-right" style="font-weight:normal"><input type="checkbox" id="soloActivosHojaConteo" checked> Solo activos</label>
                         </div>
@@ -197,6 +198,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         </div>
                             </div>
                         </div>
+                    </div>
                     </div>
                     <?php } ?>
                 </div>
