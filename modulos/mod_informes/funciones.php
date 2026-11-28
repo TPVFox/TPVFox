@@ -422,7 +422,7 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
         . '3. Cuenta los productos en el orden de la hoja, uno a uno, sin mirar la pantalla.<br/>'
         . '4. En «Cuenta», apunta lo que vas sumando (3 + 4 + 2). En «Total», cuántos hay al final.<br/>'
         . '5. Si no hay ninguno, pon 0 en «Total». Si no puedes contar un producto (por ejemplo, uno de peso) o no te da tiempo, pon NA. No dejes nada en blanco.<br/>'
-        . '6. Si te equivocas, tacha con una sola raya, que se pueda leer, y escribe al lado el número bueno.<br/>'
+        . '6. Si te equivocas, tacha con una sola raya, que se pueda leer, escribe al lado el número bueno y pon tus iniciales.<br/>'
         . '7. Al terminar, apunta la hora de fin y firma.<br/>'
         . '8. Entrega la hoja al encargado.'
         . '</font></td></tr></table><br/>';
