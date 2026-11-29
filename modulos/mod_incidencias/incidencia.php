@@ -9,6 +9,9 @@
 	include_once $URLCom . '/controllers/Controladores.php';
 	include_once($URLCom . '/controllers/parametros.php');
 	include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+	// Los permisos: la vista, con la misma comprobación que el menú, y responder
+	$puedeVer = $ClasePermisos->comprobarPermisos($ClasePermisos->permisos, 'mod_incidencias', 'incidencia.php')['permiso'] === 'Ok';
+	$puedeResponder = $ClasePermisos->getAccion('responder', array('modulo' => 'mod_incidencias', 'vista' => 'incidencia.php')) == 1;
 	$ClasesParametros = new ClaseParametros('parametros.xml');
 
 	$Controler = new ControladorComun;
@@ -46,13 +49,20 @@
 	<?php
 	//~ include '../../header.php';
 	include_once $URLCom . '/modulos/mod_menu/menu.php';
+	if (!$puedeVer) {
+		// Sin el permiso de la vista, solo el menú y el aviso
+		echo '<div class="container"><div class="alert alert-warning">No tiene permiso para ver las incidencias.</div></div></body></html>';
+		return;
+	}
 	?>
 	<script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
 	<div class="container">
 		<h2 class="text-center">Datos de la incidencia Nº <?php echo $id; ?></h2>
 		<div class="col-md-2">
 			<a href="./ListadoIncidencias.php">Volver Atrás</a><br><br>
-			<a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion, <?php echo $id; ?>);">Responder incidencia</a>
+			<?php if ($puedeResponder) { ?>
+				<a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion, <?php echo $id; ?>);">Responder incidencia</a>
+			<?php } ?>
 		</div>
 		<div class="col-md-10">
 			<!-- Contenedor de incidencia -->

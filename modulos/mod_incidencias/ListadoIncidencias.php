@@ -12,6 +12,11 @@
 	$Controler = new ControladorComun;
 	$Controler->loadDbtpv($BDTpv);
 	$CIncidencia = new ClaseIncidencia($BDTpv);
+	// Los permisos: la vista, con la misma comprobación que el menú, y las acciones del listado
+	$puedeVer = $ClasePermisos->comprobarPermisos($ClasePermisos->permisos, 'mod_incidencias', 'ListadoIncidencias.php')['permiso'] === 'Ok';
+	$vistaListado = array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php');
+	$puedeCrear = $ClasePermisos->getAccion('crear', $vistaListado) == 1;
+	$puedeModificar = $ClasePermisos->getAccion('modificar', $vistaListado) == 1;
 
 	$ClasesParametros = new ClaseParametros('parametros.xml');
 	$parametros = $ClasesParametros->getRoot();
@@ -69,6 +74,11 @@
 
 	//~ include '../../header.php';
 	include_once $URLCom . '/modulos/mod_menu/menu.php';
+	if (!$puedeVer) {
+		// Sin el permiso de la vista, solo el menú y el aviso
+		echo '<div class="container"><div class="alert alert-warning">No tiene permiso para ver las incidencias.</div></div></body></html>';
+		return;
+	}
 	//Mostrar los errores que tiene los sql;
 	if (isset($errores)) {
 		foreach ($errores as $error) {
@@ -88,9 +98,12 @@
 				<h5> Opciones para una selección</h5>
 				<ul class="nav nav-pills nav-stacked">
 
-					<li><a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion);">Añadir</a></li>
-
-					<li><a href="#section2" onclick="metodoClick('Ver','incidencia');" ;>Modificar</a></li>
+					<?php if ($puedeCrear) { ?>
+						<li><a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion);">Añadir</a></li>
+					<?php } ?>
+					<?php if ($puedeModificar) { ?>
+						<li><a href="#section2" onclick="metodoClick('Ver','incidencia');" ;>Modificar</a></li>
+					<?php } ?>
 
 				</ul>
 				<div class="col-md-12">

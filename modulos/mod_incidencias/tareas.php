@@ -7,6 +7,18 @@ exigirSesion();
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 $Cincidencias = new ClaseIncidencia($BDTpv);
 
+// Una incidencia nueva pide el permiso de crear; una respuesta, el de responder
+$numeroPedido = isset($_POST['numIncidencia']) ? (int) $_POST['numIncidencia'] : 0;
+if (in_array($pulsado, array('abririncidencia', 'nuevaIncidencia'), true)) {
+	$permitido = $numeroPedido > 0
+		? $ClasePermisos->getAccion('responder', array('modulo' => 'mod_incidencias', 'vista' => 'incidencia.php')) == 1
+		: $ClasePermisos->getAccion('crear', array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php')) == 1;
+	if (!$permitido) {
+		echo json_encode(array('error' => $numeroPedido > 0 ? 'No tiene permiso para responder incidencias.' : 'No tiene permiso para crear incidencias.'));
+		return;
+	}
+}
+
 
 switch ($pulsado) {
 	case 'abririncidencia':
