@@ -4,7 +4,7 @@ require_once __DIR__ . '/../../../clases/DB.php';
 
 class ClaseIncidencia
 {
-	public $num_incidencia  = 0; // El num_incidencia que vamos.
+	public $num_incidencia  = 0; // Cuántas incidencias hay: los números distintos de sus anotaciones.
 	public $db;          // La conexión
 	public $id_usuario;  // El usuario de la sesión
 
@@ -12,7 +12,7 @@ class ClaseIncidencia
 	{
 		$this->db = $conexion;
 
-		$sql = 'SELECT MAX(num_incidencia)  as num_reg FROM modulo_incidencia';
+		$sql = 'SELECT COUNT(DISTINCT num_incidencia) as num_reg FROM modulo_incidencia';
 		$respuesta = $this->consulta($sql);
 		$this->num_incidencia = $respuesta->fetch_object()->num_reg;
 	}
@@ -183,18 +183,58 @@ class ClaseIncidencia
 				$estado = "No resuelto";
 				break;
 		}
-		if ($numIncidencia > 0) {
-			$num = $numIncidencia;
-		} else {
-			$num = $this->num_incidencia + 1;
-			$this->num_incidencia = $num;
+		// El documento y el responsable de la anotación, desde sus datos: el documento solo si el identificador es un
+		// número mayor que cero; el responsable, el usuario elegido en la ventana, si lo hay.
+		$objeto = json_decode((string) $datos, true);
+		$vista = null;
+		$idDocumento = null;
+		$idAsignado = null;
+		if (is_array($objeto)) {
+			if (isset($objeto['idReal'], $objeto['vista']) && preg_match('/^[0-9]+$/', (string) $objeto['idReal']) && (int) $objeto['idReal'] > 0) {
+				$vista = (string) $objeto['vista'];
+				$idDocumento = (int) $objeto['idReal'];
+			}
+			if (isset($objeto['usuarioSelec']) && preg_match('/^[0-9]+$/', (string) $objeto['usuarioSelec']) && (int) $objeto['usuarioSelec'] > 0) {
+				$idAsignado = (int) $objeto['usuarioSelec'];
+			}
 		}
-		$sql = 'INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado)'
-			. ' VALUES (?, NOW(), ?, ?, ?, ?, ?)';
+		$respuesta = array();
+		$sql = '';
 		try {
-			(new DB($db))->execute($sql, array($num, $usuario, $dedonde, $mensaje, $datos, $estado));
-			$respuesta['id'] = $db->insert_id;
+			$this->enTransaccion(function () use ($db, $dedonde, $datos, $mensaje, $estado, $numIncidencia, $usuario, $vista, $idDocumento, $idAsignado, &$respuesta, &$sql) {
+				if ($numIncidencia > 0) {
+					// Los números que pueden faltar van escritos, enteros, o como NULL: la conexión pasa los nulos como texto vacío
+				// Una respuesta, solo a una incidencia que existe
+					$cabecera = (new DB($db))->pquery('SELECT id FROM modulo_incidenciat WHERE id = ?', array((int) $numIncidencia));
+					if (!$cabecera->fetch_assoc()) {
+						throw new \RuntimeException('No existe la incidencia nº ' . (int) $numIncidencia . '.');
+					}
+					$num = (int) $numIncidencia;
+				} else {
+					// Una incidencia nueva: su cabecera, y el número que da la base
+					// El número, el siguiente al mayor, calculado al guardar: la clave primaria impide que dos altas lo repitan
+					$sql = 'INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad)'
+						. ' SELECT LAST_INSERT_ID(GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1),'
+						. ' ?, ' . ($idAsignado === null ? 'NULL' : (int) $idAsignado) . ', ?, NOW(), ?, NOW()';
+					(new DB($db))->execute($sql, array($estado, $usuario, $dedonde));
+					$num = (int) $db->insert_id;
+				}
+				$sql = 'INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado, id_asignado, vista, id_documento)'
+					. ' VALUES (?, NOW(), ?, ?, ?, ?, ?, ' . ($idAsignado === null ? 'NULL' : (int) $idAsignado) . ', ' . ($vista === null ? 'NULL' : '?') . ', '
+					. ($idDocumento === null ? 'NULL' : (int) $idDocumento) . ')';
+				$valores = array($num, $usuario, $dedonde, $mensaje, $datos, $estado);
+				if ($vista !== null) {
+					$valores[] = $vista;
+				}
+				(new DB($db))->execute($sql, $valores);
+				$respuesta['id'] = $db->insert_id;
+				// La cabecera toma el estado y la fecha de la anotación, y su responsable si lo fija
+				$sql = 'UPDATE modulo_incidenciat SET estado = ?, fecha_actividad = NOW()'
+					. ($idAsignado === null ? '' : ', id_responsable = ' . (int) $idAsignado) . ' WHERE id = ?';
+				(new DB($db))->execute($sql, array($estado, $num));
+			});
 		} catch (\Throwable $e) {
+			$respuesta = array();
 			$respuesta['error'] = array(
 				'tipo' => 'danger',
 				'mensaje' => 'Error al insertar la incidencia: ' . $e->getMessage()
@@ -202,6 +242,35 @@ class ClaseIncidencia
 		}
 		// La sentencia no va en la respuesta: llega al navegador
 		return $respuesta;
+	}
+
+	private function enTransaccion($trabajo)
+	{
+		// @ Objetivo
+		// Hacer el trabajo entero o nada. Si la conexión ya está dentro de una transacción, con un punto de
+		// guardado, para no confirmar la de quien llama; si no, con una propia.
+		$db = $this->db;
+		$dentro = (int) $db->query('SELECT @@in_transaction')->fetch_row()[0] === 1;
+		if ($dentro) {
+			$db->query('SAVEPOINT alta_incidencia');
+		} else {
+			$db->begin_transaction();
+		}
+		try {
+			$trabajo();
+		} catch (\Throwable $e) {
+			if ($dentro) {
+				$db->query('ROLLBACK TO SAVEPOINT alta_incidencia');
+			} else {
+				$db->rollback();
+			}
+			throw $e;
+		}
+		if ($dentro) {
+			$db->query('RELEASE SAVEPOINT alta_incidencia');
+		} else {
+			$db->commit();
+		}
 	}
 
 	public function obtenerUsuarioActual()
@@ -289,7 +358,7 @@ class ClaseIncidencia
 			. '</div>'
 			. '<div class="col-md-12">'
 			. '<label>Mensaje:</label>'
-			. '<textarea  rows="4" cols="60" name="inci_mensaje" id="inci_mensaje"></textarea>'
+			. '<textarea  rows="4" cols="60" maxlength="2000" name="inci_mensaje" id="inci_mensaje"></textarea>'
 			. '</div>'
 			. '<div class="col-md-12">'
 			. '<label>Datos:</label>'
@@ -311,9 +380,12 @@ class ClaseIncidencia
 		//dedonde: el módulo del documento ej: compras, ventas ...
 		//vista: vista del documento ej albaran, pedidos , facturas
 		$db = $this->db;
-		$sql = 'SELECT * FROM `modulo_incidencia` WHERE `dedonde`=? and datos like ?';
+		// Por las columnas del documento, comparadas como valores; una anotación sin documento en sus columnas —lo
+		// que el parche no pudo convertir—, por el texto de los datos, como antes
+		$sql = 'SELECT * FROM `modulo_incidencia` WHERE `dedonde` = ?'
+			. ' AND ((`vista` = ? AND `id_documento` = ?) OR (`id_documento` IS NULL AND datos LIKE ?))';
 		$like = '%"vista":"' . $vista . '","idReal":"' . $idReal . '"%';
-		$smt = $this->consulta($sql, array($dedonde, $like));
+		$smt = $this->consulta($sql, array($dedonde, $vista, (int) $idReal, $like));
 		if (gettype($smt) === 'array') {
 			$respuesta['error'] = $smt['error'];
 			$respuesta['consulta'] = $sql;
