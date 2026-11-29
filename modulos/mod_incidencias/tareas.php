@@ -62,6 +62,11 @@ switch ($pulsado) {
 
 
 		break;
+
+	default:
+		// Una orden que no existe recibe un error
+		error_log('Tarea incidencias case no encontrado: ' . $pulsado);
+		$respuesta = array('error' => 'La orden no existe.');
 }
 echo json_encode($respuesta);
 return $respuesta;

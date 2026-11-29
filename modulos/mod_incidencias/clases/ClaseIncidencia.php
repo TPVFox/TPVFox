@@ -128,11 +128,10 @@ class ClaseIncidencia
 		} catch (\Throwable $e) {
 			$respuesta['error'] = array(
 				'tipo' => 'danger',
-				'mensaje' => 'Error al insertar la incidencia: ' . $e->getMessage(),
-				'dato' => $sql
+				'mensaje' => 'Error al insertar la incidencia: ' . $e->getMessage()
 			);
 		}
-		$respuesta['sql'] = $sql;
+		// La sentencia no va en la respuesta: llega al navegador
 		return $respuesta;
 	}
 

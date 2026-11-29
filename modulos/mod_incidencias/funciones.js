@@ -26,7 +26,8 @@ function enviarIncidencia(){
 			console.log('Respuesta de añadir una incidencia');
 			var resultado =  $.parseJSON(response);
 			if(resultado.error){
-				alert(resultado.mensaje);
+				// El error llega como texto (un rechazo) o con su mensaje dentro (un alta que falla)
+				alert(resultado.error.mensaje ? resultado.error.mensaje : resultado.error);
 			}else{
 				$('#ventanaModal').modal('hide');
 				if(dedonde=="incidencia"){
@@ -35,6 +36,10 @@ function enviarIncidencia(){
 			}
 			console.log(resultado);
 			
+		},
+		error      : function () {
+			// La petición no llegó a guardarse: se avisa y la ventana sigue abierta con lo escrito
+			alert('No se pudo guardar la incidencia: no hay respuesta del servidor.');
 		}
 	});	
 	
