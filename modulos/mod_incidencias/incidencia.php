@@ -28,6 +28,8 @@
 	$configuracion = json_decode(json_encode($configuracion), true);
 	$configuracion = $configuracion['incidencias'];
 	$id = "";
+	$datosIncidencias = array();
+	$cabecera = array();
 
 
 	if (isset($_GET['id'])) {
@@ -35,6 +37,7 @@
 		// El número, como entero: lo que llega por la dirección no se escribe tal cual en la página
 		$id = (int) $_GET['id'];
 		$datosIncidencias = $CIncidencia->incidenciasNumero($id);
+		$cabecera = $CIncidencia->cabecera($id);
 	}
 	?>
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
@@ -65,16 +68,27 @@
 			<?php } ?>
 		</div>
 		<div class="col-md-10">
+			<?php if (empty($datosIncidencias)) { ?>
+				<div class="alert alert-warning">No existe esa incidencia.</div>
+			<?php } elseif (!empty($cabecera)) { ?>
+				<!-- La incidencia: su estado y su responsable de ahora, y quién la abrió y cuándo -->
+				<div class="col-md-12 well" id="cabeceraIncidencia">
+					<div class="col-md-3"><strong>Estado:</strong> <?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?></div>
+					<div class="col-md-3"><strong>Responsable:</strong> <?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?></div>
+					<div class="col-md-6"><strong>Abierta por:</strong> <?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?>, el <?php echo htmlspecialchars((string) $cabecera['fecha_creacion'], ENT_QUOTES); ?></div>
+				</div>
+			<?php } ?>
 			<!-- Contenedor de incidencia -->
 			<?php
 			foreach ($datosIncidencias as $datosIncidencia) {
-
+				// El responsable que fija esta anotación —de su columna o, en una de antes, de sus datos—, sin pasar a las siguientes
+				$usuarioSelect = array();
 				$datosPrincipales = json_decode($datosIncidencia['datos']);
-
-				if (isset($datosPrincipales->usuarioSelec)) {
+				$idAsignado = !empty($datosIncidencia['id_asignado']) ? (int) $datosIncidencia['id_asignado'] : (isset($datosPrincipales->usuarioSelec) ? (int) $datosPrincipales->usuarioSelec : 0);
+				if ($idAsignado > 0) {
 					$sql = 'select * from usuarios where id=?';
 
-					$smt = (new DB($BDTpv))->pquery($sql, array($datosPrincipales->usuarioSelec));
+					$smt = (new DB($BDTpv))->pquery($sql, array($idAsignado));
 					if ($result = $smt->fetch_assoc()) {
 						$usuarioSelect = $result;
 					}
@@ -99,7 +113,7 @@
 							if (isset($usuarioSelect['id'])) {
 							?>
 								<div class="col-md-4">
-									<strong>Usuario Asignado:</strong><br>
+									<strong>Asigna a:</strong><br>
 									<input type="text" id="usuarioAsig" name="usuarioAsig" value="<?php echo htmlspecialchars((string) $usuarioSelect['username'], ENT_QUOTES); ?>" size="10" readonly>
 								</div>
 							<?php

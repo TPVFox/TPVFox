@@ -2,6 +2,10 @@
 // No creo que debe ser así.. de momento lo dejamos..
 //Cargamos los permisos;
 $Permisos = $thisTpv->permisos->permisos;
+// El aviso de incidencias: cuántas tiene asignadas sin resolver quien ha entrado
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+$avisoIncidencias = (isset($Usuario['id']) && (int) $Usuario['id'] > 0) ? ClaseIncidencia::cuantasSinResolverDe($BDTpv, $Usuario['id']) : 0;
+$htmlAvisoIncidencias = $avisoIncidencias > 0 ? ' <span class="badge">' . $avisoIncidencias . '</span>' : '';
 include_once $URLCom . '/modulos/mod_menu/clases/ClaseMenu.php';
 $Cmenu = new ClaseMenu;
 $xml = $Cmenu->items;
@@ -32,8 +36,13 @@ $xml = $Cmenu->items;
                             }
                         } else {
                             // Si es modulo, debemos comprobar si tiene permisos,tb
+                            // Si dentro están las incidencias, el aviso también en el título, que se ve con el menú cerrado
+                            $conIncidencias = false;
+                            foreach ($nivel1->item_nivel_2 as $nivel2) {
+                                $conIncidencias = $conIncidencias || (string) $nivel2['modulo'] === 'mod_incidencias';
+                            }
                             echo '<li class="dropdown">
-                                <a class="dropdown-toggle" data-toggle="dropdown" href="#">' . $nivel1['descripcion'] . '
+                                <a class="dropdown-toggle" data-toggle="dropdown" href="#">' . $nivel1['descripcion'] . ($conIncidencias ? $htmlAvisoIncidencias : '') . '
                                 <span class="caret"></span></a>
                                 <ul class="dropdown-menu">';
                         }
@@ -46,7 +55,12 @@ $xml = $Cmenu->items;
                                 //~ error_log($comprobar['permiso']);
                                 if ($comprobar['permiso'] == 'Ok') {
 
-                                    echo '<li><a href="' . $HostNombre . $comprobar['link'] . '">' . $nivel2['descripcion'] . '</a></li>';
+                                    if ((string) $nivel2['modulo'] === 'mod_incidencias' && $avisoIncidencias > 0) {
+                                        // Con incidencias sin resolver, lleva a las mías
+                                        echo '<li><a href="' . $HostNombre . $comprobar['link'] . '?vista=mias">' . $nivel2['descripcion'] . $htmlAvisoIncidencias . '</a></li>';
+                                    } else {
+                                        echo '<li><a href="' . $HostNombre . $comprobar['link'] . '">' . $nivel2['descripcion'] . '</a></li>';
+                                    }
                                 }
                             }
                             echo '</ul>';

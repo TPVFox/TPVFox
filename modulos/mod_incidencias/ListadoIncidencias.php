@@ -25,23 +25,24 @@
 
 	$errores = array();
 	$dedonde = 'listado Incidencias';
+	// La vista del listado: todas, las mías sin resolver, las sin asignar o las creadas por mí
+	$vistas = array('todas' => 'Todas', 'mias' => 'Mis incidencias', 'sinasignar' => 'Sin asignar', 'creadas' => 'Creadas por mí');
+	$vista = (isset($_GET['vista']) && isset($vistas[$_GET['vista']])) ? $_GET['vista'] : 'todas';
 	// --- Inicializamos objteto de Paginado --- //
 	$NPaginado = new PluginClasePaginacion(__FILE__);
-	$campos = array('a.Numalbpro', 'b.nombrecomercial');
-	$NPaginado->SetCamposControler($campos);
+	$NPaginado->AnahadirLinkBase('vista=' . $vista . '&');
+	// Se busca en de qué va la incidencia y en su responsable; se filtra por su estado
+	$NPaginado->SetCamposControler(array('t.asunto', 't.responsable'));
+	$NPaginado->SetCampoFiltro('t.estado');
+	$NPaginado->SetOrderConsulta('t.num_incidencia');
 	// --- Ahora contamos registro que hay para es filtro --- //
-	$filtro = $NPaginado->GetFiltroWhere();
+	$filtro = $NPaginado->GetFiltroWhere('OR');
 	$filtroParams = $NPaginado->GetFiltroParams();
-	$CantidadRegistros = 0;
-	if ($NPaginado->GetFiltroWhere() !== '') {
-		// Contar con  filtro..
-		$CantidadRegistros = count($CIncidencia->todasIncidenciasLimite($NPaginado->GetFiltroWhere(), $filtroParams));
-	} else {
-		// Obtengo num_registros sin filtro.
-		$CantidadRegistros = $CIncidencia->GetNumRows();
-	}
+	$CantidadRegistros = $CIncidencia->contarListado($vista, $Usuario['id'], $filtro, $filtroParams);
 	$NPaginado->SetCantidadRegistros($CantidadRegistros);
 	$htmlPG = $NPaginado->htmlPaginado();
+	$htmlBuscar = $NPaginado->htmlBuscar();
+	$htmlFiltrar = $NPaginado->htmlFiltrar(array_values(ClaseIncidencia::ESTADOS), 'Filtrar por estado');
 	// -- Fin de paginado -- //
 
 
@@ -52,7 +53,7 @@
 	$configuracion = json_decode(json_encode($configuracion), true);
 	$configuracion = $configuracion['incidencias'];
 
-	$incidenciasFiltro = $CIncidencia->todasIncidenciasLimite($filtro . $NPaginado->GetLimitConsulta(), $filtroParams);
+	$incidenciasFiltro = $CIncidencia->listado($vista, $Usuario['id'], $filtro, $filtroParams, $NPaginado->GetLimitConsulta());
 	if (isset($incidenciasFiltro['error'])) {
 		$errores[1] = array(
 			'tipo' => 'Danger!',
@@ -93,25 +94,26 @@
 			<div class="col-md-12 text-center">
 				<h2> Listado de incidencias </h2>
 			</div>
-			<nav class="col-sm-2">
-				<h4> Incidencias</h4>
-				<h5> Opciones para una selección</h5>
+			<nav class="col-sm-3">
+				<h4> Opciones generales</h4>
 				<ul class="nav nav-pills nav-stacked">
-
 					<?php if ($puedeCrear) { ?>
 						<li><a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion);">Añadir</a></li>
 					<?php } ?>
 					<?php if ($puedeModificar) { ?>
 						<li><a href="#section2" onclick="metodoClick('Ver','incidencia');" ;>Modificar</a></li>
 					<?php } ?>
-
 				</ul>
-				<div class="col-md-12">
-				</div>
+				<h4> Ver</h4>
+				<ul class="nav nav-pills nav-stacked">
+					<?php foreach ($vistas as $clave => $nombre) { ?>
+						<li<?php echo $clave === $vista ? ' class="active"' : ''; ?>><a href="./ListadoIncidencias.php?vista=<?php echo $clave; ?>"><?php echo $nombre; ?></a></li>
+					<?php } ?>
+				</ul>
 			</nav>
 
 
-			<div class="col-md-10">
+			<div class="col-md-9">
 				<p>
 					-Incidencias encontradas BD local filtrados:
 					<?php echo $CantidadRegistros; ?>
@@ -119,6 +121,14 @@
 				<?php 	// Mostramos paginacion
 				echo $htmlPG;
 				?>
+				<div class="row">
+					<div class="col-md-6">
+						<?php echo $htmlBuscar; ?>
+					</div>
+					<div class="col-md-6 text-right">
+						<?php echo $htmlFiltrar; ?>
+					</div>
+				</div>
 
 				<div>
 					<table class="table table-bordered table-hover">
@@ -128,21 +138,21 @@
 
 								<th>Nª INCIDENCIA</th>
 								<th>FECHA</th>
-								<th>USUARIO</th>
+								<th>DE QUÉ VA</th>
 								<th>DE DONDE</th>
-								<th>MENSAJE</th>
+								<th>RESPONSABLE</th>
 								<th>ESTADO</th>
+								<th>DÍAS</th>
 							</tr>
 						</thead>
 						<tbody>
 							<?php
 							$checkUser = 0;
-							$numInci = 1;
 							foreach ($incidenciasFiltro['NItems'] as $incidencia) {
 								$checkUser = $checkUser + 1;
 								$date = date_create($incidencia['fecha']);
-								//Contar el número de incidencias que tiene un número determinado
-								$numInci = count($CIncidencia->incidenciasNumero($incidencia['num_incidencia']));
+								// Cuántas anotaciones tiene
+								$numInci = (int) $incidencia['anotaciones'];
 							?>
 								<tr>
 									<td class="rowUsuario"><input type="checkbox" name="checkUsu<?php echo $checkUser; ?>" value="<?php echo $incidencia['num_incidencia']; ?>">
@@ -159,10 +169,11 @@
 										?>
 									</td>
 									<td><?php echo date_format($date, 'Y-m-d'); ?></td>
-									<td><?php echo htmlspecialchars((string) $incidencia['nombre'], ENT_QUOTES); ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['asunto'], ENT_QUOTES); ?></td>
 									<td><?php echo htmlspecialchars((string) $incidencia['dedonde'], ENT_QUOTES); ?></td>
-									<td><?php echo htmlspecialchars((string) $incidencia['mensaje'], ENT_QUOTES); ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['responsable'], ENT_QUOTES); ?></td>
 									<td><?php echo htmlspecialchars((string) $incidencia['estado'], ENT_QUOTES); ?></td>
+									<td><?php echo (int) $incidencia['dias']; ?></td>
 								</tr>
 							<?php
 							}

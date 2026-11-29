@@ -151,7 +151,8 @@ class ClaseIncidencia
 		}
 		$dedonde = $origen === 'mod_incidencia' ? (isset($post['dedonde']) ? $post['dedonde'] : '') : $origen;
 		$estado = isset($post['estado']) ? $post['estado'] : '0';
-		return $this->addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia);
+		// Toda incidencia tiene responsable: sin usuario elegido, quien la crea
+		return $this->addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, true);
 	}
 
 	private function rechazoSinPermiso($numIncidencia, $ClasePermisos)
@@ -166,7 +167,7 @@ class ClaseIncidencia
 		return $permitido ? null : array('error' => 'No tiene permiso para crear incidencias.');
 	}
 
-	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia)
+	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, $responsablePorDefecto = false)
 	{
 		// Objetivo es añadir una nueva incidencia o la respuesta de una incidencia.
 		$db = $this->db;
@@ -188,6 +189,9 @@ class ClaseIncidencia
 			if (isset($objeto['usuarioSelec']) && preg_match('/^[0-9]+$/', (string) $objeto['usuarioSelec']) && (int) $objeto['usuarioSelec'] > 0) {
 				$idAsignado = (int) $objeto['usuarioSelec'];
 			}
+		}
+		if ($responsablePorDefecto && $idAsignado === null && (int) $numIncidencia <= 0) {
+			$idAsignado = (int) $usuario;
 		}
 		$respuesta = array();
 		$sql = '';
@@ -334,7 +338,7 @@ class ClaseIncidencia
 		$html .= '</div>'
 			. '<div class="col-md-6">';
 		if ($select == "Si") {
-			$html .= '<label>Seleccionar usuario que envias:</label>'
+			$html .= '<label>Responsable:</label>'
 				. '<select name="usuarioSelec" id="usuarioSelec">';
 			foreach ($usuariosSelect as $usu) {
 				if ($usu['id'] == $usuDeft) {
@@ -392,18 +396,100 @@ class ClaseIncidencia
 	}
 	public function incidenciasSinResolverUsuario($idUsuario)
 	{
-		$sql = 'SELECT * from modulo_incidencia where id_usuario=? and estado="' . self::ESTADOS[0] . '"';
-		$smt = $this->consulta($sql, array($idUsuario));
+		// @ Objetivo
+		// Las incidencias asignadas a un usuario que no están resueltas, por su estado actual: el número, la fecha y
+		// el origen de la cabecera, y de qué va —el primer mensaje—.
+		$sql = 'SELECT c.id AS num_incidencia, c.fecha_creacion, c.origen AS dedonde, c.estado,'
+			. ' (SELECT p.mensaje FROM modulo_incidencia p WHERE p.num_incidencia = c.id ORDER BY p.id LIMIT 1) AS mensaje'
+			. ' FROM modulo_incidenciat c WHERE c.id_responsable = ? AND c.estado <> ? ORDER BY c.fecha_creacion';
+		$smt = $this->consulta($sql, array((int) $idUsuario, self::ESTADOS[1]));
 		if (gettype($smt) === 'array') {
-			$respuesta['error'] = $smt['error'];
-			$respuesta['consulta'] = $smt['consulta'];
-			return $respuesta;
-		} else {
-			$incidenciaPrincipal = array();
-			while ($result = $smt->fetch_assoc()) {
-				array_push($incidenciaPrincipal, $result);
-			}
-			return $incidenciaPrincipal;
+			return array('error' => $smt['error'], 'consulta' => $smt['consulta']);
 		}
+		$incidencias = array();
+		while ($fila = $smt->fetch_assoc()) {
+			$incidencias[] = $fila;
+		}
+		return $incidencias;
+	}
+
+	public static function cuantasSinResolverDe($db, $idUsuario)
+	{
+		// @ Objetivo
+		// Cuántas incidencias tiene asignadas un usuario sin resolver, para el aviso del menú. Si la consulta falla,
+		// ninguna: el menú sale igual.
+		try {
+			$smt = (new DB($db))->pquery('SELECT COUNT(*) FROM modulo_incidenciat WHERE id_responsable = ? AND estado <> ?', array((int) $idUsuario, self::ESTADOS[1]));
+			return (int) $smt->fetch_row()[0];
+		} catch (\Throwable $e) {
+			return 0;
+		}
+	}
+
+	public function cabecera($numero)
+	{
+		// @ Objetivo
+		// La cabecera de una incidencia, con el nombre de su responsable y de quien la abrió; vacía si no la tiene.
+		$sql = 'SELECT c.*, r.nombre AS responsable, u.nombre AS creadaPor FROM modulo_incidenciat c'
+			. ' LEFT JOIN usuarios r ON r.id = c.id_responsable LEFT JOIN usuarios u ON u.id = c.id_usuario WHERE c.id = ?';
+		$smt = $this->consulta($sql, array((int) $numero));
+		if (gettype($smt) === 'array') {
+			return array();
+		}
+		$fila = $smt->fetch_assoc();
+		return $fila ? $fila : array();
+	}
+
+	private function sqlListado($vista, $idUsuario, &$params)
+	{
+		// @ Objetivo
+		// La consulta del listado, como tabla derivada para que el buscador y el filtro se le apliquen por fuera:
+		// una fila por número —también las que no tienen cabecera—, con de qué va, el responsable, el estado y los
+		// días. La vista elige cuáles: las mías sin resolver, las sin asignar sin resolver, las creadas por mí, o todas.
+		$condicion = '';
+		$params = array();
+		if ($vista === 'mias') {
+			$condicion = ' WHERE c.id_responsable = ? AND c.estado <> ?';
+			$params = array((int) $idUsuario, self::ESTADOS[1]);
+		} elseif ($vista === 'sinasignar') {
+			$condicion = ' WHERE c.id IS NOT NULL AND c.id_responsable IS NULL AND c.estado <> ?';
+			$params = array(self::ESTADOS[1]);
+		} elseif ($vista === 'creadas') {
+			$condicion = ' WHERE p.id_usuario = ?';
+			$params = array((int) $idUsuario);
+		}
+		return '(SELECT n.num AS num_incidencia, p.fecha_creacion AS fecha, p.mensaje AS asunto, p.dedonde,'
+			. ' r.nombre AS responsable, COALESCE(c.estado, u.estado) AS estado,'
+			. ' TIMESTAMPDIFF(DAY, p.fecha_creacion, NOW()) AS dias, n.anotaciones'
+			. ' FROM (SELECT num_incidencia AS num, MIN(id) AS primera, MAX(id) AS ultima, COUNT(*) AS anotaciones FROM modulo_incidencia GROUP BY num_incidencia) n'
+			. ' JOIN modulo_incidencia p ON p.id = n.primera JOIN modulo_incidencia u ON u.id = n.ultima'
+			. ' LEFT JOIN modulo_incidenciat c ON c.id = n.num LEFT JOIN usuarios r ON r.id = c.id_responsable'
+			. $condicion . ') t';
+	}
+
+	public function listado($vista, $idUsuario, $filtro, $filtroParams, $limite = '')
+	{
+		// @ Objetivo
+		// Las incidencias del listado en la vista pedida, con el filtro y el orden del paginado.
+		$params = array();
+		$sql = 'SELECT * FROM ' . $this->sqlListado($vista, $idUsuario, $params) . ' ' . $filtro . ' ' . $limite;
+		$smt = $this->consulta($sql, array_merge($params, $filtroParams));
+		$filas = array();
+		if (gettype($smt) === 'array') {
+			return array('error' => $smt['error'], 'consulta' => $sql, 'NItems' => $filas);
+		}
+		while ($fila = $smt->fetch_assoc()) {
+			$filas[] = $fila;
+		}
+		return array('NItems' => $filas);
+	}
+
+	public function contarListado($vista, $idUsuario, $filtroSinOrden, $filtroParams)
+	{
+		// @ Objetivo
+		// Cuántas incidencias hay en la vista pedida, con el filtro.
+		$params = array();
+		$smt = $this->consulta('SELECT COUNT(*) FROM ' . $this->sqlListado($vista, $idUsuario, $params) . ' ' . $filtroSinOrden, array_merge($params, $filtroParams));
+		return gettype($smt) === 'array' ? 0 : (int) $smt->fetch_row()[0];
 	}
 }
