@@ -98,7 +98,7 @@ class ClaseIncidencia
 		// Mostrar todos los registro de una misma incidencia, ya que un num_inciencia pruede tener varios registros
 		$db = $this->db;
 		$sql = 'select a.* ,  b.username from modulo_incidencia as a inner JOIN
-		usuarios as b on a.id_usuario=b.id where num_incidencia=?';
+		usuarios as b on a.id_usuario=b.id where num_incidencia=? ORDER BY a.id';
 		$smt = $this->consulta($sql, array($numeroIncidencia));
 		if (gettype($smt) === 'array') {
 			$respuesta['error'] = $smt['error'];
