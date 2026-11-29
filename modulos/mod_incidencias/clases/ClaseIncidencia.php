@@ -5,6 +5,8 @@ require_once __DIR__ . '/../../../clases/DB.php';
 class ClaseIncidencia
 {
 	public $num_incidencia  = 0; // El num_incidencia que vamos.
+	public $db;          // La conexión
+	public $id_usuario;  // El usuario de la sesión
 
 	public function __construct($conexion)
 	{
@@ -157,12 +159,15 @@ class ClaseIncidencia
 			switch ($config['descripcion']) {
 				case 'mostrar_Select':
 					$select = $config['valor'];
+					break;
 				case 'usuario_Defecto':
 					$usuDeft = $config['valor'];
+					break;
 			}
 		}
-		if ($usuDeft >= 0) {
-			$sql = 'select * from usuarios';
+		if ($select == "Si") {
+			// Los usuarios del selector: solo los activos, la misma regla que el inicio de sesión
+			$sql = 'select * from usuarios where estado="activo"';
 			$smt = $this->consulta($sql);
 			$usuariosSelect = array();
 			while ($result = $smt->fetch_assoc()) {
@@ -174,7 +179,7 @@ class ClaseIncidencia
 		$html .= '<div class="col-md-12">'
 			. '<div class="col-md-6">'
 			. '<label>Fecha:</label>'
-			. '<input type="date" name="inci_fecha" id="inci_fecha" value="' . date("Y-m-d H:i:s") . '" readonly="">'
+			. '<input type="date" name="inci_fecha" id="inci_fecha" value="' . date("Y-m-d") . '" readonly="">'
 			. '</div>'
 			. '<div class="col-md-6">'
 			. '<label>Dedonde:</label>'
@@ -187,11 +192,14 @@ class ClaseIncidencia
 			. '<label>Estado:</label>';
 		if ($numIncidencia > 0) {
 			// Si hay numero incidencia se puede cambiar estado...
-			$html .= '<select name="inci_estado" id="inci_estado">'
-				. '<option value=0 selected>No resuelto</option>'
-				. '<option value=1 selected>Resuelto</option>'
-				. '<option value=2 selected>Pendiente</option>'
-				. '</select>';
+			// Solo se marca el estado que se propone: el que recibe la ventana, o «No resuelto»
+			$estados = array(0 => 'No resuelto', 1 => 'Resuelto', 2 => 'Pendiente');
+			$propuesto = in_array($estado, $estados, true) ? $estado : 'No resuelto';
+			$html .= '<select name="inci_estado" id="inci_estado">';
+			foreach ($estados as $valor => $nombre) {
+				$html .= '<option value=' . $valor . ($nombre === $propuesto ? ' selected' : '') . '>' . $nombre . '</option>';
+			}
+			$html .= '</select>';
 		} else {
 			$html .= '<input type="text" name="inci_estado" id="inci_estado" value="' . htmlspecialchars((string) $estado, ENT_QUOTES) . '" readonly="">';
 		}
