@@ -105,11 +105,13 @@
 					<?php } ?>
 				</ul>
 				<h4> Ver</h4>
-				<ul class="nav nav-pills nav-stacked">
-					<?php foreach ($vistas as $clave => $nombre) { ?>
-						<li<?php echo $clave === $vista ? ' class="active"' : ''; ?>><a href="./ListadoIncidencias.php?vista=<?php echo $clave; ?>"><?php echo $nombre; ?></a></li>
-					<?php } ?>
-				</ul>
+				<?php
+				foreach ($vistas as $clave => $nombre) {
+					// La vista elegida, marcada
+					$clase = $clave === $vista ? 'btn btn-primary' : 'btn btn-default';
+					echo '<a class="' . $clase . '" href="./ListadoIncidencias.php?vista=' . $clave . '">' . $nombre . '</a> ';
+				}
+				?>
 			</nav>
 
 

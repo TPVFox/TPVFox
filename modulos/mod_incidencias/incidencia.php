@@ -74,10 +74,23 @@
 				<div class="alert alert-warning">No existe esa incidencia.</div>
 			<?php } elseif (!empty($cabecera)) { ?>
 				<!-- La incidencia: su estado y su responsable de ahora, y quién la abrió y cuándo -->
-				<div class="col-md-12 well" id="cabeceraIncidencia">
-					<div class="col-md-3"><strong>Estado:</strong> <?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?></div>
-					<div class="col-md-3"><strong>Responsable:</strong> <?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?></div>
-					<div class="col-md-6"><strong>Abierta por:</strong> <?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?>, el <?php echo htmlspecialchars((string) $cabecera['fecha_creacion'], ENT_QUOTES); ?></div>
+				<div class="col-md-12" id="cabeceraIncidencia">
+					<div class="col-md-3">
+						<strong>Estado:</strong><br>
+						<input type="text" id="estadoIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?>" size="10" readonly>
+					</div>
+					<div class="col-md-3">
+						<strong>Responsable:</strong><br>
+						<input type="text" id="responsableIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?>" size="15" readonly>
+					</div>
+					<div class="col-md-3">
+						<strong>Abierta por:</strong><br>
+						<input type="text" id="creadaPor" value="<?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?>" size="15" readonly>
+					</div>
+					<div class="col-md-3">
+						<strong>Fecha:</strong><br>
+						<input type="text" id="fechaIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['fecha_creacion'], ENT_QUOTES); ?>" size="18" readonly>
+					</div>
 					<?php if (!empty($documentos)) { ?>
 						<!-- Sus documentos, cada uno con su enlace -->
 						<div class="col-md-12"><strong>Documentos:</strong>
