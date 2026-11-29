@@ -1,7 +1,7 @@
 -- Las incidencias: la cabecera de cada una —su número, su estado, su responsable, quién la abrió y cuándo, su origen
 -- y su última actividad— y, en cada anotación, el documento que lleva y el responsable que fija, que hasta ahora iban
 -- solo dentro del texto de los datos. La tabla de anotaciones pasa al juego de caracteres de cuatro bytes, para los
--- emojis, y el mensaje admite 2.000 caracteres.
+-- emojis, y el mensaje admite 2.000 caracteres. Los estados pasan a llamarse Abierta, En espera y Resuelta.
 -- Repetible: cada paso, solo si falta. Conserva el número de las incidencias de hoy y sus datos tal como están.
 
 CREATE TABLE IF NOT EXISTS `modulo_incidenciat` (
@@ -58,3 +58,12 @@ INSERT INTO `modulo_incidenciat` (`id`, `estado`, `id_responsable`, `id_usuario`
   JOIN `modulo_incidencia` p ON p.id = n.primera
   JOIN `modulo_incidencia` u ON u.id = n.ultima
   WHERE NOT EXISTS (SELECT 1 FROM `modulo_incidenciat` c WHERE c.id = n.num);
+
+-- Los estados, con sus nombres nuevos: «No resuelto» es Abierta, «Pendiente» es En espera y «Resuelto» es Resuelta.
+UPDATE `modulo_incidencia`
+  SET `estado` = CASE `estado` WHEN 'No resuelto' THEN 'Abierta' WHEN 'Pendiente' THEN 'En espera' WHEN 'Resuelto' THEN 'Resuelta' END
+  WHERE `estado` IN ('No resuelto', 'Pendiente', 'Resuelto');
+
+UPDATE `modulo_incidenciat`
+  SET `estado` = CASE `estado` WHEN 'No resuelto' THEN 'Abierta' WHEN 'Pendiente' THEN 'En espera' WHEN 'Resuelto' THEN 'Resuelta' END
+  WHERE `estado` IN ('No resuelto', 'Pendiente', 'Resuelto');

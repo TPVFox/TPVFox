@@ -4,6 +4,9 @@ require_once __DIR__ . '/../../../clases/DB.php';
 
 class ClaseIncidencia
 {
+	// Los estados, por el valor que envía la ventana: hay que hacer algo, hecha, o en espera de alguien de fuera
+	const ESTADOS = array(0 => 'Abierta', 1 => 'Resuelta', 2 => 'En espera');
+
 	public $num_incidencia  = 0; // Cuántas incidencias hay: los números distintos de sus anotaciones.
 	public $db;          // La conexión
 	public $id_usuario;  // El usuario de la sesión
@@ -117,7 +120,7 @@ class ClaseIncidencia
 			$dedondeVentana = $vista;
 		}
 		$respuesta = array();
-		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, 'No resuelto', $numIncidencia);
+		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia);
 		$respuesta['datos'] = $datos;
 		return $respuesta;
 	}
@@ -169,20 +172,8 @@ class ClaseIncidencia
 		$db = $this->db;
 		$this->obtenerUsuarioActual();
 		$usuario = $this->id_usuario;
-		switch ($estado) {
-			case '0':
-				$estado = "No resuelto";
-				break;
-			case '1':
-				$estado = "Resuelto";
-				break;
-			case '2':
-				$estado = "Pendiente";
-				break;
-			default:
-				$estado = "No resuelto";
-				break;
-		}
+		// El estado por su nombre; otro valor, abierta
+		$estado = (in_array((string) $estado, array('0', '1', '2'), true)) ? self::ESTADOS[(int) $estado] : self::ESTADOS[0];
 		// El documento y el responsable de la anotación, desde sus datos: el documento solo si el identificador es un
 		// número mayor que cero; el responsable, el usuario elegido en la ventana, si lo hay.
 		$objeto = json_decode((string) $datos, true);
@@ -329,9 +320,9 @@ class ClaseIncidencia
 			. '<label>Estado:</label>';
 		if ($numIncidencia > 0) {
 			// Si hay numero incidencia se puede cambiar estado...
-			// Solo se marca el estado que se propone: el que recibe la ventana, o «No resuelto»
-			$estados = array(0 => 'No resuelto', 1 => 'Resuelto', 2 => 'Pendiente');
-			$propuesto = in_array($estado, $estados, true) ? $estado : 'No resuelto';
+			// Solo se marca el estado que se propone: el que recibe la ventana, o abierta
+			$estados = self::ESTADOS;
+			$propuesto = in_array($estado, $estados, true) ? $estado : self::ESTADOS[0];
 			$html .= '<select name="inci_estado" id="inci_estado">';
 			foreach ($estados as $valor => $nombre) {
 				$html .= '<option value=' . $valor . ($nombre === $propuesto ? ' selected' : '') . '>' . $nombre . '</option>';
@@ -401,7 +392,7 @@ class ClaseIncidencia
 	}
 	public function incidenciasSinResolverUsuario($idUsuario)
 	{
-		$sql = 'SELECT * from modulo_incidencia where id_usuario=? and estado="No resuelto"';
+		$sql = 'SELECT * from modulo_incidencia where id_usuario=? and estado="' . self::ESTADOS[0] . '"';
 		$smt = $this->consulta($sql, array($idUsuario));
 		if (gettype($smt) === 'array') {
 			$respuesta['error'] = $smt['error'];
