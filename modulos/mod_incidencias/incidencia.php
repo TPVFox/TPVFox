@@ -29,8 +29,9 @@
 
 	if (isset($_GET['id'])) {
 		//Si recibe el numero de la incidencia carga todas las incidencias de ese número determminado
-		$id = $_GET['id'];
-		$datosIncidencias = $CIncidencia->incidenciasNumero($_GET['id']);
+		// El número, como entero: lo que llega por la dirección no se escribe tal cual en la página
+		$id = (int) $_GET['id'];
+		$datosIncidencias = $CIncidencia->incidenciasNumero($id);
 	}
 	?>
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
@@ -72,16 +73,16 @@
 
 			?>
 				<div class="col-md-12">
-					<h4>Fecha:<?php echo $datosIncidencia['fecha_creacion']; ?></h2>
+					<h4>Fecha:<?php echo htmlspecialchars((string) $datosIncidencia['fecha_creacion'], ENT_QUOTES); ?></h2>
 						<div class="col-md-6">
 							<div class="col-md-4">
 								<strong>Estado:</strong><br>
-								<input type="text" id="Estado" name="Estado" value="<?php echo  $datosIncidencia['estado']; ?>" size="10" readonly>
+								<input type="text" id="Estado" name="Estado" value="<?php echo htmlspecialchars((string) $datosIncidencia['estado'], ENT_QUOTES); ?>" size="10" readonly>
 							</div>
 
 							<div class="col-md-4">
 								<strong>Desde donde:</strong><br>
-								<input type="text" id="dedonde" name="dedonde" value="<?php echo  $datosIncidencia['dedonde']; ?>" size="15" readonly>
+								<input type="text" id="dedonde" name="dedonde" value="<?php echo htmlspecialchars((string) $datosIncidencia['dedonde'], ENT_QUOTES); ?>" size="15" readonly>
 							</div>
 
 							<?php
@@ -89,24 +90,24 @@
 							?>
 								<div class="col-md-4">
 									<strong>Usuario Asignado:</strong><br>
-									<input type="text" id="usuarioAsig" name="usuarioAsig" value="<?php echo  $usuarioSelect['username']; ?>" size="10" readonly>
+									<input type="text" id="usuarioAsig" name="usuarioAsig" value="<?php echo htmlspecialchars((string) $usuarioSelect['username'], ENT_QUOTES); ?>" size="10" readonly>
 								</div>
 							<?php
 							}
 							?>
 							<div class="col-md-12">
 								<strong>Datos:</strong><br>
-								<textarea rows="4" cols="60" readonly><?php echo $datosIncidencia['datos']; ?></textarea>
+								<textarea rows="4" cols="60" readonly><?php echo htmlspecialchars((string) $datosIncidencia['datos'], ENT_QUOTES); ?></textarea>
 							</div>
 						</div>
 						<div class="col-md-6">
 							<div class="col-md-12">
 								<strong>Creado por :</strong><br>
-								<input type="text" id="usuario" name="usuario" value="<?php echo  $datosIncidencia['username']; ?>" size="10" readonly>
+								<input type="text" id="usuario" name="usuario" value="<?php echo htmlspecialchars((string) $datosIncidencia['username'], ENT_QUOTES); ?>" size="10" readonly>
 							</div>
 							<div class="col-md-12">
 								<strong>Mensaje:</strong><br>
-								<textarea rows="4" cols="60" readonly><?php echo $datosIncidencia['mensaje']; ?></textarea>
+								<textarea rows="4" cols="60" readonly><?php echo htmlspecialchars((string) $datosIncidencia['mensaje'], ENT_QUOTES); ?></textarea>
 							</div>
 						</div>
 						<div class="col-xs-12 col-sm-12 ">

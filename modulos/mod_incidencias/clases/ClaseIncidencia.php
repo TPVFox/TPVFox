@@ -178,7 +178,7 @@ class ClaseIncidencia
 			. '</div>'
 			. '<div class="col-md-6">'
 			. '<label>Dedonde:</label>'
-			. '<input type="text" name="inci_dedonde" id="inci_dedonde" value="' . $dedonde . '" readonly="">'
+			. '<input type="text" name="inci_dedonde" id="inci_dedonde" value="' . htmlspecialchars((string) $dedonde, ENT_QUOTES) . '" readonly="">'
 			. '</div>'
 			. '</div>'
 			. '<div class="col-md-12">'
@@ -193,7 +193,7 @@ class ClaseIncidencia
 				. '<option value=2 selected>Pendiente</option>'
 				. '</select>';
 		} else {
-			$html .= '<input type="text" name="inci_estado" id="inci_estado" value="' . $estado . '" readonly="">';
+			$html .= '<input type="text" name="inci_estado" id="inci_estado" value="' . htmlspecialchars((string) $estado, ENT_QUOTES) . '" readonly="">';
 		}
 		$html .= '</div>'
 			. '<div class="col-md-6">';
@@ -202,9 +202,9 @@ class ClaseIncidencia
 				. '<select name="usuarioSelec" id="usuarioSelec">';
 			foreach ($usuariosSelect as $usu) {
 				if ($usu['id'] == $usuDeft) {
-					$html .= '<option value=' . $usu['id'] . ' selected>' . $usu['username'] . '</option>';
+					$html .= '<option value=' . $usu['id'] . ' selected>' . htmlspecialchars((string) $usu['username'], ENT_QUOTES) . '</option>';
 				} else {
-					$html .= '<option value=' . $usu['id'] . ' >' . $usu['username'] . '</option>';
+					$html .= '<option value=' . $usu['id'] . ' >' . htmlspecialchars((string) $usu['username'], ENT_QUOTES) . '</option>';
 				}
 			}
 			$html .= '</select>';
@@ -217,12 +217,12 @@ class ClaseIncidencia
 			. '</div>'
 			. '<div class="col-md-12">'
 			. '<label>Datos:</label>'
-			. '<textarea  rows="4" cols="60" name="inci_datos"  readonly id="inci_datos">' . $datos . '</textarea>'
+			. '<textarea  rows="4" cols="60" name="inci_datos"  readonly id="inci_datos">' . htmlspecialchars((string) $datos, ENT_QUOTES) . '</textarea>'
 			. '</div>'
 			. '<div class="text-right">'
 			. '<a class="btn btn-primary" onclick="enviarIncidencia();" >Guardar</a>'
 			. '<input type="hidden" name="numIncidencia" id="numIncidencia" value=' . $numIncidencia . '>'
-			. '<input type="hidden" name="inci_usuario" id="inci_usuario" value="' . $usuario . '">'
+			. '<input type="hidden" name="inci_usuario" id="inci_usuario" value="' . htmlspecialchars((string) $usuario, ENT_QUOTES) . '">'
 			. '</div>';
 		return $html;
 	}

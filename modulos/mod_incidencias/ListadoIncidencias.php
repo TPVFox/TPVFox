@@ -146,10 +146,10 @@
 										?>
 									</td>
 									<td><?php echo date_format($date, 'Y-m-d'); ?></td>
-									<td><?php echo $incidencia['nombre']; ?></td>
-									<td><?php echo $incidencia['dedonde']; ?></td>
-									<td><?php echo $incidencia['mensaje']; ?></td>
-									<td><?php echo $incidencia['estado']; ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['nombre'], ENT_QUOTES); ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['dedonde'], ENT_QUOTES); ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['mensaje'], ENT_QUOTES); ?></td>
+									<td><?php echo htmlspecialchars((string) $incidencia['estado'], ENT_QUOTES); ?></td>
 								</tr>
 							<?php
 							}
