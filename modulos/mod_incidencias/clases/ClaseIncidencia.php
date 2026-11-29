@@ -213,6 +213,8 @@ class ClaseIncidencia
 		// Todo o nada: la cabecera y la anotación juntas
 		$dentro = $this->empezarTransaccion();
 		try {
+			// La hora de la base, la misma para la cabecera y la anotación
+			$ahora = (new DB($db))->pquery('SELECT NOW()')->fetch_row()[0];
 			if ($numIncidencia > 0) {
 				// Una respuesta, solo a una incidencia que existe
 				$cabecera = (new DB($db))->pquery('SELECT id FROM modulo_incidenciat WHERE id = ?', array((int) $numIncidencia));
@@ -221,28 +223,26 @@ class ClaseIncidencia
 				}
 				$num = (int) $numIncidencia;
 			} else {
-				// Una incidencia nueva: su cabecera, con el número siguiente al mayor, calculado al guardar; la clave
-				// primaria impide que dos altas lo repitan. Los números que pueden faltar van escritos, enteros, o como
-				// NULL: la conexión pasa los nulos como texto vacío
-				$sql = 'INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad)'
-					. ' SELECT LAST_INSERT_ID(GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1),'
-					. ' ?, ' . ($idAsignado === null ? 'NULL' : (int) $idAsignado) . ', ?, NOW(), ?, NOW()';
-				(new DB($db))->execute($sql, array($estado, $usuario, $dedonde));
-				$num = (int) $db->insert_id;
+				// Una incidencia nueva: su cabecera, con el número siguiente al mayor; la clave primaria impide que dos
+				// altas lo repitan: la segunda se rechaza y no se mezclan
+				$num = (int) (new DB($db))->pquery('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
+				(new DB($db))->insert('modulo_incidenciat', array(
+					'id' => $num, 'estado' => $estado, 'id_responsable' => $idAsignado, 'id_usuario' => $usuario,
+					'fecha_creacion' => $ahora, 'origen' => $dedonde, 'fecha_actividad' => $ahora,
+				));
 			}
-			$sql = 'INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado, id_asignado, vista, id_documento)'
-				. ' VALUES (?, NOW(), ?, ?, ?, ?, ?, ' . ($idAsignado === null ? 'NULL' : (int) $idAsignado) . ', ' . ($vista === null ? 'NULL' : '?') . ', '
-				. ($idDocumento === null ? 'NULL' : (int) $idDocumento) . ')';
-			$valores = array($num, $usuario, $dedonde, $mensaje, $datos, $estado);
-			if ($vista !== null) {
-				$valores[] = $vista;
-			}
-			(new DB($db))->execute($sql, $valores);
-			$respuesta['id'] = $db->insert_id;
+			// La anotación, con su documento y su responsable; lo que falta va como NULL
+			$respuesta['id'] = (new DB($db))->insert('modulo_incidencia', array(
+				'num_incidencia' => $num, 'fecha_creacion' => $ahora, 'id_usuario' => $usuario, 'dedonde' => $dedonde,
+				'mensaje' => $mensaje, 'datos' => $datos, 'estado' => $estado,
+				'id_asignado' => $idAsignado, 'vista' => $vista, 'id_documento' => $idDocumento,
+			));
 			// La cabecera toma el estado y la fecha de la anotación, y su responsable si lo fija
-			$sql = 'UPDATE modulo_incidenciat SET estado = ?, fecha_actividad = NOW()'
-				. ($idAsignado === null ? '' : ', id_responsable = ' . (int) $idAsignado) . ' WHERE id = ?';
-			(new DB($db))->execute($sql, array($estado, $num));
+			$cambios = array('estado' => $estado, 'fecha_actividad' => $ahora);
+			if ($idAsignado !== null) {
+				$cambios['id_responsable'] = $idAsignado;
+			}
+			(new DB($db))->update('modulo_incidenciat', $cambios, array('id' => $num));
 			$this->terminarTransaccion($dentro, true);
 		} catch (\Throwable $e) {
 			$this->terminarTransaccion($dentro, false);
@@ -261,9 +261,9 @@ class ClaseIncidencia
 		// @ Objetivo
 		// Empezar el alta. Si la conexión ya está dentro de una transacción, con un punto de guardado, para no
 		// confirmar la de quien llama; si no, con una propia. Devuelve si ya estaba dentro.
-		$dentro = (int) $this->db->query('SELECT @@in_transaction')->fetch_row()[0] === 1;
+		$dentro = (int) (new DB($this->db))->pquery('SELECT @@in_transaction')->fetch_row()[0] === 1;
 		if ($dentro) {
-			$this->db->query('SAVEPOINT alta_incidencia');
+			$this->db->savepoint('alta_incidencia');
 		} else {
 			$this->db->begin_transaction();
 		}
@@ -274,8 +274,10 @@ class ClaseIncidencia
 	{
 		// @ Objetivo
 		// Confirmar o deshacer el alta, como se empezó.
-		if ($dentro) {
-			$this->db->query($confirmar ? 'RELEASE SAVEPOINT alta_incidencia' : 'ROLLBACK TO SAVEPOINT alta_incidencia');
+		if ($dentro && $confirmar) {
+			$this->db->release_savepoint('alta_incidencia');
+		} elseif ($dentro) {
+			(new DB($this->db))->execute('ROLLBACK TO SAVEPOINT alta_incidencia');
 		} elseif ($confirmar) {
 			$this->db->commit();
 		} else {
