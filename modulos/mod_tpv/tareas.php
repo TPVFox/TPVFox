@@ -141,48 +141,14 @@ switch ($pulsado) {
     case 'abririncidencia':
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
         $CIncidencia = new ClaseIncidencia($BDTpv);
-        $dedonde = $_POST['dedonde'];
-        $configuracion = $_POST['configuracion'];
-        $idReal = 0;
-        if (isset($_POST['idReal'])) {
-            $idReal = $_POST['idReal'];
-        }
-        $tipo = "mod_tpv";
-        $numInicidencia = 0;
-        $datos = array(
-            'vista' => $dedonde,
-            'idReal' => $idReal
-        );
-        $datos = json_encode($datos);
-
-        $estado = "No resuelto";
-        $html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-        $respuesta['html'] = $html;
-        $respuesta['datos'] = $datos;
+        // La ventana de incidencia, con el origen de este módulo
+        $respuesta = $CIncidencia->abrirDesde('mod_tpv', $_POST, $ClasePermisos);
         break;
 
     case 'nuevaIncidencia':
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
         $CIncidencia = new ClaseIncidencia($BDTpv);
-        $fecha = $_POST['fecha'];
-        $datos = $_POST['datos'];
-        $estado = $_POST['estado'];
-        $mensaje = $_POST['mensaje'];
-        $numInicidencia = 0;
-        $usuarioSelect = 0;
-        $dedonde = "mod_tpv";
-        if (isset($_POST['usuarioSelec'])) {
-            $usuarioSelect = $_POST['usuarioSelec'];
-        }
-        if ($usuarioSelect > 0) {
-            $datos = json_decode($datos);
-            $datos->usuarioSelec = $usuarioSelect;
-            $datos = json_encode($datos);
-        }
-        if ($mensaje) {
-            $nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-            $respuesta = $nuevo;
-        }
+        $respuesta = $CIncidencia->guardarDesde('mod_tpv', $_POST, $ClasePermisos);
         break;
     case 'cambiarClienteTicketGuardado':
         $modCliente = $CTickets->modificarClienteTicket($_POST['id_ticketst'], $_POST['idCliente']);

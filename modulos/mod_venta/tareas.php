@@ -25,24 +25,8 @@ $Ccliente = new Cliente($BDTpv);
 $CFac = new FacturasVentas($BDTpv);
 switch ($pulsado) {
 	case 'abririncidencia':
-		$dedonde = $_POST['dedonde'];
-		$usuario = $_POST['usuario'];
-		$idReal = 0;
-		if (isset($_POST['idReal'])) {
-			$idReal = $_POST['idReal'];
-		}
-		$configuracion = $_POST['configuracion'];
-		$numInicidencia = 0;
-		$tipo = "mod_ventas";
-		$datos = array(
-			'vista' => $dedonde,
-			'idReal' => $idReal
-		);
-		$datos = json_encode($datos);
-		$estado = "No resuelto";
-		$html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-		$respuesta['html'] = $html;
-		$respuesta['datos'] = $datos;
+		// La ventana de incidencia, con el origen de este módulo
+		$respuesta = $CIncidencia->abrirDesde('mod_ventas', $_POST, $ClasePermisos);
 		break;
 
 	case 'abrirIncidenciasAdjuntas':
@@ -175,26 +159,7 @@ switch ($pulsado) {
 		break;
 
 	case 'nuevaIncidencia':
-		$usuario = $_POST['usuario'];
-		$fecha = $_POST['fecha'];
-		$datos = $_POST['datos'];
-		$dedonde = "mod_ventas";
-		$estado = $_POST['estado'];
-		$mensaje = $_POST['mensaje'];
-		$usuarioSelect = 0;
-		if (isset($_POST['usuarioSelec'])) {
-			$usuarioSelect = $_POST['usuarioSelec'];
-		}
-		if ($usuarioSelect > 0) {
-			$datos = json_decode($datos);
-			$datos->usuarioSelec = $usuarioSelect;
-			$datos = json_encode($datos);
-		}
-		$numInicidencia = 0;
-		if (isset($mensaje)) {
-			$nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-			$respuesta = $nuevo;
-		}
+		$respuesta = $CIncidencia->guardarDesde('mod_ventas', $_POST, $ClasePermisos);
 		break;
 }
 echo json_encode($respuesta);

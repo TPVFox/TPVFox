@@ -94,6 +94,75 @@ class ClaseIncidencia
 		}
 	}
 
+	public function abrirDesde($origen, $post, $ClasePermisos)
+	{
+		// @ Objetivo
+		// Abrir la ventana de incidencia desde cualquier módulo: cada uno da su origen y lo que envía su pantalla.
+		// El propio módulo de incidencias da 'mod_incidencia': su ventana no lleva documento.
+		$numIncidencia = isset($post['numIncidencia']) ? (int) $post['numIncidencia'] : 0;
+		$rechazo = $this->rechazoSinPermiso($numIncidencia, $ClasePermisos);
+		if ($rechazo !== null) {
+			return $rechazo;
+		}
+		$vista = isset($post['dedonde']) ? $post['dedonde'] : '';
+		// La configuración llega como una lista; si no llega, vacía
+		$configuracion = (isset($post['configuracion']) && is_array($post['configuracion'])) ? $post['configuracion'] : array();
+		if ($origen === 'mod_incidencia') {
+			$datos = json_encode(array('vista' => $vista));
+			$dedondeVentana = $origen;
+		} else {
+			// El documento, tal como llega: las adjuntas lo buscan así
+			$idReal = isset($post['idReal']) ? $post['idReal'] : 0;
+			$datos = json_encode(array('vista' => $vista, 'idReal' => $idReal));
+			$dedondeVentana = $vista;
+		}
+		$respuesta = array();
+		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, 'No resuelto', $numIncidencia);
+		$respuesta['datos'] = $datos;
+		return $respuesta;
+	}
+
+	public function guardarDesde($origen, $post, $ClasePermisos)
+	{
+		// @ Objetivo
+		// Guardar la incidencia o la respuesta desde cualquier módulo, con su origen. El propio módulo de
+		// incidencias guarda el origen que envía su ventana. Sin mensaje no se guarda nada.
+		$numIncidencia = isset($post['numIncidencia']) ? (int) $post['numIncidencia'] : 0;
+		$rechazo = $this->rechazoSinPermiso($numIncidencia, $ClasePermisos);
+		if ($rechazo !== null) {
+			return $rechazo;
+		}
+		$mensaje = isset($post['mensaje']) ? (string) $post['mensaje'] : '';
+		if ($mensaje === '') {
+			return array();
+		}
+		$datos = isset($post['datos']) ? $post['datos'] : '{}';
+		$usuarioSelect = isset($post['usuarioSelec']) ? (int) $post['usuarioSelec'] : 0;
+		if ($usuarioSelect > 0) {
+			// El usuario elegido en la ventana va en los datos, como texto
+			$objeto = json_decode($datos);
+			if (is_object($objeto)) {
+				$objeto->usuarioSelec = (string) $post['usuarioSelec'];
+				$datos = json_encode($objeto);
+			}
+		}
+		$dedonde = $origen === 'mod_incidencia' ? (isset($post['dedonde']) ? $post['dedonde'] : '') : $origen;
+		$estado = isset($post['estado']) ? $post['estado'] : '0';
+		return $this->addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia);
+	}
+
+	private function rechazoSinPermiso($numIncidencia, $ClasePermisos)
+	{
+		// @ Objetivo
+		// Una incidencia nueva pide el permiso de crear; una respuesta, el de responder.
+		if ($numIncidencia > 0) {
+			$permitido = is_object($ClasePermisos) && $ClasePermisos->getAccion('responder', array('modulo' => 'mod_incidencias', 'vista' => 'incidencia.php')) == 1;
+			return $permitido ? null : array('error' => 'No tiene permiso para responder incidencias.');
+		}
+		$permitido = is_object($ClasePermisos) && $ClasePermisos->getAccion('crear', array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php')) == 1;
+		return $permitido ? null : array('error' => 'No tiene permiso para crear incidencias.');
+	}
+
 	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia)
 	{
 		// Objetivo es añadir una nueva incidencia o la respuesta de una incidencia.

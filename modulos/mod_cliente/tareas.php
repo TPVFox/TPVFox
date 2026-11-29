@@ -14,11 +14,13 @@ require_once($URLCom . '/controllers/Controladores.php');
 
 switch ($pulsado) {
     case 'abririncidencia':
-        include_once $URLCom . '/modulos/mod_cliente/tareas/incidencias_popup.php';
+        include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+        $respuesta = (new ClaseIncidencia($BDTpv))->abrirDesde('mod_clientes', $_POST, $ClasePermisos);
         break;
 
     case 'nuevaIncidencia':
-        include_once $URLCom . '/modulos/mod_cliente/tareas/incidencias_grabar.php';
+        include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+        $respuesta = (new ClaseIncidencia($BDTpv))->guardarDesde('mod_clientes', $_POST, $ClasePermisos);
         break;
 
     case 'Grabar_tarifa_producto_cliente':

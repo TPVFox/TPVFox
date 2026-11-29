@@ -27,28 +27,8 @@ $CArticulos = new Articulos($BDTpv);
 $respuesta = array();
 switch ($pulsado) {
     case 'abririncidencia':
-        //@OBJETIVO:
-        //Mostrar el modal de incidencias con los datos de compras, según en el archivo en el que está
-        //situado envía los datos de este. El idReal es el id del albarán, pedido o factura guardado si no lo
-        //envía en 0
-        //@Retornar: devuelve el html para insertar en el js del modal
-        $dedonde = $_POST['dedonde'];
-        $idReal = 0;
-        if (isset($_POST['idReal'])) {
-            $idReal = $_POST['idReal'];
-        }
-        $configuracion = $_POST['configuracion'];
-        $numIncidencia = 0;
-        $tipo = "mod_compras";
-        $datos = array(
-            'vista' => $dedonde,
-            'idReal' => $idReal
-        );
-        $datos = json_encode($datos);
-        $estado = "No resuelto";
-        $html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-        $respuesta['html'] = $html;
-        $respuesta['datos'] = $datos;
+        // La ventana de incidencia, con el origen de este módulo
+        $respuesta = $CIncidencia->abrirDesde('mod_compras', $_POST, $ClasePermisos);
         break;
 
     case 'abrirIncidenciasAdjuntas':
@@ -285,28 +265,7 @@ switch ($pulsado) {
         break;
 
     case 'nuevaIncidencia':
-        //@ Objetivo:
-        // Agregar una nueva incidencia, dirigimos los datos a la función addIncidencia
-        //esta está situada en el modulo de incidencias e inserta una nueva fila a la tabla de módulo
-        //de incidencias con los datos seleccionado en el modal.
-        $datos = $_POST['datos'];
-        $dedonde = "mod_compras";
-        $estado = $_POST['estado'];
-        $mensaje = $_POST['mensaje'];
-        $usuarioSelect = 0;
-        if (isset($_POST['usuarioSelec'])) {
-            $usuarioSelect = $_POST['usuarioSelec'];
-        }
-        if ($usuarioSelect > 0) {
-            $datos = json_decode($datos);
-            $datos->usuarioSelec = $usuarioSelect;
-            $datos = json_encode($datos);
-        }
-        $numInicidencia = 0;
-        if ($mensaje) {
-            $nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-            $respuesta = $nuevo;
-        }
+        $respuesta = $CIncidencia->guardarDesde('mod_compras', $_POST, $ClasePermisos);
         break;
     case 'datosExportarXML':
         include_once  $URLCom . '/modulos/mod_compras/tareas/exportarAlbaran.php';
