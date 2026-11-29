@@ -622,47 +622,9 @@ function modificarArrayPedidos($pedidos, $BDTpv)
 
 function modalIncidenciasAdjuntas($datos)
 {
-	$html = "";
-	foreach ($datos as $dato) {
-		// La incidencia de la anotación —su número, su estado y su responsable—, si la fila la trae
-		$titulo = 'Incidencia:';
-		if (isset($dato['num_incidencia'])) {
-			$titulo = 'Incidencia <a href="../mod_incidencias/incidencia.php?id=' . (int) $dato['num_incidencia'] . '">nº ' . (int) $dato['num_incidencia'] . '</a>: '
-				. htmlspecialchars((string) ($dato['estadoActual'] ?? ''), ENT_QUOTES) . '. Responsable: ' . htmlspecialchars((string) ($dato['responsable'] ?? ''), ENT_QUOTES);
-		}
-		$html .= '<div class="col-md-12">'
-			. '<h4>' . $titulo . '</h4>'
-			. '<div class="col-md-6">'
-			. '<label>Fecha:</label>'
-			. '<input type="date" name="inci_fecha" id="inci_fecha" value="' . $dato['fecha_creacion'] . '" readonly="">'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Dedonde:</label>'
-			. '<input type="text" name="inci_dedonde" id="inci_dedonde" value="' . $dato['dedonde'] . '" readonly="">'
-			. '</div>'
-			. '</div>'
-			. '<div class="col-md-12">'
-			. '<div class="col-md-6">'
-			. '<label>Estado:</label>'
-			. '<input type="text" name="estado" id="estado" value="' . $dato['estado'] . '" readonly="">'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Usuario:</label>'
-			. '<input type="text" name="usuario" id="usuario" value="' . $dato['id_usuario'] . '" readonly="">'
-			. '</div>'
-			. '</div>'
-			. '<div class="col-md-12">'
-			. '<div class="col-md-6">'
-			. '<label>Datos:</label>'
-			. '<textarea rows="4" cols="20" readonly> ' . $dato['datos'] . '</textarea>'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Mensaje:</label>'
-			. '<textarea rows="4" cols="20" readonly> ' . $dato['mensaje'] . '</textarea>'
-			. '</div>'
-			. '</div>';
-	}
-	return $html;
+	// Las incidencias del documento, una fila por incidencia: la forma, de la clase de incidencias
+	include_once __DIR__ . '/../mod_incidencias/clases/ClaseIncidencia.php';
+	return (new ClaseIncidencia(null))->htmlAdjuntas($datos);
 }
 
 function modificarArrayProductos($productos)

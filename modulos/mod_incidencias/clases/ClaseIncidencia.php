@@ -30,10 +30,6 @@ class ClaseIncidencia
 	public function __construct($conexion)
 	{
 		$this->db = $conexion;
-
-		$sql = 'SELECT COUNT(DISTINCT num_incidencia) as num_reg FROM modulo_incidencia';
-		$respuesta = $this->consulta($sql);
-		$this->num_incidencia = $respuesta->fetch_object()->num_reg;
 	}
 	public function consulta($sql, $params = [])
 	{
@@ -46,6 +42,10 @@ class ClaseIncidencia
 
 	public function GetNumRows()
 	{
+		// @ Objetivo
+		// Cuántas incidencias hay: los números distintos de sus anotaciones.
+		$respuesta = $this->consulta('SELECT COUNT(DISTINCT num_incidencia) as num_reg FROM modulo_incidencia');
+		$this->num_incidencia = (int) $respuesta->fetch_object()->num_reg;
 		return $this->num_incidencia;
 	}
 	public function todasIncidenciasLimite($limite, $params = [])
@@ -136,7 +136,12 @@ class ClaseIncidencia
 			$dedondeVentana = $vista;
 		}
 		$respuesta = array();
-		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia);
+		// El documento del que sale, por su nombre
+		$nombreDocumento = '';
+		if ($origen !== 'mod_incidencia' && (int) $idReal > 0) {
+			$nombreDocumento = $this->nombreDocumento($origen, $vista, $idReal)['nombre'];
+		}
+		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia, $nombreDocumento);
 		$respuesta['datos'] = $datos;
 		return $respuesta;
 	}
@@ -295,7 +300,7 @@ class ClaseIncidencia
 	}
 
 
-	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia)
+	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia, $nombreDocumento = '')
 	{
 		// @ Objetivo
 		// 	Mostrar el contenido del modal de incidencias
@@ -312,6 +317,16 @@ class ClaseIncidencia
 				case 'usuario_Defecto':
 					$usuDeft = $config['valor'];
 					break;
+			}
+		}
+		// Al responder, el responsable y el estado de ahora: pasarla a otro es una decisión
+		if ($numIncidencia > 0) {
+			$cabecera = $this->cabecera($numIncidencia);
+			if (!empty($cabecera['id_responsable'])) {
+				$usuDeft = (int) $cabecera['id_responsable'];
+			}
+			if (!empty($cabecera['estado'])) {
+				$estado = $cabecera['estado'];
 			}
 		}
 		if ($select == "Si") {
@@ -387,10 +402,9 @@ class ClaseIncidencia
 			. '<label>Mensaje:</label>'
 			. '<textarea  rows="4" cols="60" maxlength="2000" name="inci_mensaje" id="inci_mensaje"></textarea>'
 			. '</div>'
-			. '<div class="col-md-12">'
-			. '<label>Datos:</label>'
-			. '<textarea  rows="4" cols="60" name="inci_datos"  readonly id="inci_datos">' . htmlspecialchars((string) $datos, ENT_QUOTES) . '</textarea>'
-			. '</div>'
+			. ($nombreDocumento !== '' ? '<div class="col-md-12"><label>Documento:</label> ' . htmlspecialchars($nombreDocumento, ENT_QUOTES) . '</div>' : '')
+			// Los datos viajan ocultos: el documento y la vista de la que sale
+			. '<input type="hidden" name="inci_datos" id="inci_datos" value="' . htmlspecialchars((string) $datos, ENT_QUOTES) . '">'
 			. '<div class="text-right">'
 			. '<a class="btn btn-primary" onclick="enviarIncidencia();" >Guardar</a>'
 			. '<input type="hidden" name="numIncidencia" id="numIncidencia" value=' . $numIncidencia . '>'
@@ -460,6 +474,18 @@ class ClaseIncidencia
 		}
 	}
 
+	public function nombreDocumento($origen, $vista, $id)
+	{
+		// @ Objetivo
+		// El nombre y el enlace de un documento, de la lista de documentos; uno que no está, con su vista y su
+		// número, sin enlace.
+		if (isset(self::DOCUMENTOS[$origen][$vista])) {
+			$documento = self::DOCUMENTOS[$origen][$vista];
+			return array('nombre' => $documento[0] . ' nº ' . (int) $id, 'enlace' => $documento[1] . '?id=' . (int) $id);
+		}
+		return array('nombre' => $vista . ' nº ' . (int) $id, 'enlace' => null);
+	}
+
 	public function documentosDe($numero)
 	{
 		// @ Objetivo
@@ -472,15 +498,42 @@ class ClaseIncidencia
 			return $documentos;
 		}
 		while ($fila = $smt->fetch_assoc()) {
-			$id = (int) $fila['id_documento'];
-			if (isset(self::DOCUMENTOS[$fila['dedonde']][$fila['vista']])) {
-				$documento = self::DOCUMENTOS[$fila['dedonde']][$fila['vista']];
-				$documentos[] = array('nombre' => $documento[0] . ' nº ' . $id, 'enlace' => $documento[1] . '?id=' . $id);
-			} else {
-				$documentos[] = array('nombre' => $fila['vista'] . ' nº ' . $id, 'enlace' => null);
-			}
+			$documentos[] = $this->nombreDocumento($fila['dedonde'], $fila['vista'], $fila['id_documento']);
 		}
 		return $documentos;
+	}
+
+	public function htmlAdjuntas($filas)
+	{
+		// @ Objetivo
+		// Las incidencias de un documento, una fila por incidencia: su número enlazado a la ficha, de qué va —su
+		// primera anotación— con su fecha, su estado y su responsable. Solo da forma a las filas que recibe.
+		$incidencias = array();
+		foreach ($filas as $n => $fila) {
+			$clave = isset($fila['num_incidencia']) ? 'n' . (int) $fila['num_incidencia'] : 'f' . $n;
+			if (!isset($incidencias[$clave])) {
+				$incidencias[$clave] = $fila;
+			}
+		}
+		if (empty($incidencias)) {
+			// Sin incidencias, nada: el documento no enseña la ventana
+			return '';
+		}
+		$html = '<table class="table table-striped">'
+			. '<thead><tr><th>Nº</th><th>Fecha</th><th>De qué va</th><th>Estado</th><th>Responsable</th></tr></thead><tbody>';
+		foreach ($incidencias as $fila) {
+			$numero = isset($fila['num_incidencia']) ? (int) $fila['num_incidencia'] : 0;
+			$estado = isset($fila['estadoActual']) ? $fila['estadoActual'] : (isset($fila['estado']) ? $fila['estado'] : '');
+			$html .= '<tr class="incidenciaAdjunta">'
+				. '<td>' . ($numero > 0 ? '<a href="../mod_incidencias/incidencia.php?id=' . $numero . '">nº ' . $numero . '</a>' : '') . '</td>'
+				. '<td>' . htmlspecialchars((string) (isset($fila['fecha_creacion']) ? $fila['fecha_creacion'] : ''), ENT_QUOTES) . '</td>'
+				. '<td>' . htmlspecialchars((string) (isset($fila['mensaje']) ? $fila['mensaje'] : ''), ENT_QUOTES) . '</td>'
+				. '<td>' . htmlspecialchars((string) $estado, ENT_QUOTES) . '</td>'
+				. '<td>' . htmlspecialchars((string) (isset($fila['responsable']) ? $fila['responsable'] : ''), ENT_QUOTES) . '</td>'
+				. '</tr>';
+		}
+		$html .= '</tbody></table>';
+		return $html;
 	}
 
 	public function incidenciasAbiertas()
@@ -528,7 +581,7 @@ class ClaseIncidencia
 			$condicion = ' WHERE c.id_responsable = ? AND c.estado <> ?';
 			$params = array((int) $idUsuario, self::ESTADOS[1]);
 		} elseif ($vista === 'sinasignar') {
-			$condicion = ' WHERE c.id IS NOT NULL AND c.id_responsable IS NULL AND c.estado <> ?';
+			$condicion = ' WHERE c.id IS NOT NULL AND (c.id_responsable IS NULL OR r.estado <> \'activo\') AND c.estado <> ?';
 			$params = array(self::ESTADOS[1]);
 		} elseif ($vista === 'creadas') {
 			$condicion = ' WHERE p.id_usuario = ?';
@@ -536,7 +589,8 @@ class ClaseIncidencia
 		}
 		return '(SELECT n.num AS num_incidencia, p.fecha_creacion AS fecha, p.mensaje AS asunto, p.dedonde,'
 			. ' r.nombre AS responsable, COALESCE(c.estado, u.estado) AS estado,'
-			. ' TIMESTAMPDIFF(DAY, p.fecha_creacion, NOW()) AS dias, n.anotaciones'
+			. ' TIMESTAMPDIFF(DAY, p.fecha_creacion, NOW()) AS dias, n.anotaciones,'
+			. ' TIMESTAMPDIFF(DAY, COALESCE((SELECT MAX(x.fecha_creacion) FROM modulo_incidencia x WHERE x.num_incidencia = n.num AND x.id_asignado IS NOT NULL), p.fecha_creacion), NOW()) AS diasConEl'
 			. ' FROM (SELECT num_incidencia AS num, MIN(id) AS primera, MAX(id) AS ultima, COUNT(*) AS anotaciones FROM modulo_incidencia GROUP BY num_incidencia) n'
 			. ' JOIN modulo_incidencia p ON p.id = n.primera JOIN modulo_incidencia u ON u.id = n.ultima'
 			. ' LEFT JOIN modulo_incidenciat c ON c.id = n.num LEFT JOIN usuarios r ON r.id = c.id_responsable'

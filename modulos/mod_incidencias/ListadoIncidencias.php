@@ -43,6 +43,10 @@
 	$htmlPG = $NPaginado->htmlPaginado();
 	$htmlBuscar = $NPaginado->htmlBuscar();
 	$htmlFiltrar = $NPaginado->htmlFiltrar(array_values(ClaseIncidencia::ESTADOS), 'Filtrar por estado');
+	// Buscar y filtrar, en la vista: los formularios la llevan en un campo oculto
+	$campoVista = '<input type="hidden" name="vista" value="' . $vista . '">';
+	$htmlBuscar = str_replace('name="formBuscar">', 'name="formBuscar">' . $campoVista, $htmlBuscar);
+	$htmlFiltrar = str_replace('name="formFiltrar">', 'name="formFiltrar">' . $campoVista, $htmlFiltrar);
 	// -- Fin de paginado -- //
 
 
@@ -145,6 +149,8 @@
 								<th>RESPONSABLE</th>
 								<th>ESTADO</th>
 								<th>DÍAS</th>
+								<th>DÍAS CON ÉL</th>
+								<th>DOCUMENTOS</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -176,6 +182,17 @@
 									<td><?php echo htmlspecialchars((string) $incidencia['responsable'], ENT_QUOTES); ?></td>
 									<td><?php echo htmlspecialchars((string) $incidencia['estado'], ENT_QUOTES); ?></td>
 									<td><?php echo (int) $incidencia['dias']; ?></td>
+									<td><?php echo (int) $incidencia['diasConEl']; ?></td>
+									<td>
+										<?php
+										// Sus documentos, cada uno con su enlace
+										foreach ($CIncidencia->documentosDe($incidencia['num_incidencia']) as $documento) {
+											echo $documento['enlace'] === null
+												? htmlspecialchars($documento['nombre'], ENT_QUOTES) . '<br>'
+												: '<a href="' . $HostNombre . '/' . htmlspecialchars($documento['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($documento['nombre'], ENT_QUOTES) . '</a><br>';
+										}
+										?>
+									</td>
 								</tr>
 							<?php
 							}

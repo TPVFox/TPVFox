@@ -186,6 +186,17 @@ if ($ProveedorUnico['estado'] !== '' && !in_array($ProveedorUnico['estado'], $es
 		<form action="" method="post" name="formProveedor">
 			<a class="text-ritght" href="./ListaProveedores.php">Volver Atrás</a>
 			<a class="btn btn-warning" onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion , 0, <?php echo $id; ?>);">Añadir Incidencia </a>
+			<?php
+			// Sus incidencias, una fila por incidencia
+			if (intval($id) > 0) {
+				include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+				$CIncidenciasFicha = new ClaseIncidencia($BDTpv);
+				$incidenciasFicha = $CIncidenciasFicha->incidenciasAdjuntas($id, 'mod_proveedores', 'proveedor');
+				if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
+					echo '<div class="col-md-12"><h4>Incidencias</h4>' . $CIncidenciasFicha->htmlAdjuntas($incidenciasFicha) . '</div>';
+				}
+			}
+			?>
 			<?php if (intval($id) > 0 && puedeLimpiarProveedor($ClasePermisos ?? null, $Usuario ?? array())) { ?>
 				<a class="btn btn-danger" onclick="comprobarLimpiezaProveedor(<?php echo intval($id); ?>);">Limpiar proveedor</a>
 			<?php } ?>

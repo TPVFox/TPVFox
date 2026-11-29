@@ -105,7 +105,14 @@
 			<?php } ?>
 			<!-- Contenedor de incidencia -->
 			<?php
-			foreach ($datosIncidencias as $datosIncidencia) {
+			// Cada anotación es un paso: hasta el siguiente —o hasta ahora, el último— la tuvo su responsable
+			$pasos = array_values($datosIncidencias);
+			$ahoraBase = (new DB($BDTpv))->pquery('SELECT NOW()')->fetch_row()[0];
+			foreach ($pasos as $numeroPaso => $datosIncidencia) {
+				$hasta = isset($pasos[$numeroPaso + 1]) ? $pasos[$numeroPaso + 1]['fecha_creacion'] : $ahoraBase;
+				$diasPaso = (int) floor((strtotime($hasta) - strtotime($datosIncidencia['fecha_creacion'])) / 86400);
+				$documentoPaso = !empty($datosIncidencia['id_documento'])
+					? $CIncidencia->nombreDocumento($datosIncidencia['dedonde'], $datosIncidencia['vista'], $datosIncidencia['id_documento']) : null;
 				// El responsable que fija esta anotación —de su columna o, en una de antes, de sus datos—, sin pasar a las siguientes
 				$usuarioSelect = array();
 				$datosPrincipales = json_decode($datosIncidencia['datos']);
@@ -122,7 +129,10 @@
 
 			?>
 				<div class="col-md-12">
-					<h4>Fecha:<?php echo htmlspecialchars((string) $datosIncidencia['fecha_creacion'], ENT_QUOTES); ?></h2>
+					<h4>Paso <?php echo $numeroPaso + 1; ?>: <?php echo htmlspecialchars((string) $datosIncidencia['username'], ENT_QUOTES); ?>,
+						el <?php echo htmlspecialchars((string) $datosIncidencia['fecha_creacion'], ENT_QUOTES); ?>
+						<?php echo isset($usuarioSelect['id']) ? '— la pasa a ' . htmlspecialchars((string) $usuarioSelect['username'], ENT_QUOTES) : ''; ?>
+						— la tuvo <?php echo $diasPaso; ?> días</h4>
 						<div class="col-md-6">
 							<div class="col-md-4">
 								<strong>Estado:</strong><br>
@@ -144,10 +154,14 @@
 							<?php
 							}
 							?>
-							<div class="col-md-12">
-								<strong>Datos:</strong><br>
-								<textarea rows="4" cols="60" readonly><?php echo htmlspecialchars((string) $datosIncidencia['datos'], ENT_QUOTES); ?></textarea>
-							</div>
+							<?php if ($documentoPaso !== null) { ?>
+								<div class="col-md-12">
+									<strong>Documento:</strong>
+									<?php echo $documentoPaso['enlace'] === null
+										? htmlspecialchars($documentoPaso['nombre'], ENT_QUOTES)
+										: '<a href="' . $HostNombre . '/' . htmlspecialchars($documentoPaso['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($documentoPaso['nombre'], ENT_QUOTES) . '</a>'; ?>
+								</div>
+							<?php } ?>
 						</div>
 						<div class="col-md-6">
 							<div class="col-md-12">

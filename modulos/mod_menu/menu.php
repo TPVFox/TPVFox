@@ -4,7 +4,9 @@
 $Permisos = $thisTpv->permisos->permisos;
 // El aviso de incidencias: cuántas tiene asignadas sin resolver quien ha entrado
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
-$avisoIncidencias = (isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinResolverDe($Usuario['id']) : 0;
+// Solo a quien puede abrir el listado: si no, el aviso llevaría a una pantalla que no ve
+$puedeVerIncidencias = $ClasePermisos->comprobarPermisos($Permisos, 'mod_incidencias', 'ListadoIncidencias.php')['permiso'] == 'Ok';
+$avisoIncidencias = ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinResolverDe($Usuario['id']) : 0;
 $htmlAvisoIncidencias = $avisoIncidencias > 0 ? ' <span class="badge">' . $avisoIncidencias . '</span>' : '';
 include_once $URLCom . '/modulos/mod_menu/clases/ClaseMenu.php';
 $Cmenu = new ClaseMenu;
