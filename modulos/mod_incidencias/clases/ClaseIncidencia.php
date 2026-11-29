@@ -7,6 +7,22 @@ class ClaseIncidencia
 	// Los estados, por el valor que envía la ventana: hay que hacer algo, hecha, o en espera de alguien de fuera
 	const ESTADOS = array(0 => 'Abierta', 1 => 'Resuelta', 2 => 'En espera');
 
+	// Los documentos que se enlazan desde una incidencia, por su origen y su vista: su nombre y su pantalla
+	const DOCUMENTOS = array(
+		'mod_compras' => array(
+			'albaran' => array('Albarán de proveedor', 'modulos/mod_compras/albaran.php'),
+			'pedido' => array('Pedido a proveedor', 'modulos/mod_compras/pedido.php'),
+			'factura' => array('Factura de proveedor', 'modulos/mod_compras/factura.php'),
+		),
+		'mod_ventas' => array(
+			'albaran' => array('Albarán de cliente', 'modulos/mod_venta/albaran.php'),
+			'pedido' => array('Pedido de cliente', 'modulos/mod_venta/pedido.php'),
+			'factura' => array('Factura de cliente', 'modulos/mod_venta/factura.php'),
+		),
+		'mod_clientes' => array('cliente' => array('Cliente', 'modulos/mod_cliente/cliente.php')),
+		'mod_proveedores' => array('proveedor' => array('Proveedor', 'modulos/mod_proveedor/proveedor.php')),
+	);
+
 	public $num_incidencia  = 0; // Cuántas incidencias hay: los números distintos de sus anotaciones.
 	public $db;          // La conexión
 	public $id_usuario;  // El usuario de la sesión
@@ -335,6 +351,19 @@ class ClaseIncidencia
 		} else {
 			$html .= '<input type="text" name="inci_estado" id="inci_estado" value="' . htmlspecialchars((string) $estado, ENT_QUOTES) . '" readonly="">';
 		}
+		// Desde un documento, añadirlo a una incidencia abierta en lugar de crear otra
+		$datosDocumento = json_decode((string) $datos, true);
+		$documento = is_array($datosDocumento) && isset($datosDocumento['idReal']) && (int) $datosDocumento['idReal'] > 0;
+		if ($numIncidencia <= 0 && $documento) {
+			$html .= '<br><label>Añadir a:</label>'
+				. '<select id="anadirAIncidencia" onchange="elegirIncidenciaParaAnadir(this)">'
+				. '<option value="0" data-estado="">Una nueva</option>';
+			foreach ($this->incidenciasAbiertas() as $abierta) {
+				$html .= '<option value="' . (int) $abierta['id'] . '" data-estado="' . (int) $abierta['valorEstado'] . '">nº ' . (int) $abierta['id']
+					. ' — ' . htmlspecialchars(mb_substr((string) $abierta['asunto'], 0, 60), ENT_QUOTES) . '</option>';
+			}
+			$html .= '</select>';
+		}
 		$html .= '</div>'
 			. '<div class="col-md-6">';
 		if ($select == "Si") {
@@ -377,8 +406,10 @@ class ClaseIncidencia
 		$db = $this->db;
 		// Por las columnas del documento, comparadas como valores; una anotación sin documento en sus columnas —lo
 		// que el parche no pudo convertir—, por el texto de los datos, como antes
-		$sql = 'SELECT * FROM `modulo_incidencia` WHERE `dedonde` = ?'
-			. ' AND ((`vista` = ? AND `id_documento` = ?) OR (`id_documento` IS NULL AND datos LIKE ?))';
+		$sql = 'SELECT a.*, c.estado AS estadoActual, r.nombre AS responsable FROM `modulo_incidencia` a'
+			. ' LEFT JOIN modulo_incidenciat c ON c.id = a.num_incidencia LEFT JOIN usuarios r ON r.id = c.id_responsable'
+			. ' WHERE a.`dedonde` = ?'
+			. ' AND ((a.`vista` = ? AND a.`id_documento` = ?) OR (a.`id_documento` IS NULL AND a.datos LIKE ?))';
 		$like = '%"vista":"' . $vista . '","idReal":"' . $idReal . '"%';
 		$smt = $this->consulta($sql, array($dedonde, $vista, (int) $idReal, $like));
 		if (gettype($smt) === 'array') {
@@ -424,6 +455,48 @@ class ClaseIncidencia
 		} catch (\Throwable $e) {
 			return 0;
 		}
+	}
+
+	public function documentosDe($numero)
+	{
+		// @ Objetivo
+		// Los documentos de una incidencia —los distintos de sus anotaciones—, con su nombre y su enlace; uno que no
+		// está en la lista, con su vista y su número, sin enlace.
+		$smt = $this->consulta('SELECT dedonde, vista, id_documento, MIN(id) AS primera FROM modulo_incidencia'
+			. ' WHERE num_incidencia = ? AND id_documento IS NOT NULL GROUP BY dedonde, vista, id_documento ORDER BY primera', array((int) $numero));
+		$documentos = array();
+		if (gettype($smt) === 'array') {
+			return $documentos;
+		}
+		while ($fila = $smt->fetch_assoc()) {
+			$id = (int) $fila['id_documento'];
+			if (isset(self::DOCUMENTOS[$fila['dedonde']][$fila['vista']])) {
+				$documento = self::DOCUMENTOS[$fila['dedonde']][$fila['vista']];
+				$documentos[] = array('nombre' => $documento[0] . ' nº ' . $id, 'enlace' => $documento[1] . '?id=' . $id);
+			} else {
+				$documentos[] = array('nombre' => $fila['vista'] . ' nº ' . $id, 'enlace' => null);
+			}
+		}
+		return $documentos;
+	}
+
+	public function incidenciasAbiertas()
+	{
+		// @ Objetivo
+		// Las incidencias abiertas o en espera, para añadirles un documento: número, de qué va y el valor de su
+		// estado en la ventana. Las más recientes primero.
+		$sql = 'SELECT c.id, c.estado, (SELECT p.mensaje FROM modulo_incidencia p WHERE p.num_incidencia = c.id ORDER BY p.id LIMIT 1) AS asunto'
+			. ' FROM modulo_incidenciat c WHERE c.estado <> ? ORDER BY c.id DESC LIMIT 100';
+		$smt = $this->consulta($sql, array(self::ESTADOS[1]));
+		$abiertas = array();
+		if (gettype($smt) === 'array') {
+			return $abiertas;
+		}
+		while ($fila = $smt->fetch_assoc()) {
+			$fila['valorEstado'] = (int) array_search($fila['estado'], self::ESTADOS, true);
+			$abiertas[] = $fila;
+		}
+		return $abiertas;
 	}
 
 	public function cabecera($numero)

@@ -1012,7 +1012,7 @@ function modalIncidenciasAdjuntas($datos)
             $dato[$campo] = htmlspecialchars((string) $valor, ENT_QUOTES);
         }
         $html .= <<<EOD
-<div class="col-md-12"><h4>Incidencia:</h4><div class="col-md-6"><label>Fecha:</label>
+<div class="col-md-12"><h4>Incidencia <a href="../mod_incidencias/incidencia.php?id=$dato[num_incidencia]">nº $dato[num_incidencia]</a>: $dato[estadoActual]. Responsable: $dato[responsable]</h4><div class="col-md-6"><label>Fecha:</label>
 <input type="date" name="inci_fecha" id="inci_fecha" value="$dato[fecha_creacion]" readonly=""></div>
 <div class="col-md-6"><label>Dedonde:</label>
 <input type="text" name="inci_dedonde" id="inci_dedonde" value="$dato[dedonde]" readonly=""></div></div>

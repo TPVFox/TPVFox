@@ -625,7 +625,8 @@ function modalIncidenciasAdjuntas($datos)
 	$html = "";
 	foreach ($datos as $dato) {
 		$html .= '<div class="col-md-12">'
-			. '<h4>Incidencia:</h4>'
+			. '<h4>Incidencia <a href="../mod_incidencias/incidencia.php?id=' . (int) $dato['num_incidencia'] . '">nº ' . (int) $dato['num_incidencia'] . '</a>: '
+			. htmlspecialchars((string) ($dato['estadoActual'] ?? ''), ENT_QUOTES) . '. Responsable: ' . htmlspecialchars((string) ($dato['responsable'] ?? ''), ENT_QUOTES) . '</h4>'
 			. '<div class="col-md-6">'
 			. '<label>Fecha:</label>'
 			. '<input type="date" name="inci_fecha" id="inci_fecha" value="' . $dato['fecha_creacion'] . '" readonly="">'

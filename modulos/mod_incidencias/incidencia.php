@@ -30,6 +30,7 @@
 	$id = "";
 	$datosIncidencias = array();
 	$cabecera = array();
+	$documentos = array();
 
 
 	if (isset($_GET['id'])) {
@@ -38,6 +39,7 @@
 		$id = (int) $_GET['id'];
 		$datosIncidencias = $CIncidencia->incidenciasNumero($id);
 		$cabecera = $CIncidencia->cabecera($id);
+		$documentos = $CIncidencia->documentosDe($id);
 	}
 	?>
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
@@ -76,6 +78,16 @@
 					<div class="col-md-3"><strong>Estado:</strong> <?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?></div>
 					<div class="col-md-3"><strong>Responsable:</strong> <?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?></div>
 					<div class="col-md-6"><strong>Abierta por:</strong> <?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?>, el <?php echo htmlspecialchars((string) $cabecera['fecha_creacion'], ENT_QUOTES); ?></div>
+					<?php if (!empty($documentos)) { ?>
+						<!-- Sus documentos, cada uno con su enlace -->
+						<div class="col-md-12"><strong>Documentos:</strong>
+							<?php foreach ($documentos as $documento) {
+								echo ' ' . ($documento['enlace'] === null
+									? htmlspecialchars($documento['nombre'], ENT_QUOTES)
+									: '<a href="' . $HostNombre . '/' . htmlspecialchars($documento['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($documento['nombre'], ENT_QUOTES) . '</a>');
+							} ?>
+						</div>
+					<?php } ?>
 				</div>
 			<?php } ?>
 			<!-- Contenedor de incidencia -->
