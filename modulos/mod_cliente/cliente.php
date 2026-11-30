@@ -174,10 +174,10 @@ foreach ($estados_cliente as $i => $estado_cliente) {
                 echo '<div class="col-md-2">';
                 echo  '<a  class="btn btn-warning" onclick="abrirModalIndicencia(' . "'" . $dedonde . "'" . ' , configuracion , 0,' . $id . ');">Añadir Incidencia </a>';
                 echo '</div>';
-                // Sus incidencias, una fila por incidencia
+                // Sus incidencias y las de sus documentos, una fila por incidencia
                 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
                 $CIncidenciasFicha = new ClaseIncidencia($BDTpv);
-                $incidenciasFicha = $CIncidenciasFicha->incidenciasAdjuntas($id, 'mod_clientes', 'cliente');
+                $incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idCliente', $id);
                 if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
                     echo '<div class="col-md-12"><h4>Incidencias</h4>' . $CIncidenciasFicha->htmlAdjuntas($incidenciasFicha) . '</div>';
                 }

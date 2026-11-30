@@ -642,6 +642,38 @@ class ClaseIncidencia
 		return array_values($numeros);
 	}
 
+	public function incidenciasDeLaFicha($columna, $id)
+	{
+		// @ Objetivo
+		// Las incidencias de la ficha de un proveedor o de un cliente: las de la ficha y las de todos sus documentos,
+		// por su primera anotación —de qué va—; y las antiguas de la ficha sin el documento en sus columnas, como sus
+		// adjuntas. Una fila por incidencia, en orden de número.
+		$porNumero = array();
+		$numeros = $this->incidenciasDeTercero($columna, $id);
+		if (!empty($numeros)) {
+			$sql = 'SELECT a.*, c.estado AS estadoActual, r.nombre AS responsable FROM modulo_incidencia a'
+				. ' JOIN (SELECT num_incidencia, MIN(id) AS primera FROM modulo_incidencia WHERE num_incidencia IN (' . implode(',', array_map('intval', $numeros)) . ') GROUP BY num_incidencia) p ON p.primera = a.id'
+				. ' LEFT JOIN modulo_incidenciat c ON c.id = a.num_incidencia LEFT JOIN usuarios r ON r.id = c.id_responsable';
+			$smt = $this->consulta($sql);
+			if (gettype($smt) !== 'array') {
+				while ($fila = $smt->fetch_assoc()) {
+					$porNumero[(int) $fila['num_incidencia']] = $fila;
+				}
+			}
+		}
+		$ficha = $columna === 'idProveedor' ? array('mod_proveedores', 'proveedor') : array('mod_clientes', 'cliente');
+		$adjuntas = $this->incidenciasAdjuntas($id, $ficha[0], $ficha[1]);
+		if (!isset($adjuntas['error'])) {
+			foreach ($adjuntas as $fila) {
+				if (!isset($porNumero[(int) $fila['num_incidencia']])) {
+					$porNumero[(int) $fila['num_incidencia']] = $fila;
+				}
+			}
+		}
+		ksort($porNumero);
+		return array_values($porNumero);
+	}
+
 	public function documentosDe($numero)
 	{
 		// @ Objetivo
