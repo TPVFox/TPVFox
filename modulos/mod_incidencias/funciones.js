@@ -107,11 +107,13 @@ function abrirModalIndicencia(dedonde, configuracion,numIncidencia=0, numReal){
 
 function elegirIncidenciaParaAnadir(desplegable){
 	// @ Objetivo:
-	// Al elegir en «Añadir a» una incidencia abierta, la ventana guarda como respuesta a ella y con su estado de
-	// ahora, para no cambiarlo; con «Una nueva», crea una incidencia abierta.
+	// Al elegir en «Añadir a» una incidencia abierta, la ventana guarda como respuesta a ella, con su estado de
+	// ahora propuesto y el desplegable activo para cambiarlo; con «Una nueva», crea una incidencia abierta.
 	var numero = $(desplegable).val();
 	var estado = $(desplegable).find(':selected').data('estado');
 	console.log('Añadir a la incidencia: ' + numero);
 	$('#numIncidencia').val(numero);
-	$('#inci_estado').val(numero > 0 ? estado : 'Abierta');
+	// Con una incidencia, su estado de ahora, que se puede cambiar —también a resuelta—; con una nueva, abierta
+	$('#inci_estado').val(numero > 0 ? estado : 0);
+	$('#inci_estado').prop('disabled', !(numero > 0));
 }

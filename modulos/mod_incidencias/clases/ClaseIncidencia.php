@@ -154,7 +154,16 @@ class ClaseIncidencia
 		// «Añadir a» ofrece todas a quien puede verlas; al resto, aquellas en las que puede escribir
 		$this->obtenerUsuarioActual();
 		$abiertasDe = $this->puedeVerTodas($ClasePermisos) ? 0 : (int) $this->id_usuario;
-		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia, $nombreDocumento, $abiertasDe);
+		// Las incidencias del proveedor o cliente del documento, para ofrecerlas primero
+		$deSuTercero = array();
+		if ($origen !== 'mod_incidencia' && (int) $idReal > 0) {
+			$tercero = $this->terceroDe($origen, $vista, $idReal);
+			if (!empty($tercero)) {
+				$titulo = $tercero[0] === 'idProveedor' ? 'De este proveedor' : 'De este cliente';
+				$deSuTercero = array('titulo' => $titulo, 'numeros' => $this->incidenciasDeTercero($tercero[0], $tercero[1]));
+			}
+		}
+		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia, $nombreDocumento, $abiertasDe, $deSuTercero);
 		$respuesta['datos'] = $datos;
 		return $respuesta;
 	}
@@ -359,7 +368,7 @@ class ClaseIncidencia
 	}
 
 
-	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia, $nombreDocumento = '', $abiertasDe = 0)
+	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia, $nombreDocumento = '', $abiertasDe = 0, $deSuTercero = array())
 	{
 		// @ Objetivo
 		// 	Mostrar el contenido del modal de incidencias
@@ -413,6 +422,8 @@ class ClaseIncidencia
 
 			. '<div class="col-md-6">'
 			. '<label>Estado:</label>';
+		$datosDocumento = json_decode((string) $datos, true);
+		$documento = is_array($datosDocumento) && isset($datosDocumento['idReal']) && (int) $datosDocumento['idReal'] > 0;
 		if ($numIncidencia > 0) {
 			// Si hay numero incidencia se puede cambiar estado...
 			// Solo se marca el estado que se propone: el que recibe la ventana, o abierta
@@ -423,20 +434,40 @@ class ClaseIncidencia
 				$html .= '<option value=' . $valor . ($nombre === $propuesto ? ' selected' : '') . '>' . $nombre . '</option>';
 			}
 			$html .= '</select>';
+		} elseif ($documento) {
+			// Desde un documento, el estado se elige al añadirlo a una incidencia: con una nueva, fijo en abierta
+			$html .= '<select name="inci_estado" id="inci_estado" disabled>';
+			foreach (self::ESTADOS as $valor => $nombre) {
+				$html .= '<option value=' . $valor . ($valor === 0 ? ' selected' : '') . '>' . $nombre . '</option>';
+			}
+			$html .= '</select>';
 		} else {
 			$html .= '<input type="text" name="inci_estado" id="inci_estado" value="' . htmlspecialchars((string) $estado, ENT_QUOTES) . '" readonly="">';
 		}
-		// Desde un documento, añadirlo a una incidencia abierta en lugar de crear otra
-		$datosDocumento = json_decode((string) $datos, true);
-		$documento = is_array($datosDocumento) && isset($datosDocumento['idReal']) && (int) $datosDocumento['idReal'] > 0;
+		// Desde un documento, añadirlo a una incidencia abierta en lugar de crear otra; primero, las de su proveedor o
+		// cliente, en su grupo
 		if ($numIncidencia <= 0 && $documento) {
+			$numerosDelTercero = isset($deSuTercero['numeros']) ? $deSuTercero['numeros'] : array();
+			$delTercero = '';
+			$otras = '';
+			foreach ($this->incidenciasAbiertas($abiertasDe, $numerosDelTercero) as $abierta) {
+				$opcion = '<option value="' . (int) $abierta['id'] . '" data-estado="' . (int) $abierta['valorEstado'] . '">nº ' . (int) $abierta['id']
+					. ' — ' . htmlspecialchars(mb_substr((string) $abierta['asunto'], 0, 60), ENT_QUOTES) . '</option>';
+				if (in_array((int) $abierta['id'], $numerosDelTercero, true)) {
+					$delTercero .= $opcion;
+				} else {
+					$otras .= $opcion;
+				}
+			}
 			$html .= '<div class="col-md-12">'
 				. '<label>Añadir a:</label>'
 				. '<select id="anadirAIncidencia" onchange="elegirIncidenciaParaAnadir(this)">'
 				. '<option value="0" data-estado="">Una nueva</option>';
-			foreach ($this->incidenciasAbiertas($abiertasDe) as $abierta) {
-				$html .= '<option value="' . (int) $abierta['id'] . '" data-estado="' . (int) $abierta['valorEstado'] . '">nº ' . (int) $abierta['id']
-					. ' — ' . htmlspecialchars(mb_substr((string) $abierta['asunto'], 0, 60), ENT_QUOTES) . '</option>';
+			if ($delTercero !== '') {
+				$html .= '<optgroup label="' . htmlspecialchars($deSuTercero['titulo'], ENT_QUOTES) . '">' . $delTercero . '</optgroup>'
+					. '<optgroup label="Otras">' . $otras . '</optgroup>';
+			} else {
+				$html .= $otras;
 			}
 			$html .= '</select>'
 				. '</div>';
@@ -566,6 +597,51 @@ class ClaseIncidencia
 		return array('nombre' => $documento[0] . ' nº ' . (int) $id, 'enlace' => $enlace);
 	}
 
+	public function terceroDe($origen, $vista, $id)
+	{
+		// @ Objetivo
+		// El proveedor o el cliente de un documento: la columna que lo enlaza ('idProveedor' o 'idCliente') y su
+		// identificador. Vacío si el documento no está en la lista o en la base.
+		if (!isset(self::DOCUMENTOS[$origen][$vista])) {
+			return array();
+		}
+		$documento = self::DOCUMENTOS[$origen][$vista];
+		$smt = $this->consulta('SELECT ' . $documento[5] . ' FROM ' . $documento[2] . ' WHERE ' . $documento[3] . ' = ?', array((int) $id));
+		$fila = gettype($smt) === 'array' ? null : $smt->fetch_row();
+		if (!$fila || (int) $fila[0] <= 0) {
+			return array();
+		}
+		// La ficha de un cliente lo enlaza por su clave, que se llama distinto
+		$columna = $documento[5] === 'idClientes' ? 'idCliente' : $documento[5];
+		return array($columna, (int) $fila[0]);
+	}
+
+	public function incidenciasDeTercero($columna, $id)
+	{
+		// @ Objetivo
+		// Los números de las incidencias con alguna anotación en un documento de ese proveedor o cliente, o en su
+		// ficha: una consulta por cada clase de documento de la lista que lo enlaza.
+		$numeros = array();
+		foreach (self::DOCUMENTOS as $origen => $vistas) {
+			foreach ($vistas as $vista => $documento) {
+				$columnaDocumento = $documento[5] === 'idClientes' ? 'idCliente' : $documento[5];
+				if ($columnaDocumento !== $columna) {
+					continue;
+				}
+				$sql = 'SELECT DISTINCT a.num_incidencia FROM modulo_incidencia a JOIN ' . $documento[2] . ' d ON d.' . $documento[3] . ' = a.id_documento'
+					. ' WHERE a.dedonde = ? AND a.vista = ? AND d.' . $documento[5] . ' = ?';
+				$smt = $this->consulta($sql, array($origen, $vista, (int) $id));
+				if (gettype($smt) === 'array') {
+					continue;
+				}
+				while ($fila = $smt->fetch_row()) {
+					$numeros[(int) $fila[0]] = (int) $fila[0];
+				}
+			}
+		}
+		return array_values($numeros);
+	}
+
 	public function documentosDe($numero)
 	{
 		// @ Objetivo
@@ -616,12 +692,12 @@ class ClaseIncidencia
 		return $html;
 	}
 
-	public function incidenciasAbiertas($idUsuario = 0)
+	public function incidenciasAbiertas($idUsuario = 0, $primeras = array())
 	{
 		// @ Objetivo
 		// Las incidencias abiertas o en espera, para añadirles un documento: número, de qué va y el valor de su
-		// estado en la ventana. Las más recientes primero. Con usuario, solo aquellas en las que puede escribir: de
-		// las que es responsable o que creó.
+		// estado en la ventana. Las más recientes primero; las que se piden, antes. Con usuario, solo aquellas en las
+		// que puede escribir: de las que es responsable o que creó.
 		$sql = 'SELECT c.id, c.estado, (SELECT p.mensaje FROM modulo_incidencia p WHERE p.num_incidencia = c.id ORDER BY p.id LIMIT 1) AS asunto'
 			. ' FROM modulo_incidenciat c WHERE c.estado <> ?';
 		$params = array(self::ESTADOS[1]);
@@ -630,7 +706,12 @@ class ClaseIncidencia
 			$params[] = (int) $idUsuario;
 			$params[] = (int) $idUsuario;
 		}
-		$sql .= ' ORDER BY c.id DESC LIMIT 100';
+		// Las que se piden primero, aunque sean antiguas, para que no se queden fuera del límite
+		$orden = ' ORDER BY c.id DESC';
+		if (!empty($primeras)) {
+			$orden = ' ORDER BY c.id IN (' . implode(',', array_map('intval', $primeras)) . ') DESC, c.id DESC';
+		}
+		$sql .= $orden . ' LIMIT 100';
 		$smt = $this->consulta($sql, $params);
 		$abiertas = array();
 		if (gettype($smt) === 'array') {
