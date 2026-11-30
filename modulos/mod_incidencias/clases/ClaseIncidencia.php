@@ -581,7 +581,7 @@ class ClaseIncidencia
 	{
 		// @ Objetivo
 		// El nombre y el enlace de un documento: su número y su proveedor o cliente —una ficha, su nombre—. Uno que
-		// no está en la base, o sin número, con su identificador; uno que no está en la lista, con su vista, sin enlace.
+		// no está en la base, o sin número, lo dice, sin enlace; uno que no está en la lista, con su vista, sin enlace.
 		if (!isset(self::DOCUMENTOS[$origen][$vista])) {
 			return array('nombre' => $vista . ' nº ' . (int) $id, 'enlace' => null);
 		}
@@ -606,8 +606,9 @@ class ClaseIncidencia
 			}
 			return array('nombre' => $nombre, 'enlace' => $enlace);
 		}
-		// Uno que no está, o sin número, con su identificador
-		return array('nombre' => $documento[0] . ' nº ' . (int) $id, 'enlace' => $enlace);
+		// Uno que ya no está, o sin número, dicho así y sin enlace: con el año nuevo los identificadores vuelven a
+		// empezar, y el suyo llevaría a otro documento
+		return array('nombre' => $documento[0] . ' que ya no está (id ' . (int) $id . ')', 'enlace' => null);
 	}
 
 	public function terceroDe($origen, $vista, $id)
