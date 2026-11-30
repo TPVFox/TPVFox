@@ -184,30 +184,35 @@ if ($ProveedorUnico['estado'] !== '' && !in_array($ProveedorUnico['estado'], $es
 		?>
 		<h1 class="text-center"> Proveedor: <?php echo $titulo; ?></h1>
 		<form action="" method="post" name="formProveedor">
-			<a class="text-ritght" href="./ListaProveedores.php">Volver Atrás</a>
-			<a class="btn btn-warning" onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion , 0, <?php echo $id; ?>);">Añadir Incidencia </a>
-			<?php
-			// Si tiene incidencias, suyas o de sus documentos, el botón para verlas
-			if (intval($id) > 0) {
-				include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
-				$CIncidenciasFicha = new ClaseIncidencia($BDTpv);
-				$incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idProveedor', $id);
-				if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
-					// El botón de los documentos, que abre la ventana con ellas
-					echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(' . (int) $id . " ,'mod_proveedores', 'proveedor'" . ')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">';
-				}
-			}
-			?>
-			<?php if (intval($id) > 0 && puedeLimpiarProveedor($ClasePermisos ?? null, $Usuario ?? array())) { ?>
-				<a class="btn btn-danger" onclick="comprobarLimpiezaProveedor(<?php echo intval($id); ?>);">Limpiar proveedor</a>
-			<?php } ?>
-			<?php
-			if ($input_disabled == '') {
-			?>
-				<input type="submit" value="Guardar" name="Guardar" id="Guardar" class="btn btn-primary">
-			<?php
-			}
-			?>
+			<div class="col-md-12">
+				<div class="col-md-8">
+					<?php echo $Controler->getHtmlLinkVolver('Volver');
+					// Botones de incidencias.
+					if (intval($id) > 0) {
+						echo '<input class="btn btn-warning" size="12" onclick="abrirModalIndicencia(' . "'" . $dedonde
+							. "'" . ' , configuracion, 0 ,' . intval($id)
+							. ');" value="Añadir incidencia " name="addIncidencia" id="addIncidencia">';
+						// Si tiene incidencias, suyas o de sus documentos, el botón para verlas
+						include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+						$CIncidenciasFicha = new ClaseIncidencia($BDTpv);
+						$incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idProveedor', $id);
+						if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
+							echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(' . (int) $id . " ,'mod_proveedores', 'proveedor'" . ')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">';
+						}
+					}
+					?>
+					<?php if (intval($id) > 0 && puedeLimpiarProveedor($ClasePermisos ?? null, $Usuario ?? array())) { ?>
+						<a class="btn btn-danger" onclick="comprobarLimpiezaProveedor(<?php echo intval($id); ?>);">Limpiar proveedor</a>
+					<?php } ?>
+					<?php
+					if ($input_disabled == '') {
+					?>
+						<input type="submit" value="Guardar" name="Guardar" id="Guardar" class="btn btn-primary">
+					<?php
+					}
+					?>
+				</div>
+			</div>
 			<div class="row">
 				<div class="col-md-1">
 					<img src="./../../css/img/imgUsuario.png" style="width:100%;">

@@ -166,24 +166,23 @@ foreach ($estados_cliente as $i => $estado_cliente) {
         ?>
         <h1 class="text-center"> Cliente: <?php echo $titulo; ?></h1>
         <div class="col-md-12">
-            <div class="col-md-2">
-                <?php echo $Controler->getHtmlLinkVolver('Volver '); ?>
-            </div>
-            <?php
-            if ($Get_accion !== 'Nuevo') {
-                echo '<div class="col-md-2">';
-                echo  '<a  class="btn btn-warning" onclick="abrirModalIndicencia(' . "'" . $dedonde . "'" . ' , configuracion , 0,' . $id . ');">Añadir Incidencia </a>';
-                echo '</div>';
-                // Si tiene incidencias, suyas o de sus documentos, el botón para verlas
-                include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
-                $CIncidenciasFicha = new ClaseIncidencia($BDTpv);
-                $incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idCliente', $id);
-                if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
-                    // El botón de los documentos, que abre la ventana con ellas
-                    echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(' . (int) $id . " ,'mod_clientes', 'cliente'" . ')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">';
+            <div class="col-md-8">
+                <?php echo $Controler->getHtmlLinkVolver('Volver');
+                // Botones de incidencias.
+                if ($Get_accion !== 'Nuevo') {
+                    echo '<input class="btn btn-warning" size="12" onclick="abrirModalIndicencia(' . "'" . $dedonde
+                        . "'" . ' , configuracion, 0 ,' . $id
+                        . ');" value="Añadir incidencia " name="addIncidencia" id="addIncidencia">';
+                    // Si tiene incidencias, suyas o de sus documentos, el botón para verlas
+                    include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+                    $CIncidenciasFicha = new ClaseIncidencia($BDTpv);
+                    $incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idCliente', $id);
+                    if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
+                        echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(' . (int) $id . " ,'mod_clientes', 'cliente'" . ')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">';
+                    }
                 }
-            }
-            ?>
+                ?>
+            </div>
 
             <form method="post" name="formCliente">
                 <div class="col-md-2">
