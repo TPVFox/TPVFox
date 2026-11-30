@@ -766,26 +766,6 @@ class ClaseIncidencia
 		return $html;
 	}
 
-	public function htmlIncidenciasFicha($filas)
-	{
-		// @ Objetivo
-		// Las incidencias de la ficha de un proveedor o de un cliente, detrás de un botón: sale con alguna activa
-		// —abierta o en espera— y dice cuántas; la tabla, con todas, queda oculta hasta pulsarlo. Sin ninguna
-		// activa, nada.
-		$activas = array();
-		foreach ($filas as $fila) {
-			$estado = isset($fila['estadoActual']) ? $fila['estadoActual'] : (isset($fila['estado']) ? $fila['estado'] : '');
-			if ($estado !== self::ESTADOS[1] && isset($fila['num_incidencia'])) {
-				$activas[(int) $fila['num_incidencia']] = true;
-			}
-		}
-		if (empty($activas)) {
-			return '';
-		}
-		return '<a class="btn btn-info" onclick="mostrarIncidenciasFicha()">Mostrar incidencias (' . count($activas) . ' activas)</a>'
-			. '<div id="incidenciasFicha" hidden>' . $this->htmlAdjuntas($filas) . '</div>';
-	}
-
 	public function incidenciasAbiertas($idUsuario = 0, $primeras = array())
 	{
 		// @ Objetivo

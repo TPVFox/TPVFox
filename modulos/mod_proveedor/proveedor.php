@@ -187,14 +187,14 @@ if ($ProveedorUnico['estado'] !== '' && !in_array($ProveedorUnico['estado'], $es
 			<a class="text-ritght" href="./ListaProveedores.php">Volver Atrás</a>
 			<a class="btn btn-warning" onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion , 0, <?php echo $id; ?>);">Añadir Incidencia </a>
 			<?php
-			// Sus incidencias y las de sus documentos, una fila por incidencia
+			// Si tiene incidencias, suyas o de sus documentos, el botón para verlas
 			if (intval($id) > 0) {
 				include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 				$CIncidenciasFicha = new ClaseIncidencia($BDTpv);
 				$incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idProveedor', $id);
 				if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
-					// Detrás de un botón, que sale con alguna activa
-					echo '<div class="col-md-12">' . $CIncidenciasFicha->htmlIncidenciasFicha($incidenciasFicha) . '</div>';
+					// El botón de los documentos, que abre la ventana con ellas
+					echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(' . (int) $id . " ,'mod_proveedores', 'proveedor'" . ')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">';
 				}
 			}
 			?>

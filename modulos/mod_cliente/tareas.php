@@ -23,6 +23,12 @@ switch ($pulsado) {
         $respuesta = (new ClaseIncidencia($BDTpv))->guardarDesde('mod_clientes', $_POST, $ClasePermisos);
         break;
 
+    case 'abrirIncidenciasAdjuntas':
+        // La ventana con las incidencias de la ficha y las de sus documentos
+        $CIncidencia = new ClaseIncidencia($BDTpv);
+        $respuesta['html'] = $CIncidencia->htmlAdjuntas($CIncidencia->incidenciasDeLaFicha('idCliente', (int) $_POST['id']));
+        break;
+
     case 'Grabar_tarifa_producto_cliente':
         include_once $URLCom . '/modulos/mod_cliente/tareas/grabarArticuloCliente.php';
         $respuesta = $resultado;
