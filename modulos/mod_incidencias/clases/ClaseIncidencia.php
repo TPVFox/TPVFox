@@ -8,19 +8,29 @@ class ClaseIncidencia
 	const ESTADOS = array(0 => 'Abierta', 1 => 'Resuelta', 2 => 'En espera');
 
 	// Los documentos que se enlazan desde una incidencia, por su origen y su vista: su nombre y su pantalla
+	// Los documentos que una incidencia enlaza, por origen y vista: su nombre, su enlace y de dónde se leen su
+	// número y su proveedor o cliente —la tabla, su clave, la columna del número y la del tercero—. Las fichas de
+	// proveedor y de cliente no tienen número: se nombran por su nombre.
 	const DOCUMENTOS = array(
 		'mod_compras' => array(
-			'albaran' => array('Albarán de proveedor', 'modulos/mod_compras/albaran.php'),
-			'pedido' => array('Pedido a proveedor', 'modulos/mod_compras/pedido.php'),
-			'factura' => array('Factura de proveedor', 'modulos/mod_compras/factura.php'),
+			'albaran' => array('Albarán de proveedor', 'modulos/mod_compras/albaran.php', 'albprot', 'id', 'Numalbpro', 'idProveedor'),
+			'pedido' => array('Pedido a proveedor', 'modulos/mod_compras/pedido.php', 'pedprot', 'id', 'Numpedpro', 'idProveedor'),
+			'factura' => array('Factura de proveedor', 'modulos/mod_compras/factura.php', 'facprot', 'id', 'Numfacpro', 'idProveedor'),
 		),
 		'mod_ventas' => array(
-			'albaran' => array('Albarán de cliente', 'modulos/mod_venta/albaran.php'),
-			'pedido' => array('Pedido de cliente', 'modulos/mod_venta/pedido.php'),
-			'factura' => array('Factura de cliente', 'modulos/mod_venta/factura.php'),
+			'albaran' => array('Albarán de cliente', 'modulos/mod_venta/albaran.php', 'albclit', 'id', 'Numalbcli', 'idCliente'),
+			'pedido' => array('Pedido de cliente', 'modulos/mod_venta/pedido.php', 'pedclit', 'id', 'Numpedcli', 'idCliente'),
+			'factura' => array('Factura de cliente', 'modulos/mod_venta/factura.php', 'facclit', 'id', 'Numfaccli', 'idCliente'),
 		),
-		'mod_clientes' => array('cliente' => array('Cliente', 'modulos/mod_cliente/cliente.php')),
-		'mod_proveedores' => array('proveedor' => array('Proveedor', 'modulos/mod_proveedor/proveedor.php')),
+		'mod_clientes' => array('cliente' => array('Cliente', 'modulos/mod_cliente/cliente.php', 'clientes', 'idClientes', null, 'idClientes')),
+		'mod_proveedores' => array('proveedor' => array('Proveedor', 'modulos/mod_proveedor/proveedor.php', 'proveedores', 'idProveedor', null, 'idProveedor')),
+	);
+
+	// El nombre de un proveedor o de un cliente, por la columna que lo enlaza
+	const TERCEROS = array(
+		'idProveedor' => array('proveedores', 'idProveedor', "COALESCE(NULLIF(t.nombrecomercial, ''), t.razonsocial)"),
+		'idCliente' => array('clientes', 'idClientes', 't.Nombre'),
+		'idClientes' => array('clientes', 'idClientes', 't.Nombre'),
 	);
 
 	public $num_incidencia  = 0; // Cuántas incidencias hay: los números distintos de sus anotaciones.
@@ -526,13 +536,34 @@ class ClaseIncidencia
 	public function nombreDocumento($origen, $vista, $id)
 	{
 		// @ Objetivo
-		// El nombre y el enlace de un documento, de la lista de documentos; uno que no está, con su vista y su
-		// número, sin enlace.
-		if (isset(self::DOCUMENTOS[$origen][$vista])) {
-			$documento = self::DOCUMENTOS[$origen][$vista];
-			return array('nombre' => $documento[0] . ' nº ' . (int) $id, 'enlace' => $documento[1] . '?id=' . (int) $id);
+		// El nombre y el enlace de un documento: su número y su proveedor o cliente —una ficha, su nombre—. Uno que
+		// no está en la base, o sin número, con su identificador; uno que no está en la lista, con su vista, sin enlace.
+		if (!isset(self::DOCUMENTOS[$origen][$vista])) {
+			return array('nombre' => $vista . ' nº ' . (int) $id, 'enlace' => null);
 		}
-		return array('nombre' => $vista . ' nº ' . (int) $id, 'enlace' => null);
+		$documento = self::DOCUMENTOS[$origen][$vista];
+		$enlace = $documento[1] . '?id=' . (int) $id;
+		// Su número y su proveedor o cliente, por su clave
+		$tercero = self::TERCEROS[$documento[5]];
+		$columnaNumero = $documento[4] === null ? 'NULL' : 'd.' . $documento[4];
+		$sql = 'SELECT ' . $columnaNumero . ' AS numero, ' . $tercero[2] . ' AS tercero FROM ' . $documento[2] . ' d'
+			. ' LEFT JOIN ' . $tercero[0] . ' t ON t.' . $tercero[1] . ' = d.' . $documento[5]
+			. ' WHERE d.' . $documento[3] . ' = ?';
+		$smt = $this->consulta($sql, array((int) $id));
+		$fila = gettype($smt) === 'array' ? null : $smt->fetch_assoc();
+		if ($documento[4] === null && $fila && (string) $fila['tercero'] !== '') {
+			// Una ficha, por su nombre
+			return array('nombre' => $documento[0] . ' ' . $fila['tercero'], 'enlace' => $enlace);
+		}
+		if ($documento[4] !== null && $fila && $fila['numero'] !== null) {
+			$nombre = $documento[0] . ' nº ' . $fila['numero'];
+			if ((string) $fila['tercero'] !== '') {
+				$nombre .= ' — ' . $fila['tercero'];
+			}
+			return array('nombre' => $nombre, 'enlace' => $enlace);
+		}
+		// Uno que no está, o sin número, con su identificador
+		return array('nombre' => $documento[0] . ' nº ' . (int) $id, 'enlace' => $enlace);
 	}
 
 	public function documentosDe($numero)
