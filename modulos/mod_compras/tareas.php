@@ -35,7 +35,7 @@ switch ($pulsado) {
         $idReal = $_POST['id'];
         $modulo = $_POST['modulo'];
         $dedonde = $_POST['dedonde'];
-        $datosIncidencia = $CIncidencia->incidenciasAdjuntas($idReal, $modulo,  $dedonde);
+        $datosIncidencia = $CIncidencia->incidenciasDelDocumento($idReal, $modulo,  $dedonde);
         if (isset($datosIncidencia['error'])) {
             $respuesta['error'] = $datosIncidencia['error'];
             $respuesta['consulta'] = $datosIncidencia['consulta'];

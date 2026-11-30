@@ -544,7 +544,8 @@ function incidenciasAdjuntas($id, $dedonde, $BDTpv, $vista)
 {
 	include_once('../mod_incidencias/clases/ClaseIncidencia.php');
 	$Cindicencia = new ClaseIncidencia($BDTpv);
-	$incidenciasAdjuntas = $Cindicencia->incidenciasAdjuntas($id, $dedonde, $vista);
+	// Las del documento y las de los documentos de los que viene
+	$incidenciasAdjuntas = $Cindicencia->incidenciasDelDocumento($id, $dedonde, $vista);
 	if (isset($incidenciasAdjuntas['error'])) {
 		$respuesta['error'] = $incidenciasAdjuntas['error'];
 		$respuesta['consulta'] = $incidenciasAdjuntas['consulta'];

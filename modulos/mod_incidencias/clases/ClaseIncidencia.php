@@ -26,6 +26,19 @@ class ClaseIncidencia
 		'mod_proveedores' => array('proveedor' => array('Proveedor', 'modulos/mod_proveedor/proveedor.php', 'proveedores', 'idProveedor', null, 'idProveedor')),
 	);
 
+	// De qué documentos viene cada uno, por la tabla que los enlaza al recibir un pedido o al facturar un albarán:
+	// la vista del anterior, la tabla, la columna del documento y la del anterior
+	const ANTERIORES = array(
+		'mod_compras' => array(
+			'albaran' => array(array('pedido', 'pedproAlb', 'idAlbaran', 'idPedido')),
+			'factura' => array(array('albaran', 'albprofac', 'idFactura', 'idAlbaran')),
+		),
+		'mod_ventas' => array(
+			'albaran' => array(array('pedido', 'pedcliAlb', 'idAlbaran', 'idPedido')),
+			'factura' => array(array('albaran', 'albclifac', 'idFactura', 'idAlbaran')),
+		),
+	);
+
 	// El nombre de un proveedor o de un cliente, por la columna que lo enlaza
 	const TERCEROS = array(
 		'idProveedor' => array('proveedores', 'idProveedor', "COALESCE(NULLIF(t.nombrecomercial, ''), t.razonsocial)"),
@@ -689,6 +702,34 @@ class ClaseIncidencia
 			$documentos[] = $this->nombreDocumento($fila['dedonde'], $fila['vista'], $fila['id_documento']);
 		}
 		return $documentos;
+	}
+
+	public function incidenciasDelDocumento($idReal, $dedonde, $vista)
+	{
+		// @ Objetivo
+		// Las incidencias de un documento y las de los documentos de los que viene: un albarán, las de sus pedidos;
+		// una factura, las de sus albaranes y las de los pedidos de esos albaranes.
+		$filas = $this->incidenciasAdjuntas($idReal, $dedonde, $vista);
+		if (isset($filas['error'])) {
+			return $filas;
+		}
+		if (!isset(self::ANTERIORES[$dedonde][$vista])) {
+			return $filas;
+		}
+		foreach (self::ANTERIORES[$dedonde][$vista] as $anterior) {
+			$smt = $this->consulta('SELECT DISTINCT ' . $anterior[3] . ' FROM ' . $anterior[1] . ' WHERE ' . $anterior[2] . ' = ? AND ' . $anterior[3] . ' > 0', array((int) $idReal));
+			if (gettype($smt) === 'array') {
+				continue;
+			}
+			while ($fila = $smt->fetch_row()) {
+				// El anterior, con los suyos
+				$delAnterior = $this->incidenciasDelDocumento((int) $fila[0], $dedonde, $anterior[0]);
+				if (!isset($delAnterior['error'])) {
+					$filas = array_merge($filas, $delAnterior);
+				}
+			}
+		}
+		return $filas;
 	}
 
 	public function htmlAdjuntas($filas)
