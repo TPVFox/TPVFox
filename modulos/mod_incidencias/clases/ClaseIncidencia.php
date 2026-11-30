@@ -10,6 +10,9 @@ class ClaseIncidencia
 	// Los estados, por el valor que envía la ventana: hay que hacer algo, hecha, o en espera de alguien de fuera
 	const ESTADOS = array(0 => 'Abierta', 1 => 'Resuelta', 2 => 'En espera');
 
+	// El color de cada estado en la ficha, como etiqueta de Bootstrap; un estado de antes, label-default
+	const ETIQUETAS_ESTADO = array('Abierta' => 'label-warning', 'Resuelta' => 'label-success', 'En espera' => 'label-info');
+
 	// Los documentos que una incidencia enlaza, por origen y vista: su nombre, su pantalla, la tabla y la clave por
 	// las que se leen, la columna de su número y la de su proveedor o cliente, y cuál de los dos es. Las fichas de
 	// proveedor y de cliente no tienen número: se nombran por su nombre.

@@ -1,13 +1,14 @@
 <?php
 // @ Objetivo:
-// Pintar la ficha de una incidencia. Todo llega preparado desde incidencia.php: aquí no se calcula ni se consulta
-// nada.
+// Pintar la ficha de una incidencia: la cabecera en un panel y cada paso en su tarjeta. Todo llega preparado desde
+// incidencia.php: aquí no se calcula ni se consulta nada.
 ?>
 <!DOCTYPE html>
 <html>
 
 <head>
 	<?php include_once $URLCom . '/head.php'; ?>
+	<link rel="stylesheet" href="<?php echo $HostNombre; ?>/modulos/mod_incidencias/css/mod_incidencias.css?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/css/mod_incidencias.css'); ?>">
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
 	<script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
 	<script type="text/javascript">
@@ -25,108 +26,92 @@
 	if ($puedeVer && $esSuya) {
 	?>
 		<script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
-		<div class="container">
-			<h2 class="text-center">Datos de la incidencia Nº <?php echo $id; ?></h2>
-			<div class="col-md-2">
-				<a href="./ListadoIncidencias.php">Volver Atrás</a><br><br>
-				<?php if ($puedeResponder) { ?>
-					<a onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion, <?php echo $id; ?>);">Responder incidencia</a>
-				<?php } ?>
-			</div>
-			<div class="col-md-10">
-				<?php if (empty($pasos)) { ?>
-					<div class="alert alert-warning">No existe esa incidencia.</div>
-				<?php } elseif (!empty($cabecera)) { ?>
-					<!-- La incidencia: su estado y su responsable de ahora, y quién la abrió y cuándo -->
-					<div class="col-md-12" id="cabeceraIncidencia">
-						<div class="col-md-3">
-							<strong>Estado:</strong><br>
-							<input type="text" id="estadoIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?>" size="10" readonly>
-						</div>
-						<div class="col-md-3">
-							<strong>Responsable:</strong><br>
-							<input type="text" id="responsableIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?>" size="15" readonly>
-						</div>
-						<div class="col-md-3">
-							<strong>Abierta por:</strong><br>
-							<input type="text" id="creadaPor" value="<?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?>" size="15" readonly>
-						</div>
-						<div class="col-md-3">
-							<strong>Fecha:</strong><br>
-							<input type="text" id="fechaIncidencia" value="<?php echo htmlspecialchars((string) $cabecera['fecha_creacion'], ENT_QUOTES); ?>" size="18" readonly>
-						</div>
-						<?php if (!empty($documentos)) { ?>
-							<!-- Sus documentos, cada uno con su enlace -->
-							<div class="col-md-12"><strong>Documentos:</strong>
-								<?php
-								foreach ($documentos as $documento) {
-									if ($documento['enlace'] === null) {
-										echo ' ' . htmlspecialchars($documento['nombre'], ENT_QUOTES);
-									} else {
-										echo ' <a href="' . $HostNombre . '/' . htmlspecialchars($documento['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($documento['nombre'], ENT_QUOTES) . '</a>';
-									}
-								}
-								?>
+		<div class="container vista-incidencia">
+			<h2 class="titulo-incidencia">Datos de la incidencia Nº <?php echo $id; ?></h2>
+			<div class="row">
+				<div class="col-md-2 acciones-incidencia">
+					<a href="./ListadoIncidencias.php" class="btn btn-default btn-block">Volver atrás</a>
+					<?php if ($puedeResponder) { ?>
+						<a class="btn btn-primary btn-block" role="button" onclick="abrirModalIndicencia('<?php echo $dedonde; ?>' , configuracion, <?php echo $id; ?>);">Responder incidencia</a>
+					<?php } ?>
+				</div>
+				<div class="col-md-10">
+					<?php if (empty($pasos)) { ?>
+						<div class="alert alert-warning">No existe esa incidencia.</div>
+					<?php } else { ?>
+						<?php if (!empty($cabecera)) { ?>
+							<!-- La incidencia: su estado y su responsable de ahora, y quién la abrió y cuándo -->
+							<div class="panel panel-default" id="cabeceraIncidencia">
+								<div class="panel-heading"><strong>Información general</strong></div>
+								<div class="panel-body">
+									<div class="row">
+										<div class="col-sm-3">
+											<strong>Estado</strong><br>
+											<span class="label <?php echo $cabecera['claseEstado']; ?>" id="estadoIncidencia"><?php echo htmlspecialchars((string) $cabecera['estado'], ENT_QUOTES); ?></span>
+										</div>
+										<div class="col-sm-3">
+											<strong>Responsable</strong>
+											<p id="responsableIncidencia"><?php echo htmlspecialchars((string) $cabecera['responsable'], ENT_QUOTES); ?></p>
+										</div>
+										<div class="col-sm-3">
+											<strong>Abierta por</strong>
+											<p id="creadaPor"><?php echo htmlspecialchars((string) $cabecera['creadaPor'], ENT_QUOTES); ?></p>
+										</div>
+										<div class="col-sm-3">
+											<strong>Fecha</strong>
+											<p id="fechaIncidencia"><?php echo $cabecera['fecha']; ?></p>
+										</div>
+									</div>
+									<?php if (!empty($documentos)) { ?>
+										<!-- Sus documentos, cada uno con su enlace -->
+										<div class="row">
+											<div class="col-sm-12"><strong>Documentos:</strong>
+												<?php
+												foreach ($documentos as $documento) {
+													if ($documento['enlace'] === null) {
+														echo ' ' . htmlspecialchars($documento['nombre'], ENT_QUOTES);
+													} else {
+														echo ' <a href="' . $HostNombre . '/' . htmlspecialchars($documento['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($documento['nombre'], ENT_QUOTES) . '</a>';
+													}
+												}
+												?>
+											</div>
+										</div>
+									<?php } ?>
+								</div>
 							</div>
 						<?php } ?>
-					</div>
-				<?php } ?>
-				<!-- Contenedor de incidencia -->
-				<?php
-				foreach ($pasos as $numeroPaso => $paso) {
-				?>
-					<div class="col-md-12">
-						<h4>Paso <?php echo $numeroPaso + 1; ?>: <?php echo htmlspecialchars((string) $paso['username'], ENT_QUOTES); ?>,
-							el <?php echo htmlspecialchars((string) $paso['fecha_creacion'], ENT_QUOTES); ?>
-							<?php if (isset($paso['pasaA']['id'])) { ?>— la pasa a <?php echo htmlspecialchars((string) $paso['pasaA']['username'], ENT_QUOTES); ?><?php } ?>
-							— la tuvo <?php echo $paso['dias']; ?> días</h4>
-							<div class="col-md-6">
-								<div class="col-md-4">
-									<strong>Estado:</strong><br>
-									<input type="text" id="Estado" name="Estado" value="<?php echo htmlspecialchars((string) $paso['estado'], ENT_QUOTES); ?>" size="10" readonly>
-								</div>
-
-								<div class="col-md-4">
-									<strong>Desde donde:</strong><br>
-									<input type="text" id="dedonde" name="dedonde" value="<?php echo htmlspecialchars((string) $paso['dedonde'], ENT_QUOTES); ?>" size="15" readonly>
-								</div>
-
-								<?php if (isset($paso['pasaA']['id'])) { ?>
-									<div class="col-md-4">
-										<strong>Asigna a:</strong><br>
-										<input type="text" id="usuarioAsig" name="usuarioAsig" value="<?php echo htmlspecialchars((string) $paso['pasaA']['username'], ENT_QUOTES); ?>" size="10" readonly>
-									</div>
-								<?php } ?>
-								<?php if ($paso['documento'] !== null) { ?>
-									<div class="col-md-12">
-										<strong>Documento:</strong>
-										<?php
-										if ($paso['documento']['enlace'] === null) {
-											echo htmlspecialchars($paso['documento']['nombre'], ENT_QUOTES);
-										} else {
-											echo '<a href="' . $HostNombre . '/' . htmlspecialchars($paso['documento']['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($paso['documento']['nombre'], ENT_QUOTES) . '</a>';
-										}
-										?>
-									</div>
-								<?php } ?>
+						<!-- Cada anotación es un paso -->
+						<div class="panel panel-default">
+							<div class="panel-heading"><strong>Historial de la incidencia</strong></div>
+							<div class="panel-body">
+								<ol class="historial-incidencia" aria-label="Historial de la incidencia">
+									<?php foreach ($pasos as $numeroPaso => $paso) { ?>
+										<li class="paso-incidencia">
+											<h4>Paso <?php echo $numeroPaso + 1; ?>: <span class="pasoUsuario"><?php echo htmlspecialchars((string) $paso['username'], ENT_QUOTES); ?></span> <span class="label <?php echo $paso['claseEstado']; ?> pasoEstado"><?php echo htmlspecialchars((string) $paso['estado'], ENT_QUOTES); ?></span></h4>
+											<p class="paso-cuando"><?php echo $paso['cuando']; ?><?php if (isset($paso['pasaA']['id'])) { ?> · la pasa a <span class="pasoAsignado"><?php echo htmlspecialchars((string) $paso['pasaA']['username'], ENT_QUOTES); ?></span><?php } ?> · la tuvo <?php echo $paso['dias']; ?> días</p>
+											<div class="row">
+												<div class="col-sm-6"><strong>Desde:</strong> <?php echo htmlspecialchars((string) $paso['dedonde'], ENT_QUOTES); ?></div>
+												<?php if ($paso['documento'] !== null) { ?>
+													<div class="col-sm-6"><strong>Documento:</strong>
+														<?php
+														if ($paso['documento']['enlace'] === null) {
+															echo htmlspecialchars($paso['documento']['nombre'], ENT_QUOTES);
+														} else {
+															echo '<a href="' . $HostNombre . '/' . htmlspecialchars($paso['documento']['enlace'], ENT_QUOTES) . '">' . htmlspecialchars($paso['documento']['nombre'], ENT_QUOTES) . '</a>';
+														}
+														?>
+													</div>
+												<?php } ?>
+											</div>
+											<div class="mensaje-incidencia"><?php echo htmlspecialchars((string) $paso['mensaje'], ENT_QUOTES); ?></div>
+										</li>
+									<?php } ?>
+								</ol>
 							</div>
-							<div class="col-md-6">
-								<div class="col-md-12">
-									<strong>Creado por :</strong><br>
-									<input type="text" id="usuario" name="usuario" value="<?php echo htmlspecialchars((string) $paso['username'], ENT_QUOTES); ?>" size="10" readonly>
-								</div>
-								<div class="col-md-12">
-									<strong>Mensaje:</strong><br>
-									<textarea rows="4" cols="60" readonly><?php echo htmlspecialchars((string) $paso['mensaje'], ENT_QUOTES); ?></textarea>
-								</div>
-							</div>
-							<div class="col-xs-12 col-sm-12 ">
-								<hr>
-							</div>
-					</div>
-				<?php
-				}
-				?>
+						</div>
+					<?php } ?>
+				</div>
 			</div>
 		</div>
 	<?php

@@ -43,9 +43,24 @@ if (!$puedeVer) {
 			$avisos[] = array('tipo' => 'danger', 'mensaje' => 'Error en la base de datos: ' . $anotaciones['error']);
 			$anotaciones = array();
 		}
-		$pasos = $CIncidencia->pasosDe($anotaciones);
 		$cabecera = $CIncidencia->cabecera($id);
 		$documentos = $CIncidencia->documentosDe($id);
+		// El color del estado y la fecha con el formato del programa, para la cabecera y cada paso
+		if (!empty($cabecera)) {
+			$cabecera['claseEstado'] = 'label-default';
+			if (isset(ClaseIncidencia::ETIQUETAS_ESTADO[$cabecera['estado']])) {
+				$cabecera['claseEstado'] = ClaseIncidencia::ETIQUETAS_ESTADO[$cabecera['estado']];
+			}
+			$cabecera['fecha'] = date(FORMATO_FECHA_ES, strtotime($cabecera['fecha_creacion']));
+		}
+		foreach ($CIncidencia->pasosDe($anotaciones) as $paso) {
+			$paso['claseEstado'] = 'label-default';
+			if (isset(ClaseIncidencia::ETIQUETAS_ESTADO[$paso['estado']])) {
+				$paso['claseEstado'] = ClaseIncidencia::ETIQUETAS_ESTADO[$paso['estado']];
+			}
+			$paso['cuando'] = date(FORMATO_FECHA_ES, strtotime($paso['fecha_creacion']));
+			$pasos[] = $paso;
+		}
 	}
 }
 
