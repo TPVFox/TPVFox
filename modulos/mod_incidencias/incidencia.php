@@ -31,15 +31,22 @@
 	$datosIncidencias = array();
 	$cabecera = array();
 	$documentos = array();
+	$esSuya = true;
 
 
 	if (isset($_GET['id'])) {
 		//Si recibe el numero de la incidencia carga todas las incidencias de ese número determminado
 		// El número, como entero: lo que llega por la dirección no se escribe tal cual en la página
 		$id = (int) $_GET['id'];
-		$datosIncidencias = $CIncidencia->incidenciasNumero($id);
-		$cabecera = $CIncidencia->cabecera($id);
-		$documentos = $CIncidencia->documentosDe($id);
+		// Sin ver todas, solo una suya; y escribe en ella su responsable, quien la creó o quien ve todas
+		$puedeVerTodas = $CIncidencia->puedeVerTodas($ClasePermisos);
+		$esSuya = $puedeVerTodas || $CIncidencia->esSuya($id, $Usuario['id']);
+		$puedeResponder = $esSuya && $CIncidencia->puedeEscribir($id, $Usuario['id'], $ClasePermisos);
+		if ($esSuya) {
+			$datosIncidencias = $CIncidencia->incidenciasNumero($id);
+			$cabecera = $CIncidencia->cabecera($id);
+			$documentos = $CIncidencia->documentosDe($id);
+		}
 	}
 	?>
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
@@ -57,6 +64,11 @@
 	if (!$puedeVer) {
 		// Sin el permiso de la vista, solo el menú y el aviso
 		echo '<div class="container"><div class="alert alert-warning">No tiene permiso para ver las incidencias.</div></div></body></html>';
+		return;
+	}
+	if (!$esSuya) {
+		// Una incidencia que no es suya, solo para quien ve todas
+		echo '<div class="container"><div class="alert alert-warning">No puede ver esta incidencia.</div></div></body></html>';
 		return;
 	}
 	?>

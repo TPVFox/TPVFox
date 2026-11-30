@@ -141,7 +141,10 @@ class ClaseIncidencia
 		if ($origen !== 'mod_incidencia' && (int) $idReal > 0) {
 			$nombreDocumento = $this->nombreDocumento($origen, $vista, $idReal)['nombre'];
 		}
-		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia, $nombreDocumento);
+		// «Añadir a» ofrece todas a quien puede verlas; al resto, aquellas en las que puede escribir
+		$this->obtenerUsuarioActual();
+		$abiertasDe = $this->puedeVerTodas($ClasePermisos) ? 0 : (int) $this->id_usuario;
+		$respuesta['html'] = $this->htmlModalIncidencia($datos, $dedondeVentana, $configuracion, self::ESTADOS[0], $numIncidencia, $nombreDocumento, $abiertasDe);
 		$respuesta['datos'] = $datos;
 		return $respuesta;
 	}
@@ -182,10 +185,56 @@ class ClaseIncidencia
 		// Una incidencia nueva pide el permiso de crear; una respuesta, el de responder.
 		if ($numIncidencia > 0) {
 			$permitido = is_object($ClasePermisos) && $ClasePermisos->getAccion('responder', array('modulo' => 'mod_incidencias', 'vista' => 'incidencia.php')) == 1;
-			return $permitido ? null : array('error' => 'No tiene permiso para responder incidencias.');
+			if (!$permitido) {
+				return array('error' => 'No tiene permiso para responder incidencias.');
+			}
+			// Y escribe en ella su responsable, quien la creó o quien puede ver todas
+			$this->obtenerUsuarioActual();
+			if (!$this->puedeEscribir($numIncidencia, $this->id_usuario, $ClasePermisos)) {
+				return array('error' => 'Solo su responsable, quien la creó o quien puede ver todas escribe en esta incidencia.');
+			}
+			return null;
 		}
 		$permitido = is_object($ClasePermisos) && $ClasePermisos->getAccion('crear', array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php')) == 1;
 		return $permitido ? null : array('error' => 'No tiene permiso para crear incidencias.');
+	}
+
+	public function puedeVerTodas($ClasePermisos)
+	{
+		// @ Objetivo
+		// Si el usuario ve todas las incidencias: la acción VerTodas del listado. El administrador la tiene siempre.
+		return is_object($ClasePermisos) && $ClasePermisos->getAccion('VerTodas', array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php')) == 1;
+	}
+
+	public function esSuya($numero, $idUsuario)
+	{
+		// @ Objetivo
+		// Si una incidencia es del usuario: es su responsable, la creó, o escribió o se la pasaron en alguno de sus pasos.
+		$sql = 'SELECT 1 FROM modulo_incidenciat WHERE id = ? AND (id_responsable = ? OR id_usuario = ?)'
+			. ' UNION SELECT 1 FROM modulo_incidencia WHERE num_incidencia = ? AND (id_usuario = ? OR id_asignado = ?)';
+		$smt = $this->consulta($sql, array((int) $numero, (int) $idUsuario, (int) $idUsuario, (int) $numero, (int) $idUsuario, (int) $idUsuario));
+		if (gettype($smt) === 'array') {
+			return false;
+		}
+		return $smt->fetch_row() !== null;
+	}
+
+	public function puedeEscribir($numero, $idUsuario, $ClasePermisos)
+	{
+		// @ Objetivo
+		// Si el usuario puede escribir en una incidencia —responder, pasarla, resolverla, añadirle un documento—: con
+		// el permiso de responder, y siendo su responsable, quien la creó o quien puede ver todas.
+		if (!is_object($ClasePermisos) || $ClasePermisos->getAccion('responder', array('modulo' => 'mod_incidencias', 'vista' => 'incidencia.php')) != 1) {
+			return false;
+		}
+		if ($this->puedeVerTodas($ClasePermisos)) {
+			return true;
+		}
+		$cabecera = $this->cabecera($numero);
+		if (empty($cabecera)) {
+			return false;
+		}
+		return (int) $cabecera['id_responsable'] === (int) $idUsuario || (int) $cabecera['id_usuario'] === (int) $idUsuario;
 	}
 
 	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, $responsablePorDefecto = false)
@@ -300,7 +349,7 @@ class ClaseIncidencia
 	}
 
 
-	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia, $nombreDocumento = '')
+	public function htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia, $nombreDocumento = '', $abiertasDe = 0)
 	{
 		// @ Objetivo
 		// 	Mostrar el contenido del modal de incidencias
@@ -375,7 +424,7 @@ class ClaseIncidencia
 				. '<label>Añadir a:</label>'
 				. '<select id="anadirAIncidencia" onchange="elegirIncidenciaParaAnadir(this)">'
 				. '<option value="0" data-estado="">Una nueva</option>';
-			foreach ($this->incidenciasAbiertas() as $abierta) {
+			foreach ($this->incidenciasAbiertas($abiertasDe) as $abierta) {
 				$html .= '<option value="' . (int) $abierta['id'] . '" data-estado="' . (int) $abierta['valorEstado'] . '">nº ' . (int) $abierta['id']
 					. ' — ' . htmlspecialchars(mb_substr((string) $abierta['asunto'], 0, 60), ENT_QUOTES) . '</option>';
 			}
@@ -536,14 +585,22 @@ class ClaseIncidencia
 		return $html;
 	}
 
-	public function incidenciasAbiertas()
+	public function incidenciasAbiertas($idUsuario = 0)
 	{
 		// @ Objetivo
 		// Las incidencias abiertas o en espera, para añadirles un documento: número, de qué va y el valor de su
-		// estado en la ventana. Las más recientes primero.
+		// estado en la ventana. Las más recientes primero. Con usuario, solo aquellas en las que puede escribir: de
+		// las que es responsable o que creó.
 		$sql = 'SELECT c.id, c.estado, (SELECT p.mensaje FROM modulo_incidencia p WHERE p.num_incidencia = c.id ORDER BY p.id LIMIT 1) AS asunto'
-			. ' FROM modulo_incidenciat c WHERE c.estado <> ? ORDER BY c.id DESC LIMIT 100';
-		$smt = $this->consulta($sql, array(self::ESTADOS[1]));
+			. ' FROM modulo_incidenciat c WHERE c.estado <> ?';
+		$params = array(self::ESTADOS[1]);
+		if ((int) $idUsuario > 0) {
+			$sql .= ' AND (c.id_responsable = ? OR c.id_usuario = ?)';
+			$params[] = (int) $idUsuario;
+			$params[] = (int) $idUsuario;
+		}
+		$sql .= ' ORDER BY c.id DESC LIMIT 100';
+		$smt = $this->consulta($sql, $params);
 		$abiertas = array();
 		if (gettype($smt) === 'array') {
 			return $abiertas;
@@ -574,7 +631,8 @@ class ClaseIncidencia
 		// @ Objetivo
 		// La consulta del listado, como tabla derivada para que el buscador y el filtro se le apliquen por fuera:
 		// una fila por número —también las que no tienen cabecera—, con de qué va, el responsable, el estado y los
-		// días. La vista elige cuáles: las mías sin resolver, las sin asignar sin resolver, las creadas por mí, o todas.
+		// días. La vista elige cuáles: las mías sin resolver, las sin asignar sin resolver, las creadas por mí, todas las
+		// mías, o todas.
 		$condicion = '';
 		$params = array();
 		if ($vista === 'mias') {
@@ -586,6 +644,11 @@ class ClaseIncidencia
 		} elseif ($vista === 'creadas') {
 			$condicion = ' WHERE p.id_usuario = ?';
 			$params = array((int) $idUsuario);
+		} elseif ($vista === 'suyas') {
+			// Todas las suyas, también resueltas: las que tiene, las que creó y aquellas en las que dio un paso
+			$condicion = ' WHERE c.id_responsable = ? OR c.id_usuario = ? OR p.id_usuario = ?'
+				. ' OR EXISTS (SELECT 1 FROM modulo_incidencia s WHERE s.num_incidencia = n.num AND (s.id_usuario = ? OR s.id_asignado = ?))';
+			$params = array((int) $idUsuario, (int) $idUsuario, (int) $idUsuario, (int) $idUsuario, (int) $idUsuario);
 		}
 		return '(SELECT n.num AS num_incidencia, p.fecha_creacion AS fecha, p.mensaje AS asunto, p.dedonde,'
 			. ' r.nombre AS responsable, COALESCE(c.estado, u.estado) AS estado,'

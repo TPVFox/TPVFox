@@ -25,9 +25,16 @@
 
 	$errores = array();
 	$dedonde = 'listado Incidencias';
-	// La vista del listado: todas, las mías sin resolver, las sin asignar o las creadas por mí
-	$vistas = array('todas' => 'Todas', 'mias' => 'Mis incidencias', 'sinasignar' => 'Sin asignar', 'creadas' => 'Creadas por mí');
-	$vista = (isset($_GET['vista']) && isset($vistas[$_GET['vista']])) ? $_GET['vista'] : 'todas';
+	// La vista del listado. Quien ve todas: todas, las mías sin resolver, las sin asignar o las creadas por mí. El
+	// resto, solo las suyas: las mías sin resolver, las creadas por mí o todas las mías
+	if ($CIncidencia->puedeVerTodas($ClasePermisos)) {
+		$vistas = array('todas' => 'Todas', 'mias' => 'Mis incidencias', 'sinasignar' => 'Sin asignar', 'creadas' => 'Creadas por mí');
+		$vistaPorDefecto = 'todas';
+	} else {
+		$vistas = array('mias' => 'Mis incidencias', 'creadas' => 'Creadas por mí', 'suyas' => 'Todas las mías');
+		$vistaPorDefecto = 'mias';
+	}
+	$vista = (isset($_GET['vista']) && isset($vistas[$_GET['vista']])) ? $_GET['vista'] : $vistaPorDefecto;
 	// --- Inicializamos objteto de Paginado --- //
 	$NPaginado = new PluginClasePaginacion(__FILE__);
 	$NPaginado->AnahadirLinkBase('vista=' . $vista . '&');

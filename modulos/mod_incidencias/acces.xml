@@ -3,6 +3,7 @@
     <vista nombre="ListadoIncidencias.php" descripcion="Listado incidencias" permiso="1">
         <accion nombre="crear" descripcion="Añadir" permiso="1"></accion>
         <accion nombre="modificar" descripcion="Modificar" permiso="1"></accion>
+        <accion nombre="VerTodas" descripcion="Ver todas" permiso="0"></accion>
     </vista>
     <vista nombre="incidencia.php" descripcion="incidencia" permiso="1">
         <accion nombre="responder" descripcion="responder" permiso="1"></accion>
