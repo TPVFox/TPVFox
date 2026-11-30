@@ -89,7 +89,7 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
 
 <body>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_cliente/funciones.js"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <?php
     include_once $URLCom . '/modulos/mod_menu/menu.php';
     if (count($errores) > 0) {

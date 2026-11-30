@@ -157,7 +157,7 @@ if ($ProveedorUnico['estado'] !== '' && !in_array($ProveedorUnico['estado'], $es
 </head>
 
 <body>
-	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
+	<script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
 	<script src="<?php echo $HostNombre; ?>/modulos/mod_proveedor/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
 	<script type="text/javascript">
 		<?php echo 'var configuracion=' . json_encode($configuracion) . ';'; ?>

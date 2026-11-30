@@ -381,7 +381,7 @@ if ($idDocumentoTemporal === 0) {
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/js/AccionesDirectas.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/funciones.js?v=1.3.1.171"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=1.3.1.171"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <?php
     if (isset($htmlScript)){
         echo $htmlScript;

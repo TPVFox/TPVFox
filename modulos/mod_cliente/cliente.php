@@ -133,7 +133,7 @@ foreach ($estados_cliente as $i => $estado_cliente) {
 <head>
     <?php include_once $URLCom . '/head.php'; ?>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_cliente/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <script>
         <?php echo 'var configuracion=' . json_encode($conf_javascript_json) . ';'; ?>
     </script>

@@ -28,7 +28,12 @@ switch ($pulsado) {
 	case 'abrirIncidenciasAdjuntas':
 		// La ventana con las incidencias de la ficha y las de sus documentos
 		$datosIncidencia = $CIncidencia->incidenciasDeLaFicha('idProveedor', (int) $_POST['id']);
-		$respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
+		if (isset($datosIncidencia['error'])) {
+			$respuesta['error'] = $datosIncidencia['error'];
+			$respuesta['consulta'] = $datosIncidencia['consulta'];
+		} else {
+			$respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
+		}
 		break;
 	case 'imprimirResumenAlbaran':
 		include_once $URLCom . '/modulos/mod_proveedor/Tareas/imprimirResumenAlbaran.php';

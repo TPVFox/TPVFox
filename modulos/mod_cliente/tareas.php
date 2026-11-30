@@ -26,7 +26,13 @@ switch ($pulsado) {
     case 'abrirIncidenciasAdjuntas':
         // La ventana con las incidencias de la ficha y las de sus documentos
         $CIncidencia = new ClaseIncidencia($BDTpv);
-        $respuesta['html'] = $CIncidencia->htmlAdjuntas($CIncidencia->incidenciasDeLaFicha('idCliente', (int) $_POST['id']));
+        $datosIncidencia = $CIncidencia->incidenciasDeLaFicha('idCliente', (int) $_POST['id']);
+        if (isset($datosIncidencia['error'])) {
+            $respuesta['error'] = $datosIncidencia['error'];
+            $respuesta['consulta'] = $datosIncidencia['consulta'];
+        } else {
+            $respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
+        }
         break;
 
     case 'Grabar_tarifa_producto_cliente':
