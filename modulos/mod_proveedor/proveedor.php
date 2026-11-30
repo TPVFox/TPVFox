@@ -193,7 +193,8 @@ if ($ProveedorUnico['estado'] !== '' && !in_array($ProveedorUnico['estado'], $es
 				$CIncidenciasFicha = new ClaseIncidencia($BDTpv);
 				$incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idProveedor', $id);
 				if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
-					echo '<div class="col-md-12"><h4>Incidencias</h4>' . $CIncidenciasFicha->htmlAdjuntas($incidenciasFicha) . '</div>';
+					// Detrás de un botón, que sale con alguna activa
+					echo '<div class="col-md-12">' . $CIncidenciasFicha->htmlIncidenciasFicha($incidenciasFicha) . '</div>';
 				}
 			}
 			?>

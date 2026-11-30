@@ -179,7 +179,8 @@ foreach ($estados_cliente as $i => $estado_cliente) {
                 $CIncidenciasFicha = new ClaseIncidencia($BDTpv);
                 $incidenciasFicha = $CIncidenciasFicha->incidenciasDeLaFicha('idCliente', $id);
                 if (!empty($incidenciasFicha) && !isset($incidenciasFicha['error'])) {
-                    echo '<div class="col-md-12"><h4>Incidencias</h4>' . $CIncidenciasFicha->htmlAdjuntas($incidenciasFicha) . '</div>';
+                    // Detrás de un botón, que sale con alguna activa
+                    echo '<div class="col-md-12">' . $CIncidenciasFicha->htmlIncidenciasFicha($incidenciasFicha) . '</div>';
                 }
             }
             ?>

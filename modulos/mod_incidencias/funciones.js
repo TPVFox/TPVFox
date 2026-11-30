@@ -117,3 +117,11 @@ function elegirIncidenciaParaAnadir(desplegable){
 	$('#inci_estado').val(numero > 0 ? estado : 0);
 	$('#inci_estado').prop('disabled', !(numero > 0));
 }
+
+function mostrarIncidenciasFicha(){
+	// @ Objetivo:
+	// En la ficha de un proveedor o de un cliente, enseñar sus incidencias si están ocultas, u ocultarlas si se ven.
+	var oculto = $('#incidenciasFicha').prop('hidden');
+	console.log('Incidencias de la ficha, ' + (oculto ? 'se enseñan' : 'se ocultan'));
+	$('#incidenciasFicha').prop('hidden', !oculto);
+}
