@@ -672,6 +672,23 @@ class PedidosCompras extends ClaseCompras
                     'No existen productos para el recalculo de precios!'
                 )
             );
+        } else {
+            // Y que alguno esté activo: sin líneas activas el pedido quedaría guardado sin líneas.
+            $hayActivos = false;
+            foreach (json_decode($pedidoTemporal['Productos']) as $producto) {
+                if ($producto->estado === 'Activo') {
+                    $hayActivos = true;
+                }
+            }
+            if ($hayActivos === false) {
+                array_push(
+                    $errores,
+                    $this->montarAdvertencia(
+                        'warning',
+                        'El pedido no tiene productos activos: no se guarda.'
+                    )
+                );
+            }
         }
         if (count($errores) == 0) {
             // Solo continuo si no hay errores.
