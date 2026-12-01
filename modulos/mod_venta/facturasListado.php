@@ -69,7 +69,7 @@ if (count($d['Items']) == 0) {
         'tipo' => 'Warning!',
         'dato' => '',
         'class' => 'alert alert-warning',
-        'mensaje' => 'No tienes albaranes guardados!'
+        'mensaje' => 'No tienes facturas guardadas!'
     );
 }
 ?>
