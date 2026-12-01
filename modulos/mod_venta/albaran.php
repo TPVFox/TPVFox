@@ -484,7 +484,38 @@ $html_accion = '<span>' . $a . '</span>';
         ?>
         <?php
         // Montamos html de titulo
-        echo '<h2 class="text-center">' . $titulo . $html_numero . '-' . $html_accion . $html_procesado . '</h2>'; ?>
+        echo '<h2 class="text-center">' . $titulo . $html_numero . '-' . $html_accion . $html_procesado . '</h2>';
+        // Botones avanzar y retroceder, como en la factura: solo al ver un albarán
+        if ($idAlbaran > 0 && $accion == 'ver' && isset($datosAlbaran_guardada['Numalbcli'])) {
+            $numeroAlbaran = intval($datosAlbaran_guardada['Numalbcli']);
+            $flechas = array(
+                array(0, 'anterior', 'Albarán Anterior', 'glyphicon-step-backward'),
+                array(0, 'siguiente', 'Albarán Siguiente', 'glyphicon-step-forward'),
+                array($idCliente, 'anterior', 'Albarán Anterior de este cliente', 'glyphicon-backward'),
+                array($idCliente, 'siguiente', 'Albarán Siguiente de este cliente', 'glyphicon-forward'),
+            );
+            $botones = '';
+            foreach ($flechas as $i => $flecha) {
+                $id = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $flecha[0], $flecha[1]);
+                if (!is_array($id) && intval($id) > 0) {
+                    $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($id) . '&accion=ver" title="' . $flecha[2] . '">'
+                        . '<span class="glyphicon ' . $flecha[3] . '"></span></a> ';
+                }
+                if ($i == 0) {
+                    $botones .= ' Global ';
+                }
+                if ($i == 1) {
+                    $botones .= ' | ';
+                }
+                if ($i == 2) {
+                    $botones .= ' Cliente ';
+                }
+            }
+            echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
+                . $botones
+                . '</div></div>';
+        }
+        ?>
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <div class="col-md-12">
                 <div class="col-md-8">

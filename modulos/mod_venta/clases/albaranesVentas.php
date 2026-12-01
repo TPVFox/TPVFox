@@ -572,6 +572,37 @@ class AlbaranesVentas extends ClaseVentas
         }
         return $albaran;
     }
+    public function getAlbaranAnteriorSiguiente($numAlbaran, $idCliente = 0, $tipo = 'anterior')
+    {
+        // @ Objetivo:
+        // El albarán anterior o siguiente por su número, de todos o de un cliente, como en la factura.
+        // @ Devolvemos:
+        // (int) El identificador del albarán hallado, 0 si no hay, o el error de la consulta.
+        $sql = 'SELECT id FROM albclit ';
+        if ($idCliente > 0) {
+            $sql .= ' where idCliente =' . intval($idCliente) . ' and ';
+        } else {
+            $sql .= ' where ';
+        }
+        if ($tipo === 'anterior') {
+            $sql .= ' Numalbcli < ' . intval($numAlbaran) . ' order by Numalbcli desc limit 1';
+        } else {
+            $sql .= ' Numalbcli > ' . intval($numAlbaran) . ' order by Numalbcli asc limit 1';
+        }
+        $smt = $this->consulta($sql);
+        if (gettype($smt) === 'array') {
+            // Hubo error devolvemos array (error,consulta)
+            $respuesta = $smt;
+        } else {
+            if ($result = $smt->fetch_assoc()) {
+                $respuesta = $result['id'];
+            } else {
+                $respuesta = 0; // No hay albaranes
+            }
+        }
+        return $respuesta;
+    }
+
     public function getEstadosAlbaranes()
     {
         //@Objetivo:
