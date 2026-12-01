@@ -1231,3 +1231,57 @@ function htmlCambioEstado($dedonde)
             </div>';
 	return $html;
 }
+
+function productosParaRepetirPedido($lineas, $idCliente, $BDTpv)
+{
+	// @ Objetivo:
+	// Los productos de un pedido que se repite: de cada línea activa, solo el producto y las unidades, buscado para el
+	// cliente como al añadirlo a mano, con su precio vigente —la tarifa del cliente o el PVP—. Un producto de baja entra
+	// eliminado.
+	// @ Parametros:
+	// 	$lineas -> (array) Las líneas del pedido, de ProductosPedido().
+	// 	$idCliente -> (int) El cliente del pedido.
+	// @ Devolvemos:
+	// 	(array) 'productos', las líneas del temporal; 'bajas', los nombres de los productos de baja.
+	$respuesta = array('productos' => array(), 'bajas' => array());
+	foreach ($lineas as $linea) {
+		if ($linea['estadoLinea'] !== 'Activo') {
+			continue;
+		}
+		$buscado = BuscarProductos('idArticulo', 'a.idArticulo', $linea['idArticulo'], $BDTpv, $idCliente);
+		if (!isset($buscado['datos'][0])) {
+			continue;
+		}
+		$datos = $buscado['datos'][0];
+		// El precio de la tarifa del cliente, si la tiene; si no, el PVP
+		$precioCiva = floatval($datos['pvpCiva']);
+		$pvpSiva = floatval($datos['pvpSiva']);
+		if ($datos['pvpCivaCLI'] !== null) {
+			$precioCiva = floatval($datos['pvpCivaCLI']);
+			$pvpSiva = floatval($datos['pvpSivaCLI']);
+		}
+		$estado = 'Activo';
+		if ($datos['estado'] === 'Baja') {
+			$estado = 'Eliminado';
+			$respuesta['bajas'][] = $datos['articulo_name'];
+		}
+		$respuesta['productos'][] = array(
+			'NumalbCli' => 0,
+			'Numpedcli' => 0,
+			'ccodbar' => $datos['codBarras'],
+			'cdetalle' => $datos['articulo_name'],
+			'cref' => $datos['crefTienda'],
+			'estadoLinea' => $estado,
+			'idArticulo' => $datos['idArticulo'],
+			'idpedcli' => 0,
+			'iva' => $datos['iva'],
+			'ncant' => $linea['nunidades'],
+			'nfila' => count($respuesta['productos']) + 1,
+			'nunidades' => $linea['nunidades'],
+			'precioCiva' => number_format($precioCiva, 2, '.', ''),
+			'pvpSiva' => number_format($pvpSiva, 2, '.', ''),
+			'importe' => number_format($pvpSiva * floatval($linea['nunidades']), 2, '.', '')
+		);
+	}
+	return $respuesta;
+}

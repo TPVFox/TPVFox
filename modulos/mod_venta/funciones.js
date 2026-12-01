@@ -731,6 +731,18 @@ function metodoClick(pulsado, dedonde) {
       window.location.href = "./factura.php";
       break;
 
+    case "Repetir":
+      // Un pedido nuevo como el marcado: se crea su temporal y se abre para revisarlo y guardarlo
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        alert(
+          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
+        );
+        return;
+      }
+      repetirPedido(checkID[0].value);
+      break;
+
     case "cambiarEstado":
       console.log("entro en agregar producto");
       var checkID = leerChecked("Check");
@@ -753,6 +765,36 @@ function metodoClick(pulsado, dedonde) {
       abrirImprimirTicket(checkID[0].value);
       break;
   }
+}
+
+function repetirPedido(idPedido) {
+  //@Objetivo:
+  //Crear un temporal con el cliente y los productos y las unidades del pedido, al precio vigente, y abrirlo.
+  //Si hay productos de baja, se avisa: entran desactivados.
+  var parametros = {
+    pulsado: "repetirPedido",
+    id: idPedido,
+  };
+  console.log("Repetimos el pedido " + idPedido);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        alert(resultado.error);
+        return;
+      }
+      if (resultado.bajas.length > 0) {
+        alert(
+          "Estos productos están dados de baja y se han copiado desactivados:\n" +
+            resultado.bajas.join("\n"),
+        );
+      }
+      window.location.href = "./pedido.php?tActual=" + resultado.id;
+    },
+  });
 }
 
 function abrirImprimirTicket(idAlbaran) {

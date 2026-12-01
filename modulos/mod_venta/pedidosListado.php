@@ -103,6 +103,7 @@ if (count($d['Items']) == 0) {
                 <?php
                 if ($ClasePermisos->getAccion("Crear") == 1) {
                     echo '<a class="btn btn-default" href="./pedido.php">Añadir</a>';
+                    echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Repetir' . "','" . 'pedido' . "'" . ')">Repetir</button>';
                 }
                 if ($ClasePermisos->getAccion("Ver") == 1) {
                     echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Ver' . "','" . 'pedido' . "'" . ')">Ver</button>';

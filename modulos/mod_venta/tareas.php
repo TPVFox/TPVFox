@@ -48,6 +48,32 @@ switch ($pulsado) {
 		$respuesta = array('error' => 'La operación ya no existe.');
 		break;
 
+	case 'repetirPedido':
+		// Un temporal nuevo con el cliente y los productos y las unidades de un pedido, al precio vigente.
+		// Nunca el pedido: se revisa y se guarda en la pantalla del pedido.
+		$respuesta = array();
+		if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_venta', 'vista' => 'pedidosListado.php')) != 1) {
+			$respuesta['error'] = 'No tiene permiso para crear pedidos.';
+			break;
+		}
+		$idPedido = intval($_POST['id']);
+		$pedido = $Cpedido->datosPedido($idPedido);
+		if (!isset($pedido['idCliente'])) {
+			$respuesta['error'] = 'No se encuentra el pedido.';
+			break;
+		}
+		$repetir = productosParaRepetirPedido($Cpedido->ProductosPedido($idPedido), $pedido['idCliente'], $BDTpv);
+		$temporal = $Cpedido->insertarDatosTemporal($_SESSION['usuarioTpv']['id'], $_SESSION['tiendaTpv']['idTienda'], date('Y-m-d'), array(), $repetir['productos'], $pedido['idCliente']);
+		if (isset($temporal['error'])) {
+			$respuesta['error'] = $temporal['error'];
+			break;
+		}
+		$totales = recalculoTotales(json_decode(json_encode($repetir['productos'])));
+		$Cpedido->modTotales($temporal['id'], round($totales['total'], 2), $totales['subivas']);
+		$respuesta['id'] = $temporal['id'];
+		$respuesta['bajas'] = $repetir['bajas'];
+		break;
+
 	case 'anhadirTemporal':
 		include_once $URLCom . '/modulos/mod_venta/tareas/AddTemporal.php';
 		break;
