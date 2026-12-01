@@ -14,9 +14,11 @@ class MUltimoPrecioCompra extends TFModelo
     {
         $sql = 'SELECT fecha, idArticulo, costeSIva';
         $sql .= ' FROM (';
-        $sql .= ' SELECT ROW_NUMBER() OVER (PARTITION BY idArticulo ORDER BY fecha DESC ) AS row_num, ';
+        // Entre compras del mismo día, la línea registrada la última; las devoluciones (cantidad negativa) no cuentan
+        $sql .= ' SELECT ROW_NUMBER() OVER (PARTITION BY idArticulo ORDER BY fecha DESC, lineas.id DESC ) AS row_num, ';
         $sql .= ' fecha, idArticulo, costeSIva ';
         $sql .= ' FROM `albprolinea` as lineas LEFT OUTER JOIN albprot as albaranes ON (albaranes.id=lineas.idalbpro) ';
+        $sql .= ' WHERE lineas.ncant > 0 ';
         $sql .= ' order by idArticulo, fecha DESC) ranked';
         $sql .= ' WHERE row_num = 1;';
         return $this->consulta($sql);

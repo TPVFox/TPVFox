@@ -38,8 +38,9 @@ class UltimoPrecioCompraTarea
         // error_log('Tarea-> ' . ($this->tarea->getTareaCron())['id']); // TRACE
         //$this->tarea->updateEstado(MTareasCron::ESTADO_EN_PROCESO);
         $articulos_compra = $this->ultimo_precio_compra->leer();
-        if ($datos = $articulos_compra['datos']) {
-            $this->volcarUltimoPrecio($datos);
+        if (!isset($articulos_compra['error'])) {
+            // Sin compras, la lectura no trae filas: no hay nada que escribir, pero la tarea se ejecutó
+            $this->volcarUltimoPrecio($articulos_compra['datos'] ?? []);
             //$this->tarea->updateEstado(MTareasCron::ESTADO_ACTIVO);
             $this->tarea->updateFechaEjecucion(($this->tarea->getTareaCron())['id']);
         } else {
