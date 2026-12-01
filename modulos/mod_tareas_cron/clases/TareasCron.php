@@ -45,7 +45,13 @@ class TareasCron
         if ($tareas) {
             DiarioCron::log('Hay tareas');
             foreach ($tareas as $tarea) {
-                $ruta = $this->URLCom . '/modulos/mod_tareas_cron/tareas/' . $tarea['nombre_clase'] . '.php';
+                // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
+                if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $tarea['nombre_clase'])) {
+                    $tareaCron->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $tarea['id']);
+                    DiarioCron::log('No ejecuta tarea: el nombre de la clase no es válido', (int) $tarea['id']);
+                    continue;
+                }
+                $ruta =$this->URLCom . '/modulos/mod_tareas_cron/tareas/' . $tarea['nombre_clase'] . '.php';
                 if (file_exists($ruta)) {
                     $ejecutar = false;
                     if ($tarea['ultima_ejecucion']) {
