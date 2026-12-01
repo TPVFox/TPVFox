@@ -88,7 +88,7 @@ if ($idDocumento > 0) {
     // Comprobamos si existe temporal del idPedido
     $temporales = $Cpedido->comprobarTemporalIdPedpro($idDocumento);
     // Si existe numero pedido, comprobamos cuantos temporales tiene Pedido y si tiene uno obtenemos el numero.
-    if (isset($temporale['idTemporal']) && $temporales['idTemporal'] !== NULL) {
+    if (isset($temporales['idTemporal']) && $temporales['idTemporal'] !== NULL) {
         // Existe un temporal de este pedido por lo que cargo ese temporal.
         $idDocumentoTemporal = $temporales['idTemporal'];
         if ($accion !== 'editar' && $accion !== 'ver') {
