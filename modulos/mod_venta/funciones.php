@@ -1212,10 +1212,10 @@ function htmlCambioEstado($dedonde)
 {
 	// @ Objetivo:
 	// La ventana de «Cambiar estado» de los listados, como la de compras: el nuevo estado y el botón Cambiar.
-	// No se ofrece Sin Guardar: es el estado de un documento con temporal abierto.
+	// Sirve para reparar un estado que un proceso dejó mal: ofrece todos los estados del documento.
 	// @ Parametros:
 	// dedonde -> pedido, albaran o factura.
-	$estados = array('Guardado', 'Procesado');
+	$estados = array('Guardado', 'Sin Guardar', 'Procesado');
 	$options = '';
 	foreach ($estados as $estado) {
 		$options .= '<option value="' . $estado . '">' . $estado . '</option>';
