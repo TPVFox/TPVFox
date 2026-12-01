@@ -359,7 +359,8 @@ function buscarProductos(id_input, campo, idcaja, busqueda, dedonde) {
             pvpSiva = parseFloat(resultado["datos"][0]["pvpSivaCLI"]);
           }
           datos.pvpSiva = pvpSiva.toFixed(2);
-          var importe = resultado["datos"][0]["pvpSiva"] * 1;
+          // El importe, con el precio de la línea: el de la tarifa del cliente, si la tiene
+          var importe = pvpSiva * 1;
           datos.importe = importe.toFixed(2);
           productos.push(datos);
           AgregarFilaProductosAl(datos, dedonde);
