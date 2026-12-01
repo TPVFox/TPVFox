@@ -839,6 +839,29 @@ EOD;
 	return $imprimir;
 }
 
+function margenCuerpoImpreso($cabecera)
+{
+	// @ Objetivo:
+	// Decir a qué altura empieza el cuerpo de un impreso, para que no se monte sobre su cabecera.
+	// La cabecera se pinta en un PDF de prueba, como la pinta clases/imprimir.php, y se mira dónde termina.
+	// @ Parametro:
+	// 	$cabecera -> (string) El html de la cabecera, el de montarHTMLimprimir().
+	// @ Devolvemos:
+	// 	(int) Los milímetros del margen superior: 56, el de siempre, o uno por debajo de la cabecera si es más larga.
+	$medida = new TCPDF(PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
+	$medida->setPrintHeader(false);
+	$medida->setPrintFooter(false);
+	$medida->SetMargins(20, 3, 20);
+	$medida->AddPage();
+	$medida->writeHTMLCell(0, 0, '', 3, $cabecera, 0, 1);
+	$finCabecera = $medida->GetY();
+	$margen = 56;
+	if ($finCabecera >= $margen) {
+		$margen = ceil($finCabecera) + 1;
+	}
+	return $margen;
+}
+
 function prepararCaberaAdjuntoTemporal($adjunto, $dedonde)
 {
 	//@ Objetivo
