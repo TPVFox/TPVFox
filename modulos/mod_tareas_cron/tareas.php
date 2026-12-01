@@ -5,6 +5,13 @@
 include_once './../../inicial.php';
 require_once $URLCom . '/clases/exigirSesion.php';
 exigirSesion();
+// Y el permiso del módulo, antes de buscar ni lanzar nada
+if ($ClasePermisos->getAccion('', array('modulo' => 'mod_tareas_cron', 'vista' => '')) != 1) {
+    http_response_code(403);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(array('error' => 'Sin permiso'));
+    exit;
+}
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/DiarioCron.php';
 

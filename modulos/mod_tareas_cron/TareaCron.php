@@ -1,5 +1,14 @@
 <?php
 include_once './../../inicial.php';
+require_once $URLCom . '/clases/exigirSesion.php';
+
+// Solo entra quien tiene sesión y el permiso del módulo, antes de procesar nada.
+// Se compara con 1: quien no tiene fila de permiso recibe ''.
+if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_tareas_cron', 'vista' => '')) != 1) {
+    header('Location: ' . $HostNombre . '/index.php');
+    exit;
+}
+
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 
 $CTareasCron = new CTareasCron();
@@ -19,7 +28,8 @@ if (isset($_GET['accion'])) {
             break;
         case 'guardar':
             $resultado = $CTareasCron->guardar($_POST);
-            if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0]) {
+            // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
+            if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
                 header('Location: ListaTareasCron.php');
             } else {
                 foreach ($resultado[1] as $campo => $mensaje) {
@@ -66,21 +76,21 @@ if (isset($_GET['accion'])) {
             <h2> <?php echo $mensaje_cabecera ?> </h2>
         </div>
         <form action="TareaCron.php?accion=guardar" method="POST" name="formTareaCron">
-            <input type="hidden" name="id" id="tareaid" value="<?php echo $CTareasCron?->tareaCron['id'] ?>" />
+            <input type="hidden" name="id" id="tareaid" value="<?php echo escapar($CTareasCron?->tareaCron['id']) ?>" />
             <div class="row">
                 <div class="col-4">
                     <label for="nombre">Nombre:</label>
-                    <input name="nombre" id="nombre" value="<?php echo $CTareasCron?->tareaCron['nombre'] ?>" />
+                    <input name="nombre" id="nombre" value="<?php echo escapar($CTareasCron?->tareaCron['nombre']) ?>" />
                 </div>
                 <div class="col-2">
                     <label for="periodo">Período:</label>
-                    <input name="cantidad_periodo" id="periodo" value="<?php echo $CTareasCron?->tareaCron['cantidad_periodo'] ?>" />
+                    <input name="cantidad_periodo" id="periodo" value="<?php echo escapar($CTareasCron?->tareaCron['cantidad_periodo']) ?>" />
                 </div>
                 <div class="col-3">
                     <label for="select_tipo_periodo">Tipo de Período:</label>
                     <select name="tipo_periodo" id="select_tipo_periodo">
                         <?php foreach ($CTareasCron->tareasCron->getTipoPeriodos() as $indice => $tipo_periodo) { ?>
-                            <option value="<?php echo $indice ?>"><?php echo $tipo_periodo ?></option>
+                            <option value="<?php echo (int) $indice ?>"><?php echo escapar($tipo_periodo) ?></option>
                         <?php } ?>
                     </select>
                 </div>
@@ -93,7 +103,7 @@ if (isset($_GET['accion'])) {
             <div class="row">
                 <div class="col-3">
                     <label for="nombre_clase">Clase:</label>
-                    <input type="text" name="nombre_clase" id="nombre_clase" value="<?php echo $CTareasCron?->tareaCron['nombre_clase'] ?>" />
+                    <input type="text" name="nombre_clase" id="nombre_clase" value="<?php echo escapar($CTareasCron?->tareaCron['nombre_clase']) ?>" />
                 </div>
                 <div class="col-4">
                     Activo <input type="radio" name="estado" id="estado-activo" value="1" <?php if ($CTareasCron->tareaCron['estado'] == MTareasCron::ESTADO_ACTIVO) {
@@ -122,7 +132,7 @@ if (isset($_GET['accion'])) {
     //  echo '<script src="'.$HostNombre.'/plugins/modal/func_modal.js"></script>';
     //  include $URLCom.'/plugins/modal/ventanaModal.php';
     ?>
-    <script src="funciones.js"></script>
+    <script src="funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
 </body>
 
 </html>

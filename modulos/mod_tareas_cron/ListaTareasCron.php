@@ -1,5 +1,14 @@
 <?php
 include_once './../../inicial.php';
+require_once $URLCom . '/clases/exigirSesion.php';
+
+// Solo entra quien tiene sesión y el permiso del módulo, antes de procesar nada.
+// Se compara con 1: quien no tiene fila de permiso recibe ''.
+if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_tareas_cron', 'vista' => '')) != 1) {
+    header('Location: ' . $HostNombre . '/index.php');
+    exit;
+}
+
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 
 //include_once $URLCom . '/clases/CorreoElectronico.php';
@@ -12,13 +21,13 @@ if (isset($_GET['accion'])) {
         case 'correo':
             //            $resultadoCorreo = CorreoElectronico::enviarSimple('informatica@alagoro.com', 'Este es un correo automatico', 'Importante para el resto de tu vida');
             break;
-        case 'eliminar':
-            if (isset($_GET['tareaid'])) {
-                $tareaid = $_GET['tareaid'];
-                $resultado = $CTareasCron->eliminar($tareaid);
-            }
-            break;
     }
+}
+
+// El borrado solo llega por POST desde el botón Eliminar: una simple dirección no borra nada
+if (isset($_POST['accion']) && $_POST['accion'] === 'eliminar' && isset($_POST['tareaid'])) {
+    $tareaid = $_POST['tareaid'];
+    $resultado = $CTareasCron->eliminar($tareaid);
 }
 $tareasCron = $CTareasCron->list();
 ?>
@@ -73,24 +82,24 @@ $tareasCron = $CTareasCron->list();
                     foreach ($tareasCron as $tareaCron) { ?>
                         <tr>
                             <td><input class="rowCheck" type="checkbox" name="informe" value="1">
-                            <td><?php echo $tareaCron['nombre'] ?></td>
-                            <td><?php echo $tareaCron['cantidad_periodo'] ?> <?php echo $CTareasCron->tareasCron->textoPeriodo($tareaCron['tipo_periodo']) ?></td>
-                            <td><?php echo $tareaCron['nombre_clase'] ?></td>
+                            <td><?php echo escapar($tareaCron['nombre']) ?></td>
+                            <td><?php echo escapar($tareaCron['cantidad_periodo']) ?> <?php echo escapar($CTareasCron->tareasCron->textoPeriodo($tareaCron['tipo_periodo'])) ?></td>
+                            <td><?php echo escapar($tareaCron['nombre_clase']) ?></td>
                             <td><?php echo date_format(date_create($tareaCron['inicio_ejecucion']), 'd/m/Y') ?> </td>
-                            <td><?php echo $tareaCron['ultima_ejecucion'] ?> </td>
-                            <td><?php echo $CTareasCron->tareasCron()->textoEstado($tareaCron['estado']) ?> </td>
+                            <td><?php echo escapar($tareaCron['ultima_ejecucion']) ?> </td>
+                            <td><?php echo escapar($CTareasCron->tareasCron()->textoEstado($tareaCron['estado'])) ?> </td>
                             <td>
 
-                                <a class="btn btn-primary" href="TareaCron.php?accion=modificar&tarea=<?php echo $tareaCron['id'] ?>">Edit</a>
+                                <a class="btn btn-primary" href="TareaCron.php?accion=modificar&tarea=<?php echo (int) $tareaCron['id'] ?>">Edit</a>
                                 <button class="btn btn-info" type="button" onclick="metodoClick('btn-ejecutar-cron',this)"
-                                    data-tareaid="<?php echo $tareaCron['id'] ?>"
+                                    data-tareaid="<?php echo (int) $tareaCron['id'] ?>"
                                     <?php if ($tareaCron['estado'] != MTareasCron::ESTADO_ACTIVO) {
                                         echo ('disabled');
                                     } ?>>Ejecutar</button>
                                 <button class="btn btn-danger" type="button" onclick="metodoClick('btn-eliminar',this)"
-                                    data-tareaid="<?php echo $tareaCron['id'] ?>"
-                                    data-tarea-nombre="<?php echo $tareaCron['nombre'] ?>"
-                                    data-url="<?php echo 'ListaTareasCron.php?accion=eliminar&tareaid=' . $tareaCron['id'] ?>">Eliminar</button>
+                                    data-tareaid="<?php echo (int) $tareaCron['id'] ?>"
+                                    data-tarea-nombre="<?php echo escapar($tareaCron['nombre']) ?>"
+                                    data-url="ListaTareasCron.php">Eliminar</button>
                             </td>
                         </tr>
                 <?php }
@@ -117,7 +126,7 @@ $tareasCron = $CTareasCron->list();
     include $URLCom . '/plugins/modal/ventanaModal.php';
     ?>
     <!-- <script src="clases/claseTareasCron.js"></script> -->
-    <script src="funciones.js"></script>
+    <script src="funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
 </body>
 
 </html>

@@ -11,42 +11,32 @@ function botonEjecutarCron(boton) {
     type: "post",
     success: function (response) {
       if (response) {
-        var resultado = $.parseJSON(response);
+        var resultado = typeof response === "string" ? $.parseJSON(response) : response;
 
         console.log(resultado);
+        avisoEjecucion(resultado);
         //$('#contactoModal').modal('hide');
       }
     },
     error: function (request, textStatus, error) {
+      // Sin permiso o con la petición fallida: el motivo, en la lista
       var errores = request.responseJSON;
-      showNotification(
-        "bg-deep-orange",
-        "Hola",
-        "top",
-        "right",
-        "",
-        "",
-        "3000",
-        false
-      );
-      if (!errores) {
-        errores = [];
-        errores[0] = "AJAX error: " + textStatus + " : " + error;
-      }
-      $.each(errores, function (indice, valor) {
-        showNotification(
-          "bg-deep-orange",
-          valor,
-          "top",
-          "right",
-          "",
-          "",
-          "3000",
-          false
-        );
-      });
+      var mensaje = errores && errores.error ? errores.error : "AJAX error: " + textStatus + " : " + error;
+      avisoEjecucion({ error: 1, mensaje: mensaje });
     },
   });
+}
+
+function avisoEjecucion(resultado) {
+  // @ Objetivo:
+  //  Enseñar en la lista cómo acabó la ejecución pedida: el mensaje de tareas.php, en rojo si es un error.
+  var mensaje = resultado.mensaje ? resultado.mensaje : "No se encontró la tarea.";
+  var tipo = resultado.error === 0 ? "success" : "danger";
+  console.log("Resultado de la ejecución: " + mensaje);
+  $("#avisoEjecucion").remove();
+  var aviso = $("<div>", { id: "avisoEjecucion", class: "alert alert-" + tipo });
+  aviso.text(mensaje);
+  $(".container").first().prepend(aviso);
 }
 
 function eliminarTarea(objeto) {
@@ -56,7 +46,13 @@ function eliminarTarea(objeto) {
   let url = boton.data("url");
 
   if (confirm("Eliminar tarea " + tareaid + ": " + tareanombre)) {
-    window.location.href = url;
+    // El borrado va por POST: una simple dirección no borra nada
+    console.log("Eliminar tarea por POST: " + tareaid);
+    var formulario = $("<form>", { method: "post", action: url });
+    formulario.append($("<input>", { type: "hidden", name: "accion", value: "eliminar" }));
+    formulario.append($("<input>", { type: "hidden", name: "tareaid", value: tareaid }));
+    $("body").append(formulario);
+    formulario.submit();
   }
 }
 
