@@ -975,8 +975,10 @@ function htmlElegirTicketAlbaran($idAlbaran)
 	// 	(string) El html de la ventana.
 	$id = intval($idAlbaran);
 	$html = '<p>¿Cómo quieres imprimir el albarán?</p>'
-		. '<button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'ticket')" . '">Como ticket</button> '
-		. '<button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'entrega')" . '">Hoja de entrega</button>';
+		. '<p><button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'ticket')" . '">Como ticket</button> '
+		. 'Con precios, desglose de IVA y total, como el ticket de caja.</p>'
+		. '<p><button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'entrega')" . '">Hoja de entrega</button> '
+		. 'Solo los productos y las cantidades, sin precios: para acompañar la mercancía.</p>';
 	return $html;
 }
 
