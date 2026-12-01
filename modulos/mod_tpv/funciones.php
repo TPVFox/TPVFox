@@ -776,7 +776,8 @@ function ComprobarImpresoraTickets($ruta_impresora)
     //   boreano-> true (correcto) , false (no la encuentra)
     $respuesta = false;
     if (preg_match('/^\//', $ruta_impresora)) {
-        if (shell_exec('ls ' . escapeshellarg($ruta_impresora))) {
+        // La impresora es un fichero, como /dev/usb/lp0: se comprueba con PHP, sin órdenes del sistema
+        if (file_exists($ruta_impresora)) {
             $respuesta = true;
         }
     } else {
