@@ -20,6 +20,15 @@ class MAcumuladoCompra extends TFModelo
         return $this->consulta($sql);
     }
 
+    public function ponerACeroSinCompras()
+    {
+        // Los meses del acumulado que ya no tienen líneas de compra, a cero
+        $sql = 'UPDATE ' . $this->tabla . ' AS acumulado SET acumulado.cantidad = 0, acumulado.costemedio = 0, acumulado.update_at = "' . date(FORMATO_FECHA_MYSQL) . '"'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM `albprolinea` AS lineas INNER JOIN albprot AS albaranes ON (albaranes.id = lineas.idalbpro)'
+            . ' WHERE lineas.idArticulo = acumulado.idArticulo AND YEAR(albaranes.Fecha) = acumulado.year AND MONTH(albaranes.Fecha) = acumulado.month)';
+        return $this->consultaDML($sql);
+    }
+
     public function crear($datos)
     {
         return $this->insert($datos);

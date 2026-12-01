@@ -39,7 +39,16 @@ class AcumuladoComprasTarea
         // error_log('Tarea-> ' . ($this->tarea->getTareaCron())['id']); // TRACE
         $this->tarea->updateEstado(MTareasCron::ESTADO_EN_PROCESO);
         $acumulados = $this->acumulado_compra->leer();
-        $datos_acumulados = $acumulados['datos'];
+        if (isset($acumulados['error'])) {
+            // La lectura falló: la tarea pasa a error y no escribe nada
+            error_log('AcumuladoComprasTarea: ' . json_encode($acumulados['error']));
+            $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO);
+            return;
+        }
+        // Sin compras, la lectura no trae filas: una lista vacía
+        $datos_acumulados = $acumulados['datos'] ?? [];
+        // Los meses que ya no tienen compras quedan a cero; los que tienen se escriben después
+        $this->acumulado_compra->ponerACeroSinCompras();
         $this->volcarAcumulados($datos_acumulados);
         $this->tarea->updateFechaEjecucion(($this->tarea->getTareaCron())['id']);
         //ejecutaFinTarea('AcumuladoComprasTarea');
@@ -67,6 +76,10 @@ class AcumuladoComprasTarea
                 $suma_cantidad += $acumulado['cantidad'];
                 $suma_coste += ($acumulado['costemedio'] * $acumulado['cantidad']);
                 $this->acumulado_compra->actualizar($acumulado);
+            }
+            // El último artículo del recorrido no tiene siguiente: se graba al acabar
+            if ($suma_cantidad != 0) {
+                $resultado = $articulo->update(['costepromedio' => $suma_coste / $suma_cantidad], ['IdArticulo = ' . $idarticulo]);
             }
         }
     }
