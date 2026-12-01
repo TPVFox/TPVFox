@@ -411,7 +411,12 @@ function htmlLineaProductos($producto, $dedonde, $accion = 'ver')
 	$html .= '<td class="idArticulo">' . $producto['idArticulo'] . '</td>';
 	$html .= '<td class="referencia">' . $producto['cref'] . '</td>';
 	$html .= '<td class="codbarras">' . $codBarras . '</td>';
-	$html .= '<td class="detalle">' . $producto['cdetalle'] . '</td>';
+	if ($dedonde == "pedido") {
+		// En el pedido la descripción se puede cambiar, como en el pedido de proveedor
+		$html .= '<td><input id="Descripcion_Fila_' . $producto['nfila'] . '" type="text" data-obj="Descripcion_Fila" name="descripcion" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size="40" ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
+	} else {
+		$html .= '<td class="detalle">' . $producto['cdetalle'] . '</td>';
+	}
 	$html .= '<td><input class="unidad" id="Unidad_Fila_' . $producto['nfila'] . '" type="text" data-obj="Unidad_Fila" pattern="[-+]?[0-9]*[.]?[0-9]+" name="unidad" placeholder="unidad" size="3"  value="' . $cant . '"  ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
 	//$html .='<td class="pvp">'.$producto['precioCiva'].'</td>';
 	$html .= '<td><input class="pvp" id="precioCiva_Fila_' . $producto['nfila'] . '" type="text" data-obj="precioCiva_Fila" pattern="[-+]?[0-9]*[.]?[0-9]+" name="precioCiva" placeholder="Precio CON Iva" size="5"  value="' . $producto['precioCiva'] . '"  ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
