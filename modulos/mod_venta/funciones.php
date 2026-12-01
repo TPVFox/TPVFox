@@ -1043,3 +1043,55 @@ function impresoraTicketDelUsuario($BDTpv, $idUsuario)
 	$respuesta = $Controler->obtenerConfiguracion($conf_defecto, 'mod_tpv', $idUsuario);
 	return $respuesta;
 }
+
+function htmlLineasFactura($productos, $adjuntos, $accion)
+{
+	// @ Objetivo:
+	// Las líneas de la factura, de la última a la primera, con la cabecera de cada albarán antes de sus líneas,
+	// como en la factura de proveedor; los albaranes sin líneas, con su cabecera sola al final.
+	// @ Parametros:
+	// 	$productos -> (array) Las líneas de la factura.
+	// 	$adjuntos -> (array) Los albaranes, como los deja prepararAdjuntos(): id, NumAdjunto, fecha y total.
+	// 	$accion -> (string) ver o editar, para htmlLineaProductos().
+	// @ Devolvemos:
+	// 	(string) El html de las filas.
+	$cabeceras = array();
+	foreach ($adjuntos as $adjunto) {
+		$cabeceras[$adjunto['NumAdjunto']] = htmlCabeceraAlbaranFactura($adjunto);
+	}
+	$html = '';
+	$numAdjunto = 0;
+	$pintadas = array();
+	foreach (array_reverse($productos) as $producto) {
+		$numAdjuntoProducto = isset($producto['NumalbCli']) ? $producto['NumalbCli'] : 0;
+		if ($numAdjuntoProducto != $numAdjunto && isset($cabeceras[$numAdjuntoProducto])) {
+			$html .= $cabeceras[$numAdjuntoProducto];
+			$pintadas[] = $numAdjuntoProducto;
+		}
+		$numAdjunto = $numAdjuntoProducto;
+		$html .= htmlLineaProductos($producto, "factura", $accion);
+	}
+	foreach ($cabeceras as $num => $cabecera) {
+		if (!in_array($num, $pintadas)) {
+			$html .= $cabecera;
+		}
+	}
+	return $html;
+}
+
+function htmlCabeceraAlbaranFactura($adjunto)
+{
+	// @ Objetivo:
+	// La fila de cabecera de un albarán entre las líneas de la factura: su número con su enlace, su fecha y su total.
+	$fecha = '';
+	if (!empty($adjunto['fecha'])) {
+		$fecha = date_format(date_create($adjunto['fecha']), 'd-m-Y');
+	}
+	$respuesta = '<tr class="success">'
+		. '<td colspan="2"><strong>NºAlbaran: <a href="./albaran.php?id=' . intval($adjunto['id']) . '&estado=ver">'
+		. htmlspecialchars($adjunto['NumAdjunto'], ENT_QUOTES, 'UTF-8') . '</a></strong></td>'
+		. '<td colspan="4"><strong>Fecha: ' . $fecha . '</strong></td>'
+		. '<td colspan="6"><strong>Total: ' . htmlspecialchars($adjunto['total'], ENT_QUOTES, 'UTF-8') . '</strong></td>'
+		. '</tr>';
+	return $respuesta;
+}

@@ -630,10 +630,8 @@ if ($datosCliente['idClientes'] > 0) {
                     <tbody>
                         <?php
                         if (isset($productos)) {
-                            foreach (array_reverse($productos) as $producto) {
-                                $html = htmlLineaProductos($producto, "factura", $accion);
-                                echo $html;
-                            }
+                            // Las líneas, con la cabecera de cada albarán
+                            echo htmlLineasFactura($productos, $adjuntos, $accion);
                         }
                         ?>
                     </tbody>
