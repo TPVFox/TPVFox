@@ -632,6 +632,8 @@ function modificarArrayProductos($productos)
 {
 	$respuesta = array();
 	foreach ($productos as $producto) {
+		// Cada línea, solo con lo suyo: las claves que no trae no pasan de la anterior
+		$product = array();
 		$sinIva = 0;
 		$product['idArticulo'] = $producto['idArticulo'];
 		$product['cref'] = $producto['cref'];
