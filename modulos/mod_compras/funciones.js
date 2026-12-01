@@ -267,6 +267,10 @@ function metodoClick(pulsado,adonde=''){
                 console.log('Entro en cambio estado albaran');
                 modalAlbaranesCambioEstado(checkID);
             }
+            if (adonde == 'pedidos'){
+                console.log('Entro en cambio estado pedido');
+                modalPedidosCambioEstado();
+            }
         break;
      }
 }
@@ -996,6 +1000,65 @@ function repetirPedido(idPedido){
                 alert('Estos productos están dados de baja y se han copiado desactivados:\n' + resultado.bajas.join('\n'));
             }
             window.location.href = './pedido.php?tActual=' + resultado.id;
+        }
+    });
+}
+
+function modalPedidosCambioEstado(){
+    // @ Objetivo:
+    // Abrir la ventana para elegir el nuevo estado de los pedidos marcados en el listado.
+    var parametros = {
+        "pulsado": 'modalPedidosCambioEstado'
+    };
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            console.log('Respuesta de mostrar modal para cambiar estado pedido');
+            var resultado = $.parseJSON(response);
+            if (resultado.error) {
+                alert(resultado.error);
+            } else {
+                abrirModal('Cambiar estado de pedidos', resultado.html);
+            }
+        }
+    });
+}
+
+function cambiarEstadoVariosPedidos(confirmado = 0){
+    // @ Objetivo:
+    // Cambiar el estado de los pedidos marcados en el listado al elegido en la ventana.
+    // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+    var estado = $('select[id=Nuevo_estado_pedidos]').val();
+    VerIdSeleccionado (); // Cargamos array de id seleccionados ;
+    var parametros = {
+        "pulsado"    : 'cambiarEstadoVariosPedidos',
+        "ids"        : checkID,
+        "estado"     : estado,
+        "confirmado" : confirmado
+    };
+    console.log(parametros);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.temporales) {
+                var mensaje = confirm('Se están editando (tienen un temporal abierto): '
+                    + resultado.temporales.join(', ') + '\n¿Cambiar también su estado?');
+                if (mensaje) {
+                    cambiarEstadoVariosPedidos(1);
+                }
+                return;
+            }
+            if (resultado.error) {
+                alert(resultado.error);
+                return;
+            }
+            cerrarPopUp();
+            location.reload(); // recargo pagina.
         }
     });
 }

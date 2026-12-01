@@ -266,6 +266,49 @@ switch ($pulsado) {
         $respuesta['html'] = modalSelectEstadoAlbaranes();
         break;
 
+    case 'modalPedidosCambioEstado':
+        // La ventana de «Cambiar estado» del listado de pedidos
+        if ($ClasePermisos->getAccion('CambiarEstado', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
+            $respuesta['error'] = 'No tiene permiso para cambiar el estado.';
+            break;
+        }
+        $respuesta['html'] = modalSelectEstadoPedidos();
+        break;
+
+    case 'cambiarEstadoVariosPedidos':
+        // Cambia el estado de los pedidos marcados en el listado.
+        // Si alguno tiene un temporal abierto, no cambia nada y devuelve cuáles, para preguntar antes.
+        if ($ClasePermisos->getAccion('CambiarEstado', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
+            $respuesta['error'] = 'No tiene permiso para cambiar el estado.';
+            break;
+        }
+        $estado = isset($_POST['estado']) ? $_POST['estado'] : '';
+        if (!in_array($estado, array('Guardado', 'Sin Guardar', 'Facturado'), true)) {
+            $respuesta['error'] = 'El estado no es válido.';
+            break;
+        }
+        $idsPedidos = isset($_POST['ids']) && is_array($_POST['ids']) ? array_map('intval', $_POST['ids']) : array();
+        if (!isset($_POST['confirmado']) || $_POST['confirmado'] != 1) {
+            $temporales = array();
+            foreach ($idsPedidos as $id) {
+                if (count($CPed->TodosTemporal($id)) > 0) {
+                    $temporales[] = $id;
+                }
+            }
+            if (count($temporales) > 0) {
+                $respuesta['temporales'] = $temporales;
+                break;
+            }
+        }
+        foreach ($idsPedidos as $id) {
+            $modEstado = $CPed->modEstadoPedido($id, $estado);
+            if (isset($modEstado['error'])) {
+                $respuesta['error'] = $modEstado['error'];
+                break;
+            }
+        }
+        break;
+
     case 'modificarEstado':
         //@Objetivo:
         //Modificar el estado adjunto dependiento de donde venga

@@ -1058,3 +1058,25 @@ function productosParaRepetirPedido($lineas, $idProveedor, $BDTpv)
     }
     return $respuesta;
 }
+
+function modalSelectEstadoPedidos()
+{
+    // @Objetivo:
+    // La ventana de «Cambiar estado» del listado de pedidos, como la de los albaranes: sirve para reparar un estado que
+    // un proceso dejó mal, así que ofrece todos los estados que pone el programa a un pedido.
+    $estados = array('Guardado', 'Sin Guardar', 'Facturado');
+    $options = '';
+    foreach ($estados as $estado) {
+        $options .= '<option value="' . $estado . '">' . $estado . '</option>';
+    }
+    $html = ' <div>
+            <label>Nuevo estado para pedidos: </label>
+            <select id="Nuevo_estado_pedidos" class="estados">
+                <option value=""></option>'
+        . $options .
+        '
+            </select>
+            <button class="btn btn-primary" onclick="cambiarEstadoVariosPedidos()">Cambiar</button>
+            </div>';
+    return $html;
+}
