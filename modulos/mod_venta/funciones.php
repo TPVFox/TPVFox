@@ -123,7 +123,7 @@ function cancelarAlbaran($idTemporal, $BDTpv)
 			if (isset($datosAlbaran['Pedidos'])) {
 				$pedidos = json_decode($datosAlbaran['Pedidos'], true);
 				foreach ($pedidos as $pedido) {
-					$mod = $Cped->ModificarEstadoPedido($pedido['idPedCli'], "Guardado");
+					$mod = $Cped->ModificarEstadoPedido($pedido['id'], "Guardado");
 					if (isset($mod['error'])) {
 						$error = array(
 							'tipo' => 'Danger!',
