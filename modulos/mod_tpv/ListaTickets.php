@@ -136,6 +136,9 @@ if (isset($Obtenertickets['datos'])) {
                 <h5> Opciones para una selección</h5>
                 <p><a class="btn" onclick="metodoClick('VerTicket');">Ver Ticket</a></p>
                 <p><a class="btn" onclick="metodoClick('imprimirTicket');">Imprimir</a></p>
+                <?php if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
+                    <p><a class="btn" onclick="metodoClick('pdfTicket');">PDF</a></p>
+                <?php } ?>
                 <?php if ($ClasePermisos->getAccion("cambiarfechatickets") == 1) { ?>
                     <p><a class="btn" onclick="metodoClick('cambiarFechaItemsSeleccionado');">Cambiar Fecha Tickets</a></p>
                 <?php } ?>

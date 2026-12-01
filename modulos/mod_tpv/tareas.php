@@ -88,6 +88,28 @@ switch ($pulsado) {
         $respuesta['datosImpresion'] = $datosImpresion;
         break;
 
+    case 'pdfTicketCerrado':
+        // El ticket cobrado en PDF, con la forma del ticket de papel, con el permiso de imprimir de su pantalla
+        $respuesta = array();
+        $vista = isset($_POST['vista']) ? $_POST['vista'] : '';
+        $id = isset($_POST['idTicketst']) ? intval($_POST['idTicketst']) : 0;
+        if (!in_array($vista, array('ListaTickets.php', 'ticketCobrado.php'), true)
+            || $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => $vista)) != 1) {
+            $respuesta['error'] = 'No tiene permiso para imprimir tickets.';
+            break;
+        }
+        $ticket = $CTickets->obtenerUnTicket($id);
+        if (isset($ticket['error']) || !isset($ticket['cabecera'])) {
+            $respuesta['error'] = 'No se encuentra el ticket.';
+            break;
+        }
+        $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
+        include_once $URLCom . '/lib/tcpdf/tcpdf.php';
+        $nombre = 'ticket' . $id . '.pdf';
+        pdfTicket($datosImpresion, $RutaServidor . $rutatmp . '/' . $nombre);
+        $respuesta['ruta'] = $rutatmp . '/' . $nombre;
+        break;
+
     case 'ObtenerRefTiendaWeb';
         include('tareas/PrepararEnviarStockWeb.php');
         break;

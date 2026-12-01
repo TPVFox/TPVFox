@@ -409,6 +409,17 @@ function metodoClick(pulsado) {
       imprimirTicketCerrado(checkID[0]);
       break;
 
+    case "pdfTicket":
+      // El PDF, solo de un ticket marcado
+      if (checkID.length > 1 || checkID.length === 0) {
+        alert(
+          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
+        );
+        return;
+      }
+      pdfTicketCerrado(checkID[0], "ListaTickets.php");
+      break;
+
     case "descontarStockWeb":
       alert("Ticket cerrado enviar Sctok a Web");
       // Pediente por realizar
@@ -437,6 +448,31 @@ function imprimirTicketCerrado(idTicketst) {
       // console.log(' Respuesta de imprimit ticketst cerrados');
       var resultado = $.parseJSON(response);
       // console.log(resultado);
+    },
+  });
+}
+
+function pdfTicketCerrado(idTicketst, vista) {
+  // @ Objetivo:
+  // Abrir en una pestaña el ticket cobrado en PDF, con la forma del ticket.
+  // vista -> la pantalla desde la que se pide, por su permiso de imprimir.
+  var parametros = {
+    pulsado: "pdfTicketCerrado",
+    idTicketst: idTicketst,
+    vista: vista,
+  };
+  console.log("Pedimos el PDF del ticket " + idTicketst);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        alert(resultado.error);
+      } else {
+        window.open(resultado.ruta);
+      }
     },
   });
 }
