@@ -7,6 +7,12 @@
 		<incidencias descripcion="usuario_Defecto" dedonde="albaran">1</incidencias>
 		<incidencias descripcion="usuario_Defecto" dedonde="factura">1</incidencias>
 		<incidencias descripcion="usuario_Defecto" dedonde="pedidos">1</incidencias>
+		<email descripcion="asunto" dedonde="pedido">Confirmación de pedido %</email>
+		<email descripcion="body_email" dedonde="pedido">Hemos recibido su pedido, se lo adjuntamos.</email>
+		<email descripcion="asunto" dedonde="albaran">Albarán %</email>
+		<email descripcion="body_email" dedonde="albaran">Le adjuntamos el albarán de su entrega.</email>
+		<email descripcion="asunto" dedonde="factura">Factura %</email>
+		<email descripcion="body_email" dedonde="factura">Le adjuntamos su factura.</email>
 
 	</configuracion>
 	<cajas_input data-obj="id_input">

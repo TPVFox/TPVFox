@@ -887,3 +887,50 @@ async function agregarAlbaranesSecuencial(albaranes) {
     await new Promise((res) => setTimeout(res, 500));
   }
 }
+
+function formularioEnvioEmail(id, dedonde) {
+  //@Objetivo:
+  //Abrir la ventana para enviar por correo al cliente su pedido, albarán o factura
+  var parametros = {
+    pulsado: "obtenerFormularioEmail",
+    dedonde: dedonde,
+    id: id,
+  };
+  console.log("Abrimos la ventana de enviar por correo el " + dedonde + " " + id);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        alert(resultado.error);
+      } else {
+        abrirModal("Enviar por email el " + dedonde, resultado.html);
+      }
+    },
+  });
+}
+
+function enviarCorreo(f) {
+  //@Objetivo:
+  //Enviar el formulario de la ventana y decir si se envió
+  var datos = $("#FormEmail").serialize();
+  cerrarPopUp();
+  $.post("tareas.php", datos, function (res) {
+    var resultado = $.parseJSON(res);
+    var contenido = "";
+    console.log(resultado);
+    if (resultado.error) {
+      contenido = '<div class="alert alert-danger">' + resultado.error + "</div>";
+    } else if (resultado.envio_destinatario === "OK" && resultado.subido_enviados == "OK") {
+      contenido = '<div class="alert alert-info">Fue enviado correctamente y subido como enviado a nuestro email</div>';
+    } else {
+      contenido =
+        '<div class="alert alert-danger">Hubo un error al enviarlo<br/>' +
+        " Envio destino:" + resultado.envio_destinatario + "<br/>" +
+        "Subida a nuestro email:" + resultado.subido_enviados + "<br/></div>";
+    }
+    abrirModal("Envio de email", contenido);
+  });
+}

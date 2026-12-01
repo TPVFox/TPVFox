@@ -1095,3 +1095,113 @@ function htmlCabeceraAlbaranFactura($adjunto)
 		. '</tr>';
 	return $respuesta;
 }
+
+function correoClienteDocumento($dedonde, $idDocumento, $BDTpv)
+{
+	// @ Objetivo:
+	// El correo del cliente de un pedido, un albarán o una factura: el de su ficha.
+	// @ Parametros:
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$idDocumento -> (int) El id del documento.
+	// @ Devolvemos:
+	// 	(string) El correo, o '' si el documento no está o su cliente no tiene.
+	$respuesta = '';
+	$documento = array();
+	if ($dedonde === 'pedido') {
+		$documento = (new PedidosVentas($BDTpv))->datosPedido(intval($idDocumento));
+	} elseif ($dedonde === 'albaran') {
+		$documento = (new AlbaranesVentas($BDTpv))->datosAlbaran(intval($idDocumento));
+	} elseif ($dedonde === 'factura') {
+		$documento = (new FacturasVentas($BDTpv))->datosFactura(intval($idDocumento));
+	}
+	if (isset($documento['idCliente'])) {
+		$cliente = (new Cliente($BDTpv))->DatosClientePorId($documento['idCliente']);
+		if (isset($cliente['email'])) {
+			$respuesta = trim($cliente['email']);
+		}
+	}
+	return $respuesta;
+}
+
+function numeroDocumentoVenta($dedonde, $idDocumento, $BDTpv)
+{
+	// @ Objetivo:
+	// El número de un pedido, un albarán o una factura, para el asunto del correo.
+	$respuesta = '';
+	if ($dedonde === 'pedido') {
+		$documento = (new PedidosVentas($BDTpv))->datosPedido(intval($idDocumento));
+		$respuesta = isset($documento['Numpedcli']) ? $documento['Numpedcli'] : '';
+	} elseif ($dedonde === 'albaran') {
+		$documento = (new AlbaranesVentas($BDTpv))->datosAlbaran(intval($idDocumento));
+		$respuesta = isset($documento['Numalbcli']) ? $documento['Numalbcli'] : '';
+	} elseif ($dedonde === 'factura') {
+		$documento = (new FacturasVentas($BDTpv))->datosFactura(intval($idDocumento));
+		$respuesta = isset($documento['Numfaccli']) ? $documento['Numfaccli'] : '';
+	}
+	return $respuesta;
+}
+
+function textosCorreoDocumento($conf_defecto, $dedonde, $numero)
+{
+	// @ Objetivo:
+	// El asunto y el texto predefinidos del correo de un documento, de parametros.xml, con su número en el asunto.
+	// @ Devolvemos:
+	// 	(array) asunto y body.
+	$respuesta = array('asunto' => '', 'body' => '');
+	if (isset($conf_defecto['email'])) {
+		foreach ($conf_defecto['email'] as $texto) {
+			if ($texto->dedonde === $dedonde) {
+				if ($texto->descripcion === 'asunto') {
+					$respuesta['asunto'] = str_replace('%', $numero, $texto->valor);
+				} else {
+					$respuesta['body'] = $texto->valor;
+				}
+			}
+		}
+	}
+	return $respuesta;
+}
+
+function htmlFormularioEmail($destinatario, $conf_email, $id, $dedonde)
+{
+	// @ Objetivo:
+	// La ventana para enviar un documento por correo, como la de compras: el destinatario fijo, y el asunto y el texto
+	// predefinidos, que se pueden cambiar.
+	$html = '   <div class="row">'
+		. '        <div class="col-md-12">'
+		. '            <div class="well well-sm">'
+		. '                 <form class="form-horizontal" id="FormEmail"  method="post">'
+		. '                    <fieldset>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-user"></i></span>'
+		. '                            <div class="col-md-8">'
+		. '                                <input id="email" name="destinatario" type="text" class="form-control" value ="' . htmlspecialchars($destinatario, ENT_QUOTES) . '" readonly>'
+		. '                            </div>'
+		. '                        </div>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-pencil"></i></span>'
+		. '                            <div class="col-md-12">'
+		. '                                <input id="asunto" name="asunto" type="text"  class="form-control" value="' . htmlspecialchars($conf_email['asunto'], ENT_QUOTES) . '">'
+		. '                            </div>'
+		. '                        </div>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-pencil"></i></span>'
+		. '                            <div class="col-md-12">'
+		. '                                <textarea class="form-control" id="message" name="message" rows="7">' . htmlspecialchars($conf_email['body'], ENT_QUOTES) . '</textarea>'
+		. '                            </div>'
+		. '                       </div>'
+		. '                        <div class="form-group">'
+		. '                            <div class="col-md-12 text-center">'
+		. '                               <input name="id" type="hidden" value="' . intval($id) . '">'
+		. '                               <input name="dedonde" type="hidden" value="' . htmlspecialchars($dedonde, ENT_QUOTES) . '">'
+		. '                               <input name="pulsado" type="hidden" value="enviarEmail">'
+		. '                               <input type="button" class="btn btn-primary btn-lg" id="botonenviar" onclick="enviarCorreo(this)"  value="Enviar">'
+		. '                            </div>'
+		. '                        </div>'
+		. '                    </fieldset>'
+		. '                 </form>'
+		. '            </div>'
+		. '        </div>'
+		. '   </div>';
+	return $html;
+}

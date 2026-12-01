@@ -219,6 +219,11 @@ if (count($d['Items']) == 0) {
                                             $onclick = " onclick='imprimir(" . $pedido['id'] . ',"pedido",' . json_encode($_SESSION['tiendaTpv']) . ")'";
                                             echo '<a title="Imprimir pedido" class="glyphicon glyphicon-print" ' . $onclick . '></a>';
                                         }
+                                        // Enviar por correo al cliente, si tiene correo y hay permiso
+                                        if ($ClasePermisos->getAccion("EnviarEmail") == 1 && !empty($pedido['email'])) {
+                                            echo ' <a title="Enviar por correo a ' . htmlspecialchars($pedido['email'], ENT_QUOTES) . '" class="glyphicon glyphicon-envelope"'
+                                                . " onclick='formularioEnvioEmail(" . intval($pedido['id']) . ', "pedido")\'></a>';
+                                        }
                                         ?>
                                     </td>
                                 </tr>

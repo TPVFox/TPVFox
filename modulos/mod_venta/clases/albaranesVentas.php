@@ -262,7 +262,7 @@ class AlbaranesVentas extends ClaseVentas
         //@Objetivo:
         //Mostrar algunos datos de todos los albaranes reales con un filtro
         $db = $this->db;
-        $sql = 'SELECT a.id , a.Numalbcli , a.Fecha , b.Nombre, a.total,
+        $sql = 'SELECT a.id , a.Numalbcli , a.Fecha , b.Nombre, b.email, a.total,
          a.estado, a.idCliente FROM `albclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes  ' . $filtro;
         $smt = $this->consulta($sql, $params);
         if (gettype($smt) === 'array') {

@@ -141,6 +141,54 @@ switch ($pulsado) {
 		}
 		break;
 
+	case 'obtenerFormularioEmail':
+		// La ventana para enviar por correo al cliente su pedido, albarán o factura
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		$vistas = array('pedido' => 'pedidosListado.php', 'albaran' => 'albaranesListado.php', 'factura' => 'facturasListado.php');
+		if (!isset($vistas[$dedonde]) || $ClasePermisos->getAccion('EnviarEmail', array('modulo' => 'mod_venta', 'vista' => $vistas[$dedonde])) != 1) {
+			$respuesta['error'] = 'No tiene permiso para enviar documentos por correo.';
+			break;
+		}
+		$destinatario = correoClienteDocumento($dedonde, $_POST['id'], $BDTpv);
+		if ($destinatario === '') {
+			$respuesta['error'] = 'El cliente no tiene correo en su ficha.';
+			break;
+		}
+		include_once $URLCom . '/controllers/parametros.php';
+		$ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_venta/parametros.xml');
+		$conf_defecto = $ClasesParametros->ArrayElementos('configuracion');
+		$conf_email = textosCorreoDocumento($conf_defecto, $dedonde, numeroDocumentoVenta($dedonde, $_POST['id'], $BDTpv));
+		$respuesta['html'] = htmlFormularioEmail($destinatario, $conf_email, $_POST['id'], $dedonde);
+		break;
+
+	case 'enviarEmail':
+		// Envía el documento al correo de la ficha del cliente, con el PDF de imprimir
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		$vistas = array('pedido' => 'pedidosListado.php', 'albaran' => 'albaranesListado.php', 'factura' => 'facturasListado.php');
+		if (!isset($vistas[$dedonde]) || $ClasePermisos->getAccion('EnviarEmail', array('modulo' => 'mod_venta', 'vista' => $vistas[$dedonde])) != 1) {
+			$respuesta['error'] = 'No tiene permiso para enviar documentos por correo.';
+			break;
+		}
+		$id = intval($_POST['id']);
+		$destinatario = correoClienteDocumento($dedonde, $id, $BDTpv);
+		if ($destinatario === '') {
+			$respuesta['error'] = 'El cliente no tiene correo en su ficha.';
+			break;
+		}
+		// El PDF, como el de imprimir
+		$nombreTmp = $dedonde . "ventas.pdf";
+		$htmlImprimir = montarHTMLimprimir($id, $BDTpv, $dedonde, $_SESSION['tiendaTpv']);
+		$cabecera = $htmlImprimir['cabecera'];
+		$html = $htmlImprimir['html'];
+		include_once $URLCom . '/clases/imprimir.php';
+		$margen_top_caja_texto = margenCuerpoImpreso($cabecera);
+		include_once $URLCom . '/controllers/planImprimir.php';
+		include_once $URLCom . '/clases/CorreoElectronico.php';
+		$respuesta = CorreoElectronico::enviar($destinatario, $_POST['message'], $_POST['asunto'], $RutaServidor . $rutatmp . '/' . $nombreTmp);
+		break;
+
 	case 'abrirImprimirTicket':
 		// La ventana para elegir cómo se imprime el albarán por la impresora de tickets
 		$respuesta = array();

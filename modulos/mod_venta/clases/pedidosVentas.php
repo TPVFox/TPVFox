@@ -233,7 +233,7 @@ class PedidosVentas extends ClaseVentas
 	{
 		//@Objetivo: Todos los pedidos guardados pero ultilizando el filtro
 		$db = $this->db;
-		$sql = 'SELECT a.id , a.Numpedcli, a.Fecha, b.Nombre, a.total, a.estado
+		$sql = 'SELECT a.id , a.Numpedcli, a.Fecha, b.Nombre, b.email, a.total, a.estado
 		FROM `pedclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes ' . $filtro;
 		$smt = parent::consulta($sql, $params);
 		if (gettype($smt) === 'array') {

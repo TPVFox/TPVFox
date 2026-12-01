@@ -187,7 +187,7 @@ class FacturasVentas extends ClaseVentas
 	{
 		//@Objetivo:
 		//Mostrar los datos principales de todas las facturas con el filtro de paginacion
-		$sql = 'SELECT a.id , a.Numfaccli , a.Fecha , b.Nombre, a.total, a.estado, a.idCliente
+		$sql = 'SELECT a.id , a.Numfaccli , a.Fecha , b.Nombre, b.email, a.total, a.estado, a.idCliente
 		FROM `facclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes  ' . $filtro;
 		$smt = $this->consulta($sql, $params);
 		if (gettype($smt) === 'array') {

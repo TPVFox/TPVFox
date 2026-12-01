@@ -220,6 +220,11 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
                                             $onclick = " onclick='imprimir(" . $albaran['id'] . ',"albaran",' . json_encode($_SESSION['tiendaTpv']) . ")'";
                                             echo '<a title="Imprimir albarán" class="glyphicon glyphicon-print" ' . $onclick . '></a>';
                                         }
+                                        // Enviar por correo al cliente, si tiene correo y hay permiso
+                                        if ($ClasePermisos->getAccion("EnviarEmail") == 1 && !empty($albaran['email'])) {
+                                            echo ' <a title="Enviar por correo a ' . htmlspecialchars($albaran['email'], ENT_QUOTES) . '" class="glyphicon glyphicon-envelope"'
+                                                . " onclick='formularioEnvioEmail(" . intval($albaran['id']) . ', "albaran")\'></a>';
+                                        }
                                         if (isset($ClasePermisos) && $ClasePermisos->getAccion("Crear", $mod_vista) && $albaran['estado'] != 'Procesado') { ?>
                                             <form class="formFactura" method="POST" action="factura.php" style="display:inline;">
                                                 <input type="hidden" name="action" value="crearDesdeAlbaranes">
