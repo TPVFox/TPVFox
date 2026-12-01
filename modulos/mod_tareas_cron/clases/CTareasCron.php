@@ -50,10 +50,9 @@ class CTareasCron
         if (empty($datos['nombre_clase'])) {
             $errores['nombre_clase.empty'] = 'No puede ser vacío';
         } else {
-            // Solo el nombre de una tarea de la carpeta tareas/: sin barras ni puntos
-            $clase = (string) $datos['nombre_clase'];
-            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase) || !file_exists(__DIR__ . '/../tareas/' . $clase . '.php')) {
-                $errores['nombre_clase.invalida'] = 'No es una tarea del módulo';
+            // Solo un nombre de clase, sin barras ni puntos: no puede salir de la carpeta tareas/
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $datos['nombre_clase'])) {
+                $errores['nombre_clase.invalida'] = 'Sólo el nombre de una tarea, sin barras ni puntos';
             }
         }
 
