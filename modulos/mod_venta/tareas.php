@@ -141,6 +141,44 @@ switch ($pulsado) {
 		}
 		break;
 
+	case 'abrirImprimirTicket':
+		// La ventana para elegir cómo se imprime el albarán por la impresora de tickets
+		$respuesta = array();
+		if ($ClasePermisos->getAccion('ImprimirTicket', array('modulo' => 'mod_venta', 'vista' => 'albaranesListado.php')) != 1) {
+			$respuesta['error'] = 'No tiene permiso para imprimir el albarán por ticket.';
+		} else {
+			$respuesta['html'] = htmlElegirTicketAlbaran($_POST['id']);
+		}
+		break;
+
+	case 'imprimirTicketAlbaran':
+		// El albarán por la impresora de tickets del TPV del usuario, como ticket o como hoja de entrega
+		$respuesta = array();
+		$modelo = (isset($_POST['modelo']) && $_POST['modelo'] === 'entrega') ? 'entrega' : 'ticket';
+		if ($ClasePermisos->getAccion('ImprimirTicket', array('modulo' => 'mod_venta', 'vista' => 'albaranesListado.php')) != 1) {
+			$respuesta['error'] = 'No tiene permiso para imprimir el albarán por ticket.';
+			break;
+		}
+		$configuracion = impresoraTicketDelUsuario($BDTpv, $_SESSION['usuarioTpv']['id']);
+		$ruta_impresora = $configuracion['impresora_ticket'];
+		// Una impresora de fichero, como /dev/usb/lp0, tiene que existir: si no, se crearía un fichero
+		if (preg_match('/^\//', $ruta_impresora) && !file_exists($ruta_impresora)) {
+			$respuesta['error'] = 'No se encuentra la impresora de tickets.';
+			break;
+		}
+		$datosImpresion = prepararAlbaranParaTicket($_POST['id'], $BDTpv, $_SESSION['tiendaTpv'], $modelo);
+		if (isset($datosImpresion['error'])) {
+			$respuesta['error'] = $datosImpresion['error'];
+			break;
+		}
+		try {
+			include $URLCom . '/modulos/mod_tpv/tareas/impresoraTicket.php';
+		} catch (Exception $e) {
+			error_log('mod_venta imprimirTicketAlbaran: ' . $e->getMessage());
+			$respuesta['error'] = 'No se encuentra la impresora de tickets.';
+		}
+		break;
+
 	case 'datosImprimir':
 		//@Objetivo:
 		//enviar los datos para imprimir el pdf

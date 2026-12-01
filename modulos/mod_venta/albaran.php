@@ -487,6 +487,11 @@ $html_accion = '<span>' . $a . '</span>';
                         <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(<?php echo $idAlbaran; ?>, 'mod_ventas', 'albaran')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">
                     <?php
                     }
+                    if ($idAlbaran > 0 && $ClasePermisos->getAccion('ImprimirTicket', array('modulo' => 'mod_venta', 'vista' => 'albaranesListado.php')) == 1) {
+                    ?>
+                        <input class="btn btn-default" type="button" onclick="abrirImprimirTicket(<?php echo intval($idAlbaran); ?>);" value="Imprimir ticket" name="imprimirTicket" id="imprimirTicket">
+                    <?php
+                    }
                     ?>
                     <input type="submit" class="btn btn-primary" <?php echo $display_btn_guardar_cancelar; ?> value="Guardar" id="Guardar" name="Guardar">
                 </div>

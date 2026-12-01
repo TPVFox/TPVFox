@@ -111,6 +111,9 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
                 if ($ClasePermisos->getAccion("CambiarEstadoAlbaran") == 1) {
                     echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'cambiarEstado' . "','" . 'albaran' . "'" . ')">Cambiar estado</button>';
                 }
+                if ($ClasePermisos->getAccion("ImprimirTicket") == 1) {
+                    echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'imprimirTicket' . "','" . 'albaran' . "'" . ')">Imprimir ticket</button>';
+                }
                 ?>
                 <div class="col-md-12">
                     <h4 class="text-center"> Albaranes Abiertos</h4>

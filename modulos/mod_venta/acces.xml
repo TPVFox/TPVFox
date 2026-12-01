@@ -6,6 +6,7 @@
         <accion nombre="Modificar" descripcion="Modificar albarán" permiso="1"></accion>
         <accion nombre="EliminarAlbaran" descripcion="Eliminar Albaran" permiso="0"></accion>
         <accion nombre="CambiarEstadoAlbaran" descripcion="Cambiar Estado Albaran" permiso="0"></accion>
+        <accion nombre="ImprimirTicket" descripcion="Imprimir ticket" permiso="1"></accion>
     </vista>
     <vista nombre="albaran.php" descripcion="Albarán" permiso="0"></vista>
     <vista nombre="facturasListado.php" descripcion="Listado facturas" permiso="0">

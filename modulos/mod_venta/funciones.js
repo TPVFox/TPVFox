@@ -677,7 +677,67 @@ function metodoClick(pulsado, dedonde) {
         alert("Debes selecciona uno por lo menos.");
       }
       break;
+
+    case "imprimirTicket":
+      // El albarán por la impresora de tickets: solo de uno marcado
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        alert(
+          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
+        );
+        return;
+      }
+      abrirImprimirTicket(checkID[0].value);
+      break;
   }
+}
+
+function abrirImprimirTicket(idAlbaran) {
+  //@Objetivo:
+  //Abrir la ventana para elegir cómo se imprime el albarán por la impresora de tickets
+  var parametros = {
+    pulsado: "abrirImprimirTicket",
+    id: idAlbaran,
+  };
+  console.log("Abrimos la ventana de imprimir ticket del albarán " + idAlbaran);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        alert(resultado.error);
+      } else {
+        abrirModal("Imprimir ticket", resultado.html);
+      }
+    },
+  });
+}
+
+function imprimirTicketAlbaran(idAlbaran, modelo) {
+  //@Objetivo:
+  //Imprimir el albarán por la impresora de tickets
+  //Parametros:
+  //modelo: 'ticket', con precios y total, o 'entrega', solo productos y cantidades
+  var parametros = {
+    pulsado: "imprimirTicketAlbaran",
+    id: idAlbaran,
+    modelo: modelo,
+  };
+  console.log("Imprimimos el albarán " + idAlbaran + " como " + modelo);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      cerrarPopUp();
+      if (resultado.error) {
+        alert(resultado.error);
+      }
+    },
+  });
 }
 
 function modificarEstado(dedonde, estado, idModificar) {

@@ -63,19 +63,24 @@ $printer->selectPrintMode(); // Reset
 $printer->text($datosImpresion['body']);
 $printer->text($datosImpresion['pie-datos']);
 $printer->setJustification(Printer::JUSTIFY_RIGHT);
-$printer->text('Total:');
-$printer->setTextSize(2, 2);
-// cambiamos Code Page a CP1252 para imprima € que es el chr(128)
-$printer->selectCharacterTable($numeroIdCodigoPage);
+// El total y el pago, si vienen: el ticket los trae siempre; la hoja de entrega de un albarán, no
+if (isset($datosImpresion['pie-total'])) {
+    $printer->text('Total:');
+    $printer->setTextSize(2, 2);
+    // cambiamos Code Page a CP1252 para imprima € que es el chr(128)
+    $printer->selectCharacterTable($numeroIdCodigoPage);
 
-$printer->text($datosImpresion['pie-total'] . chr(128) . "\n");
-$printer->selectPrintMode(); // Reset
-$printer->text('Forma pago:');
-$printer->text($datosImpresion['pie-formaPago'] . "  - Entregado:");
-$printer->text($datosImpresion['pie-entregado'] . "\n");
+    $printer->text($datosImpresion['pie-total'] . chr(128) . "\n");
+    $printer->selectPrintMode(); // Reset
+}
+if (isset($datosImpresion['pie-formaPago'])) {
+    $printer->text('Forma pago:');
+    $printer->text($datosImpresion['pie-formaPago'] . "  - Entregado:");
+    $printer->text($datosImpresion['pie-entregado'] . "\n");
 
-$printer->text('Cambio:');
-$printer->text($datosImpresion['pie-cambio'] . "\n");
+    $printer->text('Cambio:');
+    $printer->text($datosImpresion['pie-cambio'] . "\n");
+}
 
 $printer->selectPrintMode(); // Reset
 $printer->setJustification(Printer::JUSTIFY_CENTER);

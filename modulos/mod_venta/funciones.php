@@ -957,3 +957,89 @@ function recalculoTotales($productos)
 	$respuesta['total'] = number_format($subtotal, 2, '.', '');
 	return $respuesta;
 }
+
+function htmlElegirTicketAlbaran($idAlbaran)
+{
+	// @ Objetivo:
+	// La ventana para elegir cómo se imprime un albarán por la impresora de tickets.
+	// @ Parametros:
+	// 	$idAlbaran -> (int) El id del albarán.
+	// @ Devolvemos:
+	// 	(string) El html de la ventana.
+	$id = intval($idAlbaran);
+	$html = '<p>¿Cómo quieres imprimir el albarán?</p>'
+		. '<button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'ticket')" . '">Como ticket</button> '
+		. '<button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'entrega')" . '">Hoja de entrega</button>';
+	return $html;
+}
+
+function prepararAlbaranParaTicket($idAlbaran, $BDTpv, $tienda, $modelo)
+{
+	// @ Objetivo:
+	// Montar el albarán con las partes del ticket de caja, para imprimirlo con mod_tpv/tareas/impresoraTicket.php.
+	// @ Parametros:
+	// 	$idAlbaran -> (int) El id del albarán.
+	// 	$tienda -> (array) La tienda de la sesión.
+	// 	$modelo -> (string) 'ticket', con precios, desglose y total; 'entrega', solo productos y cantidades.
+	// @ Devolvemos:
+	// 	(array) Las partes del ticket, o 'error' si no se encuentra el albarán.
+	$respuesta = array();
+	$Calbaran = new AlbaranesVentas($BDTpv);
+	$datos = $Calbaran->datosAlbaran(intval($idAlbaran));
+	if (!isset($datos['id'])) {
+		$respuesta['error'] = 'No se encuentra el albarán.';
+	} else {
+		$Ccliente = new Cliente($BDTpv);
+		$cliente = $Ccliente->DatosClientePorId($datos['idCliente']);
+		$titulo = ($modelo === 'entrega') ? 'HOJA DE ENTREGA' : 'ALBARAN';
+		$respuesta['cabecera1'] = $tienda['NombreComercial'] . "\n";
+		$respuesta['cabecera1-datos'] = $tienda['direccion'];
+		$respuesta['cabecera2'] = "\nTeléfono:" . $tienda['telefono'] . "\n"
+			. str_repeat("=", 24) . "\n" . $titulo . "\n" . str_repeat("=", 24) . "\n";
+		$respuesta['cabecera2-datos'] = " id:" . $datos['idCliente'] . ' ' . (isset($cliente['Nombre']) ? $cliente['Nombre'] : '') . "\n"
+			. 'Fecha:' . date_format(date_create($datos['Fecha']), 'd-m-Y') . ' Numero:' . $datos['Numalbcli'] . "\n"
+			. str_repeat("-", 42) . "\n";
+		$body = '';
+		foreach ($Calbaran->ProductosAlbaran($datos['id']) as $linea) {
+			if ($linea['estadoLinea'] === 'Activo') {
+				$body .= ' (id:' . $linea['idArticulo'] . ') ' . substr($linea['cdetalle'], 0, 36) . "\n";
+				if ($modelo === 'entrega') {
+					$body .= '     Cantidad: ' . number_format($linea['nunidades'], 3) . "\n";
+				} else {
+					$importe = $linea['nunidades'] * $linea['precioCiva'];
+					$body .= str_pad(number_format($linea['nunidades'], 3), 10, ' ', STR_PAD_LEFT) . ' X '
+						. str_pad(number_format($linea['precioCiva'], 2), 10, ' ', STR_PAD_LEFT) . ' = '
+						. str_pad(number_format($importe, 2), 10, ' ', STR_PAD_LEFT) . ' (' . sprintf("%' 2d", $linea['iva']) . ')' . "\n";
+				}
+			}
+		}
+		$respuesta['body'] = $body;
+		$respuesta['pie-datos'] = str_repeat("-", 42) . "\n";
+		if ($modelo !== 'entrega') {
+			foreach ($Calbaran->IvasAlbaran($datos['id']) as $iva) {
+				$respuesta['pie-datos'] .= $iva['totalbase'] . '  -> ' . $iva['iva'] . '%' . '  -> ' . $iva['importeIva'] . "\n";
+			}
+			$respuesta['pie-datos'] .= str_repeat("-", 42) . "\n";
+			$respuesta['pie-total'] = number_format($datos['total'], 2);
+		}
+		$respuesta['pie-datos2'] = "\n" . $tienda['razonsocial'] . " - CIF: " . $tienda['nif'] . "\n" . "\n" . "\n";
+	}
+	return $respuesta;
+}
+
+function impresoraTicketDelUsuario($BDTpv, $idUsuario)
+{
+	// @ Objetivo:
+	// La impresora de tickets que el usuario tiene en la configuración del TPV.
+	// @ Devolvemos:
+	// 	(array) La configuración del TPV del usuario: impresora_ticket, corte_tickets...
+	global $URLCom;
+	include_once $URLCom . '/controllers/Controladores.php';
+	include_once $URLCom . '/controllers/parametros.php';
+	$Controler = new ControladorComun;
+	$Controler->loadDbtpv($BDTpv);
+	$ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_tpv/parametros.xml');
+	$conf_defecto = $ClasesParametros->ArrayElementos('configuracion');
+	$respuesta = $Controler->obtenerConfiguracion($conf_defecto, 'mod_tpv', $idUsuario);
+	return $respuesta;
+}
