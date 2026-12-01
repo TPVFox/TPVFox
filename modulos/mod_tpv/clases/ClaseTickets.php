@@ -173,6 +173,9 @@ class ClaseTickets extends ClaseSession
             $datosIvas = $this->obtenerBaseIvaTicket($idTicketst);
             if (isset($datosIvas['items'])) {
                 $resultado['basesYivas'] = $datosIvas['items'];
+            } else if ((float) $resultado['cabecera']['total'] == 0) {
+                // Un ticket de cero euros se cobra sin desglose: se lee con el desglose vacío
+                $resultado['basesYivas'] = array();
             } else {
                 // Hubo un error
                 $resultado['error'][] = $datosIvas;
@@ -289,8 +292,8 @@ class ClaseTickets extends ClaseSession
         } else {
             $resultado['error'] = array(
                 'tipo'     => 'warning',
-                'mensaje'   => 'Error a la hora obtner bases y ivas, registros: ' . $query['NItems'],
-                'dato'     => $query
+                'mensaje'   => 'Error a la hora obtner bases y ivas, registros: ' . $resp['NItems'],
+                'dato'     => $resp
             );
         }
 
