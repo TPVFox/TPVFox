@@ -801,6 +801,16 @@ class PedidosCompras extends ClaseCompras
                     }
                 }
             }
+            // Si ninguna de las dos ramas guardó, se avisa: el estado no casa con el temporal.
+            if (!isset($respuesta['id_guardo']) && !isset($respuesta['modPedido']) && count($errores) == 0) {
+                array_push(
+                    $errores,
+                    $this->montarAdvertencia(
+                        'warning',
+                        'No se ha guardado: el estado del pedido no casa con su temporal.'
+                    )
+                );
+            }
         }
         if (count($errores) > 0) {
             $respuesta['errores'] = $errores;
