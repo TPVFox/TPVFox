@@ -471,17 +471,23 @@ if ($datosCliente['idClientes'] > 0) {
 
                 $botones = '';
                 if ($idFactura != $primeraF) {
-                    // Botón retroceder (más pequeño)
-                    $botones .= '<a class="nohistory" href="factura.php?id='
-                        . ($idFactura - 1) . '&accion=ver" title="Factura Anterior">'
-                        . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+                    // Botón retroceder (más pequeño): la anterior que existe, como las del cliente
+                    $anteriorF = $CFac->getFacturaAnteriorSiguiente($idFactura, 0, 'anterior');
+                    if (!is_array($anteriorF) && $anteriorF > 0) {
+                        $botones .= '<a class="nohistory" href="factura.php?id='
+                            . $anteriorF . '&accion=ver" title="Factura Anterior">'
+                            . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+                    }
                 }
                 $botones .= ' Global ';
                 if ($idFactura != $ultimaF) {
-                    // Botón avanzar (más pequeño)
-                    $botones .= '<a class="nohistory" href="./factura.php?id='
-                        . ($idFactura + 1) . '&accion=ver" title="Factura Siguiente">'
-                        . '<span class="glyphicon glyphicon-step-forward"></span></a>';
+                    // Botón avanzar (más pequeño): la siguiente que existe, como las del cliente
+                    $siguienteF = $CFac->getFacturaAnteriorSiguiente($idFactura, 0, 'siguiente');
+                    if (!is_array($siguienteF) && $siguienteF > 0) {
+                        $botones .= '<a class="nohistory" href="./factura.php?id='
+                            . $siguienteF . '&accion=ver" title="Factura Siguiente">'
+                            . '<span class="glyphicon glyphicon-step-forward"></span></a>';
+                    }
                 }
                 $botones .= ' |';
                 if ($idFactura != $primeraP) {
