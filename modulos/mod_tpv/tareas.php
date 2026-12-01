@@ -73,6 +73,12 @@ switch ($pulsado) {
 
     case 'ImprimirTicketCerrados';
         // Ahora debería imprimir el ticket cerrado.
+        // Con el permiso de imprimir de la lista o del ticket cobrado, las dos pantallas que lo piden
+        if ($ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ListaTickets.php')) != 1
+            && $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ticketCobrado.php')) != 1) {
+            $respuesta = array('error' => 'No tiene permiso para imprimir tickets.');
+            break;
+        }
         $id                 = $_POST['idTicketst'];
         $ticket = $CTickets->obtenerUnTicket($id);
 

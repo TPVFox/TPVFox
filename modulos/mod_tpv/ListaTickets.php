@@ -134,9 +134,11 @@ if (isset($Obtenertickets['datos'])) {
                 <?php echo $Controler->getHtmlLinkVolver('Volver'); ?>
                 <h4> Tickets <?php echo $estado_ticket; ?>s</h4>
                 <h5> Opciones para una selección</h5>
-                <p><a class="btn" onclick="metodoClick('VerTicket');">Ver Ticket</a></p>
-                <p><a class="btn" onclick="metodoClick('imprimirTicket');">Imprimir</a></p>
-                <?php if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
+                <?php if ($ClasePermisos->getAccion("ver") == 1) { ?>
+                    <p><a class="btn" onclick="metodoClick('VerTicket');">Ver Ticket</a></p>
+                <?php }
+                if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
+                    <p><a class="btn" onclick="metodoClick('imprimirTicket');">Imprimir</a></p>
                     <p><a class="btn" onclick="metodoClick('pdfTicket');">PDF</a></p>
                 <?php } ?>
                 <?php if ($ClasePermisos->getAccion("cambiarfechatickets") == 1) { ?>
