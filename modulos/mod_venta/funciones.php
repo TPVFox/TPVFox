@@ -1222,7 +1222,8 @@ function htmlCambioEstado($dedonde)
 	// Sirve para reparar un estado que un proceso dejó mal: ofrece todos los estados del documento.
 	// @ Parametros:
 	// dedonde -> pedido, albaran o factura.
-	$estados = array('Guardado', 'Sin Guardar', 'Procesado');
+	// «Sin guardar» con minúscula: la grafía que escribe la pantalla al editar y que comprueban sus tres pantallas
+	$estados = array('Guardado', 'Sin guardar', 'Procesado');
 	$options = '';
 	foreach ($estados as $estado) {
 		$options .= '<option value="' . $estado . '">' . $estado . '</option>';

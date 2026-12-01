@@ -194,7 +194,7 @@ switch ($pulsado) {
 			break;
 		}
 		$estado = isset($_POST['estado']) ? $_POST['estado'] : '';
-		if (!in_array($estado, array('Guardado', 'Sin Guardar', 'Procesado'), true)) {
+		if (!in_array($estado, array('Guardado', 'Sin guardar', 'Procesado'), true)) {
 			$respuesta['error'] = 'El estado no es válido.';
 			break;
 		}
