@@ -36,6 +36,12 @@ $tareasCron = $CTareasCron->list();
     ?>
 
     <div class="container">
+        <?php
+        // Si el borrado no se hizo, el motivo
+        if (isset($resultado) && count($resultado[0]) > 0) {
+            echo $CTareasCron->montarAdvertencia('danger', implode('<br/>', $resultado[0]), 'OK');
+        }
+        ?>
         <div class="row">
             <div class="col-md-12 text-center">
                 <h2> Listados de tareas </h2>

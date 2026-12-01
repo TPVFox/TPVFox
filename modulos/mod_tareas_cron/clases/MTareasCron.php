@@ -135,6 +135,14 @@ class MTareasCron extends TFModelo
         return $this->update($datos, ['id =' . $tareaId], false, true);
     }
 
+    public function tieneEjecuciones(int $tareaId = 0)
+    {
+        $sql = 'SELECT count(id) AS contador FROM diario_cron WHERE tarea_id= ' . $tareaId;
+        $resultado = $this->consulta($sql)['datos'] ? $this->consulta($sql)['datos'][0] : ['contador' => 0];
+
+        return (int) $resultado['contador'] > 0;
+    }
+
     public function eliminar($tareaId = 0)
     {
         $sql = 'DELETE FROM  ' . $this->tabla . ' WHERE id=' . $tareaId;

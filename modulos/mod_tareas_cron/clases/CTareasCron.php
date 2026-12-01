@@ -38,7 +38,7 @@ class CTareasCron
 
     public function crear(): void
     {
-        $this->tareaCron = $this->tareasCron->initTareaCron;
+        $this->tareaCron = $this->tareasCron->initTareaCron();
     }
 
     protected function validar($datos): array
@@ -106,7 +106,15 @@ class CTareasCron
         $erroresValidacion = [];
 
         if ($this->tareasCron->existe($tareaId)) {
-            $tarea = $this->tareasCron->eliminar($tareaId);
+            // El diario guarda sus ejecuciones: una tarea que ya se ejecutó se da de baja, no se borra
+            if ($this->tareasCron->tieneEjecuciones($tareaId)) {
+                $erroresValidacion['tarea.ejecuciones'] = 'No se puede eliminar: tiene ejecuciones en el diario. Dala de baja en su ficha.';
+            } else {
+                $tarea = $this->tareasCron->eliminar($tareaId);
+                if ($tarea === false) {
+                    $erroresValidacion['tarea.eliminar'] = 'No se pudo eliminar la tarea.';
+                }
+            }
         } else {
             $erroresValidacion['id.notfound'] = 'Tarea no encontrada';
         }
