@@ -176,10 +176,12 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 }
                                 $nunidades = number_format($dato['nunidades'], 3);
                                 $precioCiva = number_format($dato['precioCiva'], 2);
-                                $importe = number_format($nunidades * $precioCiva, 2);
+                                // El importe, con los números de la línea: los formateados llevan la coma de los miles
+                                $importeLinea = round($dato['nunidades'] * $dato['precioCiva'], 2);
+                                $importe = number_format($importeLinea, 2);
                                 if ($dato['estadoLinea'] !== 'Eliminado') {
                                     // Solo sumo si estado es distinto Eliminado
-                                    $total = $total + $importe;
+                                    $total = $total + $importeLinea;
                                 }
                                 ?>
                                 <tr <?php echo $classRow ?>>
