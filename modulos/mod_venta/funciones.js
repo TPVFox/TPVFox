@@ -418,16 +418,79 @@ function cambiarEstadoProductosAdjunto(dedonde, estado, numRegistro) {
   }
 }
 
+var idsCambioEstado = []; // Los documentos marcados al pulsar «Cambiar estado»
+
 function cambioEstadoSeleccionDocumentos(dedonde, ObjIds = []) {
   // @ Objetivo
   // Abrir un modal con un selected para seleccione que estado quiere poner y
   // cambie los documentos seleccionados de estado.
-  var ids = [];
+  idsCambioEstado = [];
   ObjIds.forEach(function (id) {
     // Ahora recorremos todos objecto para obtener el valor del id
-    ids.push(id.value);
+    idsCambioEstado.push(id.value);
   });
-  console.log(ids);
+  console.log(idsCambioEstado);
+  var parametros = {
+    pulsado: "modalCambioEstado",
+    dedonde: dedonde,
+  };
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        alert(resultado.error);
+      } else {
+        abrirModal("Cambiar estado", resultado.html);
+      }
+    },
+  });
+}
+
+function cambiarEstadoDocumentos(dedonde, confirmado = 0) {
+  // @ Objetivo
+  // Cambiar el estado de los documentos marcados en el listado al elegido en la ventana.
+  // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+  var estado = $("select[id=Nuevo_estado_documentos]").val();
+  if (!estado) {
+    alert("Elige el nuevo estado.");
+    return;
+  }
+  var parametros = {
+    pulsado: "cambiarEstadoDocumentos",
+    dedonde: dedonde,
+    ids: idsCambioEstado,
+    estado: estado,
+    confirmado: confirmado,
+  };
+  console.log(parametros);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.temporales) {
+        var mensaje = confirm(
+          "Se están editando (tienen un temporal abierto): " +
+            resultado.temporales.join(", ") +
+            "\n¿Cambiar también su estado?",
+        );
+        if (mensaje) {
+          cambiarEstadoDocumentos(dedonde, 1);
+        }
+        return;
+      }
+      if (resultado.error) {
+        alert(resultado.error);
+        return;
+      }
+      cerrarPopUp();
+      location.reload(); // recargo pagina.
+    },
+  });
 }
 
 function cambioEstadoFila(producto, dedonde = "") {

@@ -143,6 +143,74 @@ switch ($pulsado) {
 		}
 		break;
 
+	case 'modalCambioEstado':
+		// La ventana de «Cambiar estado» de los listados
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		$permisos = array('pedido' => 'CambiarEstadoPedido', 'albaran' => 'CambiarEstadoAlbaran', 'factura' => 'CambiarEstadoFactura');
+		$vistas = array('pedido' => 'pedidosListado.php', 'albaran' => 'albaranesListado.php', 'factura' => 'facturasListado.php');
+		if (!isset($vistas[$dedonde]) || $ClasePermisos->getAccion($permisos[$dedonde], array('modulo' => 'mod_venta', 'vista' => $vistas[$dedonde])) != 1) {
+			$respuesta['error'] = 'No tiene permiso para cambiar el estado.';
+			break;
+		}
+		$respuesta['html'] = htmlCambioEstado($dedonde);
+		break;
+
+	case 'cambiarEstadoDocumentos':
+		// Cambia el estado de los documentos marcados en el listado.
+		// Si alguno tiene un temporal abierto, no cambia nada y devuelve cuáles, para preguntar antes.
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		$permisos = array('pedido' => 'CambiarEstadoPedido', 'albaran' => 'CambiarEstadoAlbaran', 'factura' => 'CambiarEstadoFactura');
+		$vistas = array('pedido' => 'pedidosListado.php', 'albaran' => 'albaranesListado.php', 'factura' => 'facturasListado.php');
+		if (!isset($vistas[$dedonde]) || $ClasePermisos->getAccion($permisos[$dedonde], array('modulo' => 'mod_venta', 'vista' => $vistas[$dedonde])) != 1) {
+			$respuesta['error'] = 'No tiene permiso para cambiar el estado.';
+			break;
+		}
+		$estado = isset($_POST['estado']) ? $_POST['estado'] : '';
+		if ($estado !== 'Guardado' && $estado !== 'Procesado') {
+			$respuesta['error'] = 'El estado no es válido.';
+			break;
+		}
+		$ids = isset($_POST['ids']) && is_array($_POST['ids']) ? array_map('intval', $_POST['ids']) : array();
+		if ($dedonde == 'pedido') {
+			$Cdocumento = $Cpedido;
+		}
+		if ($dedonde == 'albaran') {
+			$Cdocumento = $CalbAl;
+		}
+		if ($dedonde == 'factura') {
+			$Cdocumento = $CFac;
+		}
+		if (!isset($_POST['confirmado']) || $_POST['confirmado'] != 1) {
+			$temporales = array();
+			foreach ($ids as $id) {
+				if (count($Cdocumento->TodosTemporal($id)) > 0) {
+					$temporales[] = $id;
+				}
+			}
+			if (count($temporales) > 0) {
+				$respuesta['temporales'] = $temporales;
+				break;
+			}
+		}
+		foreach ($ids as $id) {
+			if ($dedonde == 'pedido') {
+				$modEstado = $Cpedido->ModificarEstadoPedido($id, $estado);
+			}
+			if ($dedonde == 'albaran') {
+				$modEstado = $CalbAl->ModificarEstadoAlbaran($id, $estado);
+			}
+			if ($dedonde == 'factura') {
+				$modEstado = $CFac->modificarEstado($id, $estado);
+			}
+			if (isset($modEstado['error'])) {
+				$respuesta['error'] = $modEstado['error'];
+				break;
+			}
+		}
+		break;
+
 	case 'obtenerFormularioEmail':
 		// La ventana para enviar por correo al cliente su pedido, albarán o factura
 		$respuesta = array();

@@ -247,6 +247,10 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
             </div>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 <script>
     document.querySelectorAll('.submit-link').forEach(link => {

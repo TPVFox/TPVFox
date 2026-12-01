@@ -249,6 +249,10 @@ if (count($d['Items']) == 0) {
             </div>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 
 </html>

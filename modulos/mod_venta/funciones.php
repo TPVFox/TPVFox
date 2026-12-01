@@ -1207,3 +1207,27 @@ function htmlFormularioEmail($destinatario, $conf_email, $id, $dedonde)
 		. '   </div>';
 	return $html;
 }
+
+function htmlCambioEstado($dedonde)
+{
+	// @ Objetivo:
+	// La ventana de «Cambiar estado» de los listados, como la de compras: el nuevo estado y el botón Cambiar.
+	// No se ofrece Sin Guardar: es el estado de un documento con temporal abierto.
+	// @ Parametros:
+	// dedonde -> pedido, albaran o factura.
+	$estados = array('Guardado', 'Procesado');
+	$options = '';
+	foreach ($estados as $estado) {
+		$options .= '<option value="' . $estado . '">' . $estado . '</option>';
+	}
+	$html = ' <div>
+            <label>Nuevo estado: </label>
+            <select id="Nuevo_estado_documentos" class="estados">
+                <option value=""></option>'
+		. $options .
+		'
+            </select>
+            <button class="btn btn-primary" onclick="cambiarEstadoDocumentos(' . "'" . $dedonde . "'" . ')">Cambiar</button>
+            </div>';
+	return $html;
+}
