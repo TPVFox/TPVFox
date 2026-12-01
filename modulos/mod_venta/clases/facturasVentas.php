@@ -418,7 +418,7 @@ class FacturasVentas extends ClaseVentas
 		$sql = 'UPDATE faccliltemporales SET idUsuario=' . $idUsuario
 			. ' , idTienda=' . $idTienda . ' , Fecha="'
 			. $fecha . '" , Albaranes ="' . $PrepAlbaranes . '" ,Productos="' . $PrepProductos
-			. ' " WHERE id=' . $idTemporal;
+			. '" WHERE id=' . $idTemporal;
 		$smt = $this->consulta($sql);
 		if (gettype($smt) === 'array') {
 			$respuesta['error'] = $smt['error'];
