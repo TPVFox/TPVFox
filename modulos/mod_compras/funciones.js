@@ -249,6 +249,14 @@ function metodoClick(pulsado,adonde=''){
             // Ahora Redirijo al id de adonde conla accion que indiquemos
             window.location.href = './'+adonde+'.php?id='+checkID[0]+accion;
         break;
+        case 'Repetir':
+            // Un pedido nuevo como el marcado: se crea su temporal y se abre para revisarlo y guardarlo
+            if (checkID.length >1 || checkID.length=== 0) {
+                alert ('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
+                return
+            }
+            repetirPedido(checkID[0]);
+        break;
         case 'cambiarEstado':
             if (checkID.length=== 0) {
                 alert ('No tienes items seleccionados');
@@ -965,6 +973,33 @@ function cambiarEstadoProductosAdjunto(dedonde,estado,numRegistro){
         }
     }
 }
+function repetirPedido(idPedido){
+    // @ Objetivo:
+    // Crear un temporal con el proveedor y los productos y las unidades del pedido, al coste vigente, y abrirlo.
+    // Si hay productos de baja, se avisa: entran desactivados.
+    var parametros = {
+        "pulsado"   : 'repetirPedido',
+        "id"        : idPedido
+    };
+    console.log('Repetimos el pedido ' + idPedido);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.error) {
+                alert(resultado.error);
+                return;
+            }
+            if (resultado.bajas.length > 0) {
+                alert('Estos productos están dados de baja y se han copiado desactivados:\n' + resultado.bajas.join('\n'));
+            }
+            window.location.href = './pedido.php?tActual=' + resultado.id;
+        }
+    });
+}
+
 function cambiarEstadoVariosAlbaranes(){
     // @ Objetivo:
     // Cambiar estado de varios albaranes de Listados.

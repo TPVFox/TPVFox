@@ -1010,3 +1010,51 @@ function modalIncidenciasAdjuntas($datos)
     include_once __DIR__ . '/../mod_incidencias/clases/ClaseIncidencia.php';
     return (new ClaseIncidencia(null))->htmlAdjuntas($datos);
 }
+
+function productosParaRepetirPedido($lineas, $idProveedor, $BDTpv)
+{
+    // @ Objetivo:
+    // Los productos de un pedido que se repite: de cada línea activa, solo el producto y las unidades, buscado para el
+    // proveedor como al añadirlo a mano, con su coste vigente. Un producto de baja entra eliminado.
+    // @ Parametros:
+    //  $lineas -> (array) Las líneas del pedido, de ProductosPedido().
+    //  $idProveedor -> (int) El proveedor del pedido.
+    // @ Devolvemos:
+    //  (array) 'productos', las líneas del temporal; 'bajas', los nombres de los productos de baja.
+    $respuesta = array('productos' => array(), 'bajas' => array());
+    foreach ($lineas as $linea) {
+        if ($linea['estadoLinea'] !== 'Activo') {
+            continue;
+        }
+        $buscado = BuscarProductos('', 'a.idArticulo', 'idArticulo', $linea['idArticulo'], $BDTpv, $idProveedor);
+        if (!isset($buscado['datos'][0])) {
+            continue;
+        }
+        $datos = $buscado['datos'][0];
+        // El coste del proveedor; si no lo tiene, el último coste del artículo, como al añadirlo a mano
+        $coste = floatval($datos['coste']);
+        if ($coste == 0) {
+            $coste = floatval($datos['ultimoCoste']);
+        }
+        $estado = 'Activo';
+        if ($datos['estadoTabla'] === 'Baja') {
+            $estado = 'Eliminado';
+            $respuesta['bajas'][] = $datos['articulo_name'];
+        }
+        $respuesta['productos'][] = array(
+            'idArticulo' => $datos['idArticulo'],
+            'cref' => $datos['crefTienda'],
+            'ref_prov' => $datos['ref_prov'],
+            'ccodbar' => $datos['codBarras'],
+            'cdetalle' => $datos['articulo_name'],
+            'iva' => $datos['iva'],
+            'nunidades' => $linea['nunidades'],
+            'ncant' => $linea['nunidades'],
+            'estado' => $estado,
+            'nfila' => count($respuesta['productos']) + 1,
+            'ultimoCoste' => $coste,
+            'importe' => $coste * floatval($linea['nunidades'])
+        );
+    }
+    return $respuesta;
+}

@@ -49,6 +49,31 @@ switch ($pulsado) {
         include_once  $URLCom . '/modulos/mod_compras/tareas/addPedidoTemporal.php';
         break;
 
+    case 'repetirPedido':
+        // Un temporal nuevo con el proveedor y los productos y las unidades de un pedido, al coste vigente.
+        // Nunca el pedido: se revisa y se guarda en la pantalla del pedido.
+        if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
+            $respuesta['error'] = 'No tiene permiso para crear pedidos.';
+            break;
+        }
+        $idPedido = intval($_POST['id']);
+        $pedido = $CPed->datosPedido($idPedido);
+        if (!isset($pedido['idProveedor'])) {
+            $respuesta['error'] = 'No se encuentra el pedido.';
+            break;
+        }
+        $repetir = productosParaRepetirPedido($CPed->ProductosPedido($idPedido), $pedido['idProveedor'], $BDTpv);
+        $temporal = $CPed->insertarDatosPedidoTemporal($Usuario['id'], $Tienda['idTienda'], 'Nuevo', date('Y-m-d'), $repetir['productos'], $pedido['idProveedor']);
+        if (isset($temporal['error'])) {
+            $respuesta['error'] = $temporal['error'];
+            break;
+        }
+        $totales = $CPed->recalculoTotales($repetir['productos']);
+        $CPed->modTotales($temporal['id'], round($totales['total'], 2), $totales['subivas']);
+        $respuesta['id'] = $temporal['id'];
+        $respuesta['bajas'] = $repetir['bajas'];
+        break;
+
     case 'addAlbaranTemporal':
         include_once  $URLCom . '/modulos/mod_compras/tareas/addAlbaranTemporal.php';
         break;
