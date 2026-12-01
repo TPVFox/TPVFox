@@ -62,7 +62,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
     </script>
 
     <!-- Cargamos libreria control de teclado -->
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
     <?php echo $VarScriptPlugin; ?>
 

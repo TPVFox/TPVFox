@@ -157,7 +157,7 @@ $UltimoTicket = $Tickets->ultimoTicketCobrado();
     </script>
 
 
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <!-- Creo los objetos de input que hay en tpv.php no en modal.. esas la creo al crear hmtl modal -->
     <?php // -------------- Obtenemos de parametros cajas con sus acciones ---------------  //
     $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
