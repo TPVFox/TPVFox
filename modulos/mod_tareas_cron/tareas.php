@@ -6,6 +6,7 @@ include_once './../../inicial.php';
 require_once $URLCom . '/clases/exigirSesion.php';
 exigirSesion();
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/DiarioCron.php';
 
 $CTareasCron = new CTareasCron();
 
@@ -14,17 +15,32 @@ $tareaid = $_POST['tareaid'];
 $tarea = $CTareasCron->leer($tareaid);
 
 if ($tarea) {
-    $ruta = './tareas/' . $tarea['nombre_clase'] . '.php';
+    $clase = (string) $tarea['nombre_clase'];
+    $ruta = './tareas/' . $clase . '.php';
 
-    if (file_exists($ruta)) {
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
+        // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
+        $respuesta = ['mensaje' => 'NO ejecutable ---> el nombre de la clase no es válido', 'error' => 1];
+    } elseif (file_exists($ruta)) {
         include_once $ruta;
-        $objeto = new ($tarea['nombre_clase'])($tareaid);
-        $objeto->execute();
-        $respuesta = ['mensaje' => 'ejecutado --->' . $ruta, 'error' => 0];
+        if (!class_exists($clase, false)) {
+            $respuesta = ['mensaje' => 'NO ejecutable ---> el fichero no declara la clase ' . $clase, 'error' => 3];
+        } else {
+            try {
+                $objeto = new $clase($tarea['id']);
+                $objeto->execute();
+                $respuesta = ['mensaje' => 'ejecutado --->' . $ruta, 'error' => 0];
+            } catch (\Throwable $e) {
+                error_log('tareas.php: ' . $e->getMessage());
+                $respuesta = ['mensaje' => 'La tarea ha fallado: ' . $e->getMessage(), 'error' => 4];
+            }
+        }
     } else {
-        $CTareasCron->tareasCron()->updateEstado($tareaid, MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO);
+        $CTareasCron->tareasCron()->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $tarea['id']);
         $respuesta = ['mensaje' => 'NO ejecutable --->' . $ruta, 'error' => 1];
     }
+    // Cómo acabó la ejecución manual, en el diario de la tarea
+    DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], (int) $tarea['id']);
 } else {
     $respuesta = ['data' => $tarea, 'error' => 2];
 }
