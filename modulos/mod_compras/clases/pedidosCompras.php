@@ -277,7 +277,7 @@ class PedidosCompras extends ClaseCompras
                 $values[] = '(' . $id . ', ' . $prod['idArticulo'] . ', '
                     . "'" . $prod['cref'] . "'" . ', '
                     . "'" . $refProveedor . "'" .
-                    ', "' . $codBarras . '", "' . $prod['cdetalle'] . '", ' . $prod['ncant']
+                    ', "' . $codBarras . '", "' . $this->db->real_escape_string($prod['cdetalle']) . '", ' . $prod['ncant']
                     . ', "' . $prod['nunidades'] . '", "' . $prod['ultimoCoste'] . '", '
                     . $prod['iva'] . ', ' . $i . ', "' . $prod['estado'] . '")';
                 $i++;
