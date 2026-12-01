@@ -313,6 +313,7 @@ $estilos = array(
     'readonly'       => '',
     'styleNo'        => 'style="display:none;"',
     'pro_readonly'   => '',
+    'pro_eventos'    => ' onkeydown="controlEventos(event)"', // Las cajas del proveedor buscan con Enter, salvo en ver
     'pro_styleNo'    => '',
     'btn_guardar'    => '',
     'btn_cancelar'   => '',
@@ -330,6 +331,7 @@ if (isset($_GET['id']) || isset($_GET['tActual'])) {
 
 }
 if ($accion === 'ver') {
+    $estilos['pro_eventos'] = '';
     $estilos['readonly'] = ' readonly';
     $estilos['styleNo'] = ' style="display:none;"';
     $estilos['input_factur'] = ' readonly';
@@ -527,11 +529,11 @@ if ($idDocumentoTemporal === 0) {
                         <?php
                         echo '<div class="col-md-2">
                                                 <input type="text" id="id_proveedor" name="id_proveedor" data-obj= "cajaIdProveedor" value="'
-                            . $idProveedor . '" ' . $estilos['pro_readonly'] . ' size="2" onkeydown="controlEventos(event)" placeholder="id">
+                            . $idProveedor . '" ' . $estilos['pro_readonly'] . ' size="2"' . $estilos['pro_eventos'] . ' placeholder="id">
                                             </div>';
                         echo '<div class="col-md-10">
                                                 <input type="text" id="Proveedor" name="Proveedor" data-obj= "cajaProveedor" '
-                            . 'placeholder="Nombre de proveedor (Alt+P)" onkeydown="controlEventos(event)" value="'
+                            . 'placeholder="Nombre de proveedor (Alt+P)"' . $estilos['pro_eventos'] . ' value="'
                             . htmlspecialchars((string) $nombreProveedor, ENT_QUOTES) . '" ' . $estilos['pro_readonly'] . ' size="60" accesskey="P" />'
                             . ' <a id="buscar" ' . $estilos['pro_styleNo'] . ' class="btn glyphicon glyphicon-search buscar"'
                             . ' onclick="buscarProveedor(' . "'" . $dedonde . "'" . ',Proveedor.value)"></a>
