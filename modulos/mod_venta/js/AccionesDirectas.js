@@ -311,6 +311,9 @@ function after_constructor(padre_caja, event) {
   if (padre_caja.id_input.indexOf("precioCiva_Fila") > -1) {
     padre_caja.id_input = event.target.id;
   }
+  if (padre_caja.id_input.indexOf("Descripcion_Fila") > -1) {
+    padre_caja.id_input = event.target.id;
+  }
   return padre_caja;
 }
 
@@ -343,6 +346,11 @@ function before_constructor(caja) {
     console.log("input de caja");
     caja.parametros.item_max = productos.length;
     caja.fila = caja.id_input.slice(16);
+  }
+  if (caja.id_input.indexOf("Descripcion_Fila") > -1) {
+    console.log("input de caja");
+    caja.parametros.item_max = productos.length;
+    caja.fila = caja.id_input.slice(17);
   }
   return caja;
 }
