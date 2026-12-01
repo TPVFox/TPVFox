@@ -430,7 +430,25 @@ if ($idDocumentoTemporal === 0) {
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <?php
             echo '<h3 class="text-center">' . $titulo . '</h3>';
-
+            // Botones avanzar y retroceder, como en la factura: solo al ver un albarán
+            if ($idDocumento > 0 && $accion != "editar") {
+                $numeroAlbaran = isset($datosDocumento['Numalbpro']) ? intval($datosDocumento['Numalbpro']) : 0;
+                $botones = '';
+                if ($numeroAlbaran > 0) {
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, 0, 'anterior', 'Albarán Anterior', 'glyphicon-step-backward');
+                    $botones .= ' Global ';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, 0, 'siguiente', 'Albarán Siguiente', 'glyphicon-step-forward');
+                    $botones .= ' |';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, 'anterior', 'Albarán Anterior de este proveedor', 'glyphicon-backward');
+                    $botones .= ' Proveedor ';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, 'siguiente', 'Albarán Siguiente de este proveedor', 'glyphicon-forward');
+                }
+                if ($botones !== '') {
+                    echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
+                        . $botones
+                        . '</div></div>';
+                }
+            }
             ?>
 
             <div class="col-md-12">

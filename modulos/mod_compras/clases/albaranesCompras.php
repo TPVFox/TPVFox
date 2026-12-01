@@ -928,6 +928,37 @@ class AlbaranesCompras extends ClaseCompras
         return $respuesta;
     }
 
+    public function getAlbaranAnteriorSiguiente($numAlbaran, $idProveedor = 0, $tipo = 'anterior')
+    {
+        // @ Objetivo:
+        // El número del albarán anterior o siguiente, de todos o de un proveedor, como el de la factura.
+        // @ Devolvemos:
+        // (int) El número hallado, 0 si no hay, o el error de la consulta.
+        $sql = 'SELECT Numalbpro FROM albprot ';
+        if ($idProveedor > 0) {
+            $sql .= ' where idProveedor =' . intval($idProveedor) . ' and ';
+        } else {
+            $sql .= ' where ';
+        }
+        if ($tipo === 'anterior') {
+            $sql .= ' Numalbpro < ' . intval($numAlbaran) . ' order by Numalbpro desc limit 1';
+        } else {
+            $sql .= ' Numalbpro > ' . intval($numAlbaran) . ' order by Numalbpro asc limit 1';
+        }
+        $smt = parent::consulta($sql);
+        if (gettype($smt) === 'array') {
+            // Hubo error devolvemos array (error,consulta)
+            $respuesta = $smt;
+        } else {
+            if ($result = $smt->fetch_assoc()) {
+                $respuesta = $result['Numalbpro'];
+            } else {
+                $respuesta = 0; // No hay albaranes
+            }
+        }
+        return $respuesta;
+    }
+
     public function getEstadosAlbaranes()
     {
         //@Objetivo:

@@ -178,6 +178,26 @@ function enlaceFlechaFactura($CFac, $numeroFactura, $idProveedor, $tipo, $titulo
     return $html;
 }
 
+function enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, $tipo, $titulo, $icono)
+{
+    // @ Objetivo:
+    // El enlace de una flecha del albarán: al anterior o al siguiente por su número, de todos o de un proveedor,
+    // enlazado con el identificador del albarán hallado. Como enlaceFlechaFactura().
+    // @ Devolvemos:
+    // (string) El html del enlace, o vacío si no hay albarán al que ir.
+    $html = '';
+    $numero = $CAlb->getAlbaranAnteriorSiguiente($numeroAlbaran, $idProveedor, $tipo);
+    if (!is_array($numero) && intval($numero) > 0) {
+        $albaran = $CAlb->buscarAlbaranNumero(intval($numero));
+        if (isset($albaran['id'])) {
+            $html = ' <a class="nohistory" href="albaran.php?id=' . intval($albaran['id'])
+                . '&accion=ver" title="' . $titulo . '">'
+                . '<span class="glyphicon ' . $icono . '"></span></a> ';
+        }
+    }
+    return $html;
+}
+
 function textoParaJs($texto)
 {
     // @ Objetivo:
