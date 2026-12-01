@@ -9,7 +9,13 @@ class DiarioCron extends TFModelo
 {
     public static function log($descripcion = '', $tarea_id = 0)
     {
-        $sql = "INSERT INTO diario_cron SET descripcion='" . $descripcion . "'" . ($tarea_id !== 0 ? ", tarea_id='" . $tarea_id . "'" : '');
-        return self::_consultaDML($sql);
+        // La descripción y la tarea, como parámetros: un apóstrofo en el texto no rompe la instrucción
+        $sql = 'INSERT INTO diario_cron SET descripcion=?';
+        $params = array((string) $descripcion);
+        if ($tarea_id !== 0) {
+            $sql .= ', tarea_id=?';
+            $params[] = $tarea_id;
+        }
+        return self::_consultaDML($sql, $params);
     }
 }
