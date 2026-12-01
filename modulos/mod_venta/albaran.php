@@ -360,6 +360,11 @@ if (count($errores) > 0 && !$guardadoDeshecho) {
 $display = '';
 $readonly = '';
 $readonly_cliente = '';
+// Las cajas del cliente buscan con Enter, salvo en ver: con la búsqueda se volvía a poder añadir productos
+$eventos_cliente = ' onkeydown="controlEventos(event)"';
+if ($accion == 'ver') {
+    $eventos_cliente = '';
+}
 if ($accion == 'ver') {
     $display = 'style="display:none"';
     $readonly = 'readonly';
@@ -573,8 +578,8 @@ $html_accion = '<span>' . $a . '</span>';
                     </div>
                     <div class="form-group">
                         <label>Cliente:</label>
-                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2" onkeydown="controlEventos(event)" placeholder='id'>
-                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente" onkeydown="controlEventos(event)" value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
+                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2"<?php echo $eventos_cliente; ?> placeholder='id'>
+                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente"<?php echo $eventos_cliente; ?> value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
                         <?php if ($readonly_cliente == '') { ?>
                             <a id="buscar" class="glyphicon glyphicon-search buscar" onclick="buscarClientes('albaran')"></a>
                         <?php } ?>
