@@ -62,7 +62,7 @@ class MTareasCron extends TFModelo
             'cantidad_periodo' => '',
             'tipo_periodo' => self::PERIODO_MINUTOS,
             'nombre_clase' => '',
-            'inicio_ejecucion' => date(FORMATO_FECHA_ES),
+            'inicio_ejecucion' => date(FORMATO_FECHA_INPUT),
             'ultima_ejecucion' => null,
             'estado' => self::ESTADO_ACTIVO,
         ];

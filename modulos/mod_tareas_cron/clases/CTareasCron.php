@@ -49,20 +49,28 @@ class CTareasCron
         }
         if (empty($datos['nombre_clase'])) {
             $errores['nombre_clase.empty'] = 'No puede ser vacío';
+        } else {
+            // Solo el nombre de una tarea de la carpeta tareas/: sin barras ni puntos
+            $clase = (string) $datos['nombre_clase'];
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase) || !file_exists(__DIR__ . '/../tareas/' . $clase . '.php')) {
+                $errores['nombre_clase.invalida'] = 'No es una tarea del módulo';
+            }
         }
 
-        if (!is_numeric($datos['cantidad_periodo'])) {
-            $errores['periodo'] = 'Sólo números, por favor';
+        // El periodo, un entero mayor que cero; su tipo, uno de los cuatro
+        if (!preg_match('/^[0-9]+$/', (string) $datos['cantidad_periodo']) || (int) $datos['cantidad_periodo'] <= 0) {
+            $errores['periodo'] = 'Sólo números mayores que cero, por favor';
         }
-        if (!is_numeric($datos['tipo_periodo'])) {
+        $tipos = array(MTareasCron::PERIODO_MINUTOS, MTareasCron::PERIODO_HORAS, MTareasCron::PERIODO_DIAS, MTareasCron::PERIODO_MESES);
+        if (!is_numeric($datos['tipo_periodo']) || !in_array((int) $datos['tipo_periodo'], $tipos, true)) {
             $errores['periodo'] = 'Sólo valores del rango válido, por favor';
         }
 
-        if (strlen('nombre') > 50) {
+        if (mb_strlen((string) $datos['nombre']) > 50) {
             $errores['nombre.max'] = 'Longitud máxima 50';
         }
 
-        if (strlen('nombre_clase') > 50) {
+        if (mb_strlen((string) $datos['nombre_clase']) > 50) {
             $errores['nombre_clase.max'] = 'Longitud máxima 50';
         }
 
