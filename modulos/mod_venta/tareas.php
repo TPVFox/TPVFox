@@ -44,7 +44,8 @@ switch ($pulsado) {
 		break;
 
 	case 'anhadirPedidoTemp':
-		include_once $URLCom . '/modulos/mod_venta/tareas/AddPedidoTemporal.php';
+		// Su fichero se borró y nadie la llama: se dice
+		$respuesta = array('error' => 'La operación ya no existe.');
 		break;
 
 	case 'anhadirTemporal':
@@ -60,7 +61,8 @@ switch ($pulsado) {
 		break;
 
 	case 'buscarPedido':
-		include_once $URLCom . '/modulos/mod_venta/tareas/BuscarPedido.php';
+		// Su fichero se borró y nadie la llama: se dice
+		$respuesta = array('error' => 'La operación ya no existe.');
 		break;
 
 	case 'buscarAdjunto':
