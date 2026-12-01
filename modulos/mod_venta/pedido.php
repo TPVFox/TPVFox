@@ -92,6 +92,20 @@ if ($idTemporal == 0 && $idPedido == 0) {
 if ($idTemporal > 0 && $accion == '') {
     // Temporal
     $datosPedido = $Cpedido->buscarDatosTemporal($idTemporal);;
+    if (!isset($datosPedido['id'])) {
+        // El temporal ya no existe (se canceló o lo borró otro): se avisa y la pantalla queda vacía y para ver.
+        $errores[] = $Cpedido->montarAdvertencia(
+            'warning',
+            'El temporal ' . intval($idTemporal) . ' ya no existe. <a href="pedidosListado.php">Volver al listado</a>'
+        );
+        unset($datosPedido);
+        $idTemporal = 0;
+        $datosCliente = array(
+            'idClientes' => '',
+            'Nombre'     => '',
+        );
+        $productos = array();
+    }
     if (isset($datosPedido['Numpedcli'])) {
         $idPedido = $datosPedido['Numpedcli'];
     }
