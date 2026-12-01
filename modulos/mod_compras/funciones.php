@@ -294,6 +294,11 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     //@ Parametros
     // $solo_lectura = No es obligatorio, y si vienes es readonly
     $respuesta = array('html' => '');
+    // Las cajas de la linea lanzan sus acciones solo si se pueden editar: en solo lectura (ver) solo se ven
+    $eventos = ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)" ';
+    if ($solo_lectura !== '') {
+        $eventos = '';
+    }
     if (!is_array($producto)) {
         // Comprobamos si product es objeto lo convertimos en array.
         $producto = (array)$producto;
@@ -338,8 +343,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         // Ademas se tiene que obtener numdocumento, ya que pudieron ser añadido los productos
         // con un adjunto.
         $html_coste  = '<input type="text" id="ultimo_coste_' . $producto['nfila']
-            . '" data-obj="ultimo_coste" onkeydown="controlEventos(event)"'
-            . ' name="ultimo[]" onBlur="controlEventos(event)" value="' . $coste . '" ' . $solo_lectura . ' size="4">';
+            . '" data-obj="ultimo_coste"' . $eventos
+            . ' name="ultimo[]" value="' . $coste . '" ' . $solo_lectura . ' size="4">';
 
         // Ahora montamos td de numDoc
         $numeroDoc = '';
@@ -364,8 +369,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         // Al ser un pedido permitimos editar la descripcion
         $html_descripcion = '<td><input id="Descripcion_Fila_'
             . $producto['nfila'] . '" type="text" data-obj="Descripcion_Fila" '
-            . 'name="descripcion[]" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size=40  onkeydown="controlEventos(event)" '
-            . 'onBlur="controlEventos(event)"' . $solo_lectura . '></td>';
+            . 'name="descripcion[]" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size=40 ' . $eventos
+            . $solo_lectura . '></td>';
     }
     // ================== Montamos td de referencia de filaProveedor ========================
     // Montamos td de referencia proveedor,
@@ -392,8 +397,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     }
     $filaProveedor = '<td><input id="Proveedor_Fila_'
         . $producto['nfila'] . '" type="text" data-obj="Proveedor_Fila" '
-        . 'name="proveedor_fila[]" ' . $ref_prov . ' size="7"  onkeydown="controlEventos(event)" '
-        . 'onBlur="controlEventos(event)"' . $solo_lectura . '>' . $btn_ref_prov;
+        . 'name="proveedor_fila[]" ' . $ref_prov . ' size="7" ' . $eventos
+        . $solo_lectura . '>' . $btn_ref_prov;
     $filaProveedor .= '</td>';
     // =================  FIN de montar td de referencia de filaProveedor  ==============================
 
@@ -408,8 +413,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         . '" type="text" data-obj="Unidad_Fila"  '
         . ' pattern="[-+]?[0-9]*[.]?[0-9]+" name="unidad[]" placeholder="unidad"'
         . ' size="4"  value="' . $cant . '" ' . $solo_lectura . ' '
-        . $estadoInput . ' onkeydown="controlEventos(event)" '
-        . ' onBlur="controlEventos(event)"/></td>'
+        . $estadoInput . $eventos . '/></td>'
         . '<td class="pvp">' . $html_coste . '</td>'
         . '<td class="tipoiva">' . $producto['iva'] . '%</td>'
         . '<td  id="N' . $producto['nfila'] . '_Importe" class="importe" >'
