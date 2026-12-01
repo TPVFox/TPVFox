@@ -715,6 +715,27 @@ function metodoClick(pulsado, dedonde) {
       }
       break;
 
+    case "Ver":
+    case "Modificar":
+      // Abren el documento marcado como los iconos de su fila
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        alert(
+          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
+        );
+        return;
+      }
+      var accion = "&accion=editar";
+      if (pulsado == "Ver") {
+        accion = "&estado=ver";
+        if (dedonde == "factura") {
+          accion = "&accion=ver";
+        }
+      }
+      window.location.href =
+        "./" + dedonde + ".php?id=" + checkID[0].value + accion;
+      break;
+
     case "AgregarPedido":
       console.log("entro en agregar producto");
       window.location.href = "./pedido.php";
