@@ -712,11 +712,12 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 				if (isset($adjunto['total'])) {
 					$total = $adjunto['total'];
 				}
-				if (isset($adjunto['fecha'])) {
-					$fecha1 = date_create($adjunto['fecha']);
-					$fecha1 = date_format($fecha1, 'Y-m-d');
+				if (isset($adjunto['Fecha'])) {
+					$fecha1 = date_create($adjunto['Fecha']);
+					$fecha1 = date_format($fecha1, 'd-m-Y');
 				}
-				$alb_html[] = '<tr><td colspan="2"><b><font size="9">Nun Alb:' . $adjunto['NumalbCli'] . '</font></b></td><td><b><font size="9">' . $fecha1 . '</font></b></td>
+				// La cabecera de cada albarán, por su número: así se empareja con sus líneas
+				$alb_html[$adjunto['NumalbCli']] = '<tr><td colspan="2"><b><font size="9">Nun Alb:' . $adjunto['NumalbCli'] . '</font></b></td><td><b><font size="9">' . $fecha1 . '</font></b></td>
 				<td colspan="2"><b><font size="9">Total  : ' . $total . '€</font></b></td></tr>';
 			}
 		}
@@ -778,15 +779,18 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 </table>
 EOD;
 	$imprimir['html'] .= '<table>';
-	$i = 0;
 	$numAdjunto = 0;
+	$albaranesPintados = array();
 	foreach ($productos as $producto) {
 		if ($dedonde == "factura") {
 			$numAdjuntoProd = $producto['NumalbCli'];
 			if ($numAdjuntoProd <> $numAdjunto) {
-				$imprimir['html'] .= $alb_html[$i];
+				// Cambia el albarán de las líneas: su cabecera, si la factura lo tiene
+				if (isset($alb_html[$numAdjuntoProd])) {
+					$imprimir['html'] .= $alb_html[$numAdjuntoProd];
+					$albaranesPintados[] = $numAdjuntoProd;
+				}
 				$numAdjunto = $numAdjuntoProd;
-				$i++;
 			}
 		}
 		$importe = $producto['pvpSiva'] * $producto['nunidades'];
@@ -800,6 +804,14 @@ EOD;
 			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . $importe . '</font></td>'
 			. '<td ALIGN="right" WIDTH="5%"><font size="8">' . number_format($producto['iva'], 0) . '% &nbsp;&nbsp;</font></td>'
 			. '</tr>';
+	}
+	if ($dedonde == "factura") {
+		// Los albaranes de la factura que no tienen líneas, con su cabecera sola al final
+		foreach ($alb_html as $numAlbaran => $cabeceraAlbaran) {
+			if (!in_array($numAlbaran, $albaranesPintados)) {
+				$imprimir['html'] .= $cabeceraAlbaran;
+			}
+		}
 	}
 	$imprimir['html'] .= '</table>';
 	$imprimir['html'] .= <<<EOD
