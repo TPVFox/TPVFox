@@ -50,28 +50,7 @@ switch ($pulsado) {
         break;
 
     case 'repetirPedido':
-        // Un temporal nuevo con el proveedor y los productos y las unidades de un pedido, al coste vigente.
-        // Nunca el pedido: se revisa y se guarda en la pantalla del pedido.
-        if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
-            $respuesta['error'] = 'No tiene permiso para crear pedidos.';
-            break;
-        }
-        $idPedido = intval($_POST['id']);
-        $pedido = $CPed->datosPedido($idPedido);
-        if (!isset($pedido['idProveedor'])) {
-            $respuesta['error'] = 'No se encuentra el pedido.';
-            break;
-        }
-        $repetir = productosParaRepetirPedido($CPed->ProductosPedido($idPedido), $pedido['idProveedor'], $BDTpv);
-        $temporal = $CPed->insertarDatosPedidoTemporal($Usuario['id'], $Tienda['idTienda'], 'Nuevo', date('Y-m-d'), $repetir['productos'], $pedido['idProveedor']);
-        if (isset($temporal['error'])) {
-            $respuesta['error'] = $temporal['error'];
-            break;
-        }
-        $totales = $CPed->recalculoTotales($repetir['productos']);
-        $CPed->modTotales($temporal['id'], round($totales['total'], 2), $totales['subivas']);
-        $respuesta['id'] = $temporal['id'];
-        $respuesta['bajas'] = $repetir['bajas'];
+        include $URLCom . '/modulos/mod_compras/tareas/repetirPedido.php';
         break;
 
     case 'addAlbaranTemporal':
@@ -269,44 +248,14 @@ switch ($pulsado) {
     case 'modalPedidosCambioEstado':
         // La ventana de «Cambiar estado» del listado de pedidos
         if ($ClasePermisos->getAccion('CambiarEstado', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
-            $respuesta['error'] = 'No tiene permiso para cambiar el estado.';
-            break;
+            $respuesta['error'] = $CPed->montarAdvertencia('warning', 'No tiene permiso para cambiar el estado.', 'OK');
+        } else {
+            $respuesta['html'] = modalSelectEstadoPedidos();
         }
-        $respuesta['html'] = modalSelectEstadoPedidos();
         break;
 
     case 'cambiarEstadoVariosPedidos':
-        // Cambia el estado de los pedidos marcados en el listado.
-        // Si alguno tiene un temporal abierto, no cambia nada y devuelve cuáles, para preguntar antes.
-        if ($ClasePermisos->getAccion('CambiarEstado', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
-            $respuesta['error'] = 'No tiene permiso para cambiar el estado.';
-            break;
-        }
-        $estado = isset($_POST['estado']) ? $_POST['estado'] : '';
-        if (!in_array($estado, array('Guardado', 'Sin Guardar', 'Facturado'), true)) {
-            $respuesta['error'] = 'El estado no es válido.';
-            break;
-        }
-        $idsPedidos = isset($_POST['ids']) && is_array($_POST['ids']) ? array_map('intval', $_POST['ids']) : array();
-        if (!isset($_POST['confirmado']) || $_POST['confirmado'] != 1) {
-            $temporales = array();
-            foreach ($idsPedidos as $id) {
-                if (count($CPed->TodosTemporal($id)) > 0) {
-                    $temporales[] = $id;
-                }
-            }
-            if (count($temporales) > 0) {
-                $respuesta['temporales'] = $temporales;
-                break;
-            }
-        }
-        foreach ($idsPedidos as $id) {
-            $modEstado = $CPed->modEstadoPedido($id, $estado);
-            if (isset($modEstado['error'])) {
-                $respuesta['error'] = $modEstado['error'];
-                break;
-            }
-        }
+        include $URLCom . '/modulos/mod_compras/tareas/cambiarEstadoVariosPedidos.php';
         break;
 
     case 'modificarEstado':

@@ -934,18 +934,19 @@ class AlbaranesCompras extends ClaseCompras
         // El número del albarán anterior o siguiente, de todos o de un proveedor, como el de la factura.
         // @ Devolvemos:
         // (int) El número hallado, 0 si no hay, o el error de la consulta.
-        $sql = 'SELECT Numalbpro FROM albprot ';
+        $sql = 'SELECT Numalbpro FROM albprot WHERE ';
+        $params = array();
         if ($idProveedor > 0) {
-            $sql .= ' where idProveedor =' . intval($idProveedor) . ' and ';
-        } else {
-            $sql .= ' where ';
+            $sql .= 'idProveedor = ? AND ';
+            $params[] = intval($idProveedor);
         }
         if ($tipo === 'anterior') {
-            $sql .= ' Numalbpro < ' . intval($numAlbaran) . ' order by Numalbpro desc limit 1';
+            $sql .= 'Numalbpro < ? ORDER BY Numalbpro DESC LIMIT 1';
         } else {
-            $sql .= ' Numalbpro > ' . intval($numAlbaran) . ' order by Numalbpro asc limit 1';
+            $sql .= 'Numalbpro > ? ORDER BY Numalbpro ASC LIMIT 1';
         }
-        $smt = parent::consulta($sql);
+        $params[] = intval($numAlbaran);
+        $smt = parent::consulta($sql, $params);
         if (gettype($smt) === 'array') {
             // Hubo error devolvemos array (error,consulta)
             $respuesta = $smt;

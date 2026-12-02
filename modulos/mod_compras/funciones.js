@@ -993,13 +993,13 @@ function repetirPedido(idPedido){
         success    :  function (response) {
             var resultado =  $.parseJSON(response);
             if (resultado.error) {
-                alert(resultado.error);
-                return;
+                abrirModal('Repetir pedido', resultado.error);
+            } else if (resultado.avisoBajas) {
+                // Con productos de baja, el aviso y su botón para abrir el pedido
+                abrirModal('Repetir pedido', resultado.avisoBajas);
+            } else {
+                window.location.href = './pedido.php?tActual=' + resultado.id;
             }
-            if (resultado.bajas.length > 0) {
-                alert('Estos productos están dados de baja y se han copiado desactivados:\n' + resultado.bajas.join('\n'));
-            }
-            window.location.href = './pedido.php?tActual=' + resultado.id;
         }
     });
 }
@@ -1018,7 +1018,7 @@ function modalPedidosCambioEstado(){
             console.log('Respuesta de mostrar modal para cambiar estado pedido');
             var resultado = $.parseJSON(response);
             if (resultado.error) {
-                alert(resultado.error);
+                abrirModal('Cambiar estado de pedidos', resultado.error);
             } else {
                 abrirModal('Cambiar estado de pedidos', resultado.html);
             }
@@ -1026,11 +1026,19 @@ function modalPedidosCambioEstado(){
     });
 }
 
+// El estado elegido en la ventana de «Cambiar estado» de pedidos, para cuando se confirma la pregunta de los temporales
+var estadoPedidosElegido = '';
+
 function cambiarEstadoVariosPedidos(confirmado = 0){
     // @ Objetivo:
     // Cambiar el estado de los pedidos marcados en el listado al elegido en la ventana.
     // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+    // El estado, del selector de la ventana; confirmada la pregunta de los temporales, el que se eligió antes
     var estado = $('select[id=Nuevo_estado_pedidos]').val();
+    if (confirmado == 1 && !estado) {
+        estado = estadoPedidosElegido;
+    }
+    estadoPedidosElegido = estado;
     VerIdSeleccionado (); // Cargamos array de id seleccionados ;
     var parametros = {
         "pulsado"    : 'cambiarEstadoVariosPedidos',
@@ -1046,19 +1054,15 @@ function cambiarEstadoVariosPedidos(confirmado = 0){
         success    :  function (response) {
             var resultado =  $.parseJSON(response);
             if (resultado.temporales) {
-                var mensaje = confirm('Se están editando (tienen un temporal abierto): '
-                    + resultado.temporales.join(', ') + '\n¿Cambiar también su estado?');
-                if (mensaje) {
-                    cambiarEstadoVariosPedidos(1);
-                }
-                return;
+                // La pregunta, con su botón para cambiarlo igualmente, la monta tareas.php
+                console.log('Pedidos con temporal abierto: ' + resultado.temporales.join(', '));
+                abrirModal('Cambiar estado de pedidos', resultado.pregunta);
+            } else if (resultado.error) {
+                abrirModal('Cambiar estado de pedidos', resultado.error);
+            } else {
+                cerrarPopUp();
+                location.reload(); // recargo pagina.
             }
-            if (resultado.error) {
-                alert(resultado.error);
-                return;
-            }
-            cerrarPopUp();
-            location.reload(); // recargo pagina.
         }
     });
 }

@@ -1088,7 +1088,7 @@ function modalSelectEstadoPedidos()
     // @Objetivo:
     // La ventana de «Cambiar estado» del listado de pedidos, como la de los albaranes: sirve para reparar un estado que
     // un proceso dejó mal, así que ofrece todos los estados que pone el programa a un pedido.
-    $estados = array('Guardado', 'Sin Guardar', 'Facturado');
+    $estados = estadosPedidoCompras();
     $options = '';
     foreach ($estados as $estado) {
         $options .= '<option value="' . $estado . '">' . $estado . '</option>';
@@ -1102,5 +1102,48 @@ function modalSelectEstadoPedidos()
             </select>
             <button class="btn btn-primary" onclick="cambiarEstadoVariosPedidos()">Cambiar</button>
             </div>';
+    return $html;
+}
+
+function estadosPedidoCompras()
+{
+    // @ Objetivo:
+    // Los estados que el programa pone a un pedido de proveedor: los que ofrece y admite «Cambiar estado».
+    // @ Devolvemos:
+    // (array) Los estados.
+    return array('Guardado', 'Sin Guardar', 'Facturado');
+}
+
+function htmlPreguntaTemporales($ClaseCompras, $temporales)
+{
+    // @ Objetivo:
+    // La pregunta antes de cambiar el estado de pedidos que se están editando, con su botón para cambiarlo igualmente.
+    // @ Parametros:
+    // $ClaseCompras -> La clase de compras que monta el aviso.
+    // $temporales -> (array) Los pedidos con un temporal abierto.
+    // @ Devolvemos:
+    // (string) El html de la pregunta.
+    $html = $ClaseCompras->montarAdvertencia('warning', 'Se están editando (tienen un temporal abierto): ' . implode(', ', $temporales) . '. ¿Cambiar también su estado?', 'OK')
+        . '<button type="button" class="btn btn-primary" onclick="cambiarEstadoVariosPedidos(1)">Cambiar igualmente</button> '
+        . '<button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>';
+    return $html;
+}
+
+function htmlAvisoBajasRepetir($ClaseCompras, $bajas, $idTemporal)
+{
+    // @ Objetivo:
+    // El aviso de los productos de baja que entran desactivados al repetir un pedido, con el botón que abre el pedido.
+    // @ Parametros:
+    // $ClaseCompras -> La clase de compras que monta el aviso.
+    // $bajas -> (array) Los nombres de los productos de baja.
+    // $idTemporal -> (int) El temporal del pedido repetido.
+    // @ Devolvemos:
+    // (string) El html del aviso.
+    $nombres = array();
+    foreach ($bajas as $baja) {
+        $nombres[] = htmlspecialchars($baja);
+    }
+    $html = $ClaseCompras->montarAdvertencia('warning', 'Estos productos están dados de baja y se han copiado desactivados:<br/>' . implode('<br/>', $nombres), 'OK')
+        . '<a class="btn btn-primary" href="./pedido.php?tActual=' . intval($idTemporal) . '">Abrir el pedido</a>';
     return $html;
 }
