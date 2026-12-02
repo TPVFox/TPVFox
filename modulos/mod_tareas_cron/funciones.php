@@ -110,3 +110,22 @@ function htmlTareaDeLaFicha($disponibles, $claseElegida, $valoresGuardados, $usu
     }
     return $html;
 }
+
+function textoValorCampo($campo, $valor, $usuarios)
+{
+    // @ Objetivo:
+    // El valor de un campo de la tarea, como texto, para «Ver».
+    // @ Devolvemos:
+    // (string) El texto.
+    $respuesta = is_array($valor) ? implode(', ', $valor) : (string) $valor;
+    if ($campo['tipo'] === 'casilla') {
+        $respuesta = !empty($valor) ? 'Sí' : 'No';
+    } elseif ($campo['tipo'] === 'usuario') {
+        foreach ($usuarios as $usuario) {
+            if ((string) $usuario['id'] === (string) $valor) {
+                $respuesta = $usuario['nombre'];
+            }
+        }
+    }
+    return $respuesta;
+}

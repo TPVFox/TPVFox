@@ -187,6 +187,10 @@ class CTareasCron
             $datos['parametros'] = $valores === null ? null : json_encode($valores);
         }
         if (count($erroresValidacion) == 0) {
+            // «Sin cambiar» en el estado: como si no llegara
+            if (isset($datos['estado']) && $datos['estado'] === '') {
+                unset($datos['estado']);
+            }
             $guardada = !empty($datos['id']) ? $this->tareasCron->leer((int) $datos['id']) : null;
             if ($guardada) {
                 foreach (array('estado', 'tiempo_maximo') as $campo) {
