@@ -442,7 +442,7 @@ function cambioEstadoSeleccionDocumentos(dedonde, ObjIds = []) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.error) {
-        alert(resultado.error);
+        abrirModal("Cambiar estado", resultado.error);
       } else {
         abrirModal("Cambiar estado", resultado.html);
       }
@@ -450,15 +450,23 @@ function cambioEstadoSeleccionDocumentos(dedonde, ObjIds = []) {
   });
 }
 
+// El estado elegido en la ventana de «Cambiar estado», para cuando se confirma la pregunta de los temporales
+var estadoCambioElegido = "";
+
 function cambiarEstadoDocumentos(dedonde, confirmado = 0) {
   // @ Objetivo
   // Cambiar el estado de los documentos marcados en el listado al elegido en la ventana.
   // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+  // El estado, del selector de la ventana; confirmada la pregunta de los temporales, el que se eligió antes
   var estado = $("select[id=Nuevo_estado_documentos]").val();
+  if (confirmado == 1 && !estado) {
+    estado = estadoCambioElegido;
+  }
   if (!estado) {
-    alert("Elige el nuevo estado.");
+    $("#avisoCambioEstado").removeAttr("hidden");
     return;
   }
+  estadoCambioElegido = estado;
   var parametros = {
     pulsado: "cambiarEstadoDocumentos",
     dedonde: dedonde,
@@ -474,22 +482,15 @@ function cambiarEstadoDocumentos(dedonde, confirmado = 0) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.temporales) {
-        var mensaje = confirm(
-          "Se están editando (tienen un temporal abierto): " +
-            resultado.temporales.join(", ") +
-            "\n¿Cambiar también su estado?",
-        );
-        if (mensaje) {
-          cambiarEstadoDocumentos(dedonde, 1);
-        }
-        return;
+        // La pregunta, con su botón para cambiarlo igualmente, la monta tareas.php
+        console.log("Documentos con temporal abierto: " + resultado.temporales.join(", "));
+        abrirModal("Cambiar estado", resultado.pregunta);
+      } else if (resultado.error) {
+        abrirModal("Cambiar estado", resultado.error);
+      } else {
+        cerrarPopUp();
+        location.reload(); // recargo pagina.
       }
-      if (resultado.error) {
-        alert(resultado.error);
-        return;
-      }
-      cerrarPopUp();
-      location.reload(); // recargo pagina.
     },
   });
 }
@@ -721,9 +722,7 @@ function metodoClick(pulsado, dedonde) {
       // Abren el documento marcado como los iconos de su fila
       var checkID = leerChecked("Check");
       if (checkID.length > 1 || checkID.length === 0) {
-        alert(
-          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
-        );
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
         return;
       }
       var accion = "&accion=editar";
@@ -757,9 +756,7 @@ function metodoClick(pulsado, dedonde) {
       // Un pedido nuevo como el marcado: se crea su temporal y se abre para revisarlo y guardarlo
       var checkID = leerChecked("Check");
       if (checkID.length > 1 || checkID.length === 0) {
-        alert(
-          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
-        );
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
         return;
       }
       repetirPedido(checkID[0].value);
@@ -779,9 +776,7 @@ function metodoClick(pulsado, dedonde) {
       // El albarán por la impresora de tickets: solo de uno marcado
       var checkID = leerChecked("Check");
       if (checkID.length > 1 || checkID.length === 0) {
-        alert(
-          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
-        );
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
         return;
       }
       abrirImprimirTicket(checkID[0].value);
@@ -805,16 +800,13 @@ function repetirPedido(idPedido) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.error) {
-        alert(resultado.error);
-        return;
+        abrirModal("Repetir pedido", resultado.error);
+      } else if (resultado.avisoBajas) {
+        // Con productos de baja, el aviso y su botón para abrir el pedido
+        abrirModal("Repetir pedido", resultado.avisoBajas);
+      } else {
+        window.location.href = "./pedido.php?tActual=" + resultado.id;
       }
-      if (resultado.bajas.length > 0) {
-        alert(
-          "Estos productos están dados de baja y se han copiado desactivados:\n" +
-            resultado.bajas.join("\n"),
-        );
-      }
-      window.location.href = "./pedido.php?tActual=" + resultado.id;
     },
   });
 }
@@ -834,7 +826,7 @@ function abrirImprimirTicket(idAlbaran) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.error) {
-        alert(resultado.error);
+        abrirModal("Imprimir ticket", resultado.error);
       } else {
         abrirModal("Imprimir ticket", resultado.html);
       }
@@ -861,7 +853,7 @@ function imprimirTicketAlbaran(idAlbaran, modelo) {
       var resultado = $.parseJSON(response);
       cerrarPopUp();
       if (resultado.error) {
-        alert(resultado.error);
+        abrirModal("Imprimir ticket", resultado.error);
       }
     },
   });
@@ -1031,7 +1023,7 @@ function formularioEnvioEmail(id, dedonde) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.error) {
-        alert(resultado.error);
+        abrirModal("Enviar por email el " + dedonde, resultado.error);
       } else {
         abrirModal("Enviar por email el " + dedonde, resultado.html);
       }
@@ -1039,7 +1031,7 @@ function formularioEnvioEmail(id, dedonde) {
   });
 }
 
-function enviarCorreo(f) {
+function enviarCorreo() {
   //@Objetivo:
   //Enviar el formulario de la ventana y decir si se envió
   var datos = $("#FormEmail").serialize();
@@ -1048,15 +1040,15 @@ function enviarCorreo(f) {
     var resultado = $.parseJSON(res);
     var contenido = "";
     console.log(resultado);
+    // El aviso de error llega montado de tareas.php; el resultado del envío, como texto
     if (resultado.error) {
-      contenido = '<div class="alert alert-danger">' + resultado.error + "</div>";
+      contenido = resultado.error;
     } else if (resultado.envio_destinatario === "OK" && resultado.subido_enviados == "OK") {
-      contenido = '<div class="alert alert-info">Fue enviado correctamente y subido como enviado a nuestro email</div>';
+      contenido = "Fue enviado correctamente y subido como enviado a nuestro email";
     } else {
       contenido =
-        '<div class="alert alert-danger">Hubo un error al enviarlo<br/>' +
-        " Envio destino:" + resultado.envio_destinatario + "<br/>" +
-        "Subida a nuestro email:" + resultado.subido_enviados + "<br/></div>";
+        "Hubo un error al enviarlo. Envío destino: " + resultado.envio_destinatario +
+        ". Subida a nuestro email: " + resultado.subido_enviados;
     }
     abrirModal("Envio de email", contenido);
   });

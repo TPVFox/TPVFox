@@ -851,7 +851,7 @@ function margenCuerpoImpreso($cabecera)
 	// @ Objetivo:
 	// Decir a qué altura empieza el cuerpo de un impreso, para que no se monte sobre su cabecera.
 	// La cabecera se pinta en un PDF de prueba, como la pinta clases/imprimir.php, y se mira dónde termina.
-	// @ Parametro:
+	// @ Parametros:
 	// 	$cabecera -> (string) El html de la cabecera, el de montarHTMLimprimir().
 	// @ Devolvemos:
 	// 	(int) Los milímetros del margen superior: 56, el de siempre, o uno por debajo de la cabecera si es más larga.
@@ -1005,7 +1005,8 @@ function prepararAlbaranParaTicket($idAlbaran, $BDTpv, $tienda, $modelo)
 		$respuesta['cabecera1-datos'] = $tienda['direccion'];
 		$respuesta['cabecera2'] = "\nTeléfono:" . $tienda['telefono'] . "\n"
 			. str_repeat("=", 24) . "\n" . $titulo . "\n" . str_repeat("=", 24) . "\n";
-		$respuesta['cabecera2-datos'] = " id:" . $datos['idCliente'] . ' ' . (isset($cliente['Nombre']) ? $cliente['Nombre'] : '') . "\n"
+		$nombreCliente = isset($cliente['Nombre']) ? $cliente['Nombre'] : '';
+		$respuesta['cabecera2-datos'] = " id:" . $datos['idCliente'] . ' ' . $nombreCliente . "\n"
 			. 'Fecha:' . date_format(date_create($datos['Fecha']), 'd-m-Y') . ' Numero:' . $datos['Numalbcli'] . "\n"
 			. str_repeat("-", 42) . "\n";
 		$body = '';
@@ -1040,6 +1041,9 @@ function impresoraTicketDelUsuario($BDTpv, $idUsuario)
 {
 	// @ Objetivo:
 	// La impresora de tickets que el usuario tiene en la configuración del TPV.
+	// @ Parametros:
+	// 	$BDTpv -> La conexión.
+	// 	$idUsuario -> (int) El usuario de la sesión.
 	// @ Devolvemos:
 	// 	(array) La configuración del TPV del usuario: impresora_ticket, corte_tickets...
 	global $URLCom;
@@ -1092,6 +1096,10 @@ function htmlCabeceraAlbaranFactura($adjunto)
 {
 	// @ Objetivo:
 	// La fila de cabecera de un albarán entre las líneas de la factura: su número con su enlace, su fecha y su total.
+	// @ Parametros:
+	// 	$adjunto -> (array) El albarán adjunto a la factura.
+	// @ Devolvemos:
+	// 	(string) El html de la fila.
 	$fecha = '';
 	if (!empty($adjunto['fecha'])) {
 		$fecha = date_format(date_create($adjunto['fecha']), 'd-m-Y');
@@ -1136,6 +1144,12 @@ function numeroDocumentoVenta($dedonde, $idDocumento, $BDTpv)
 {
 	// @ Objetivo:
 	// El número de un pedido, un albarán o una factura, para el asunto del correo.
+	// @ Parametros:
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$idDocumento -> (int) Su identificador.
+	// 	$BDTpv -> La conexión.
+	// @ Devolvemos:
+	// 	(string) El número, o vacío si no está.
 	$respuesta = '';
 	if ($dedonde === 'pedido') {
 		$documento = (new PedidosVentas($BDTpv))->datosPedido(intval($idDocumento));
@@ -1154,6 +1168,10 @@ function textosCorreoDocumento($conf_defecto, $dedonde, $numero)
 {
 	// @ Objetivo:
 	// El asunto y el texto predefinidos del correo de un documento, de parametros.xml, con su número en el asunto.
+	// @ Parametros:
+	// 	$conf_defecto -> (array) La configuración de parametros.xml.
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$numero -> (string) El número del documento.
 	// @ Devolvemos:
 	// 	(array) asunto y body.
 	$respuesta = array('asunto' => '', 'body' => '');
@@ -1176,6 +1194,12 @@ function htmlFormularioEmail($destinatario, $conf_email, $id, $dedonde)
 	// @ Objetivo:
 	// La ventana para enviar un documento por correo, como la de compras: el destinatario fijo, y el asunto y el texto
 	// predefinidos, que se pueden cambiar.
+	// @ Parametros:
+	// 	$destinatario -> (string) El correo de la ficha del cliente.
+	// 	$conf_email -> (array) asunto y body.
+	// 	$id, $dedonde -> El documento.
+	// @ Devolvemos:
+	// 	(string) El html de la ventana.
 	$html = '   <div class="row">'
 		. '        <div class="col-md-12">'
 		. '            <div class="well well-sm">'
@@ -1204,7 +1228,7 @@ function htmlFormularioEmail($destinatario, $conf_email, $id, $dedonde)
 		. '                               <input name="id" type="hidden" value="' . intval($id) . '">'
 		. '                               <input name="dedonde" type="hidden" value="' . htmlspecialchars($dedonde, ENT_QUOTES) . '">'
 		. '                               <input name="pulsado" type="hidden" value="enviarEmail">'
-		. '                               <input type="button" class="btn btn-primary btn-lg" id="botonenviar" onclick="enviarCorreo(this)"  value="Enviar">'
+		. '                               <input type="button" class="btn btn-primary btn-lg" id="botonenviar" onclick="enviarCorreo()"  value="Enviar">'
 		. '                            </div>'
 		. '                        </div>'
 		. '                    </fieldset>'
@@ -1236,7 +1260,43 @@ function htmlCambioEstado($dedonde)
 		'
             </select>
             <button class="btn btn-primary" onclick="cambiarEstadoDocumentos(' . "'" . $dedonde . "'" . ')">Cambiar</button>
+            <p id="avisoCambioEstado" class="text-danger" hidden>Elige el nuevo estado.</p>
             </div>';
+	return $html;
+}
+
+function htmlPreguntaTemporales($ClaseVentas, $dedonde, $temporales)
+{
+	// @ Objetivo:
+	// La pregunta antes de cambiar el estado de documentos que se están editando, con su botón para cambiarlo igualmente.
+	// @ Parametros:
+	// 	$ClaseVentas -> La clase de ventas que monta el aviso.
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$temporales -> (array) Los documentos con un temporal abierto.
+	// @ Devolvemos:
+	// 	(string) El html de la pregunta.
+	$html = $ClaseVentas->montarAdvertencia('warning', 'Se están editando (tienen un temporal abierto): ' . implode(', ', $temporales) . '. ¿Cambiar también su estado?', 'OK')
+		. '<button type="button" class="btn btn-primary" onclick="cambiarEstadoDocumentos(' . "'" . $dedonde . "'" . ', 1)">Cambiar igualmente</button> '
+		. '<button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>';
+	return $html;
+}
+
+function htmlAvisoBajasRepetir($ClaseVentas, $bajas, $idTemporal)
+{
+	// @ Objetivo:
+	// El aviso de los productos de baja que entran desactivados al repetir un pedido, con el botón que abre el pedido.
+	// @ Parametros:
+	// 	$ClaseVentas -> La clase de ventas que monta el aviso.
+	// 	$bajas -> (array) Los nombres de los productos de baja.
+	// 	$idTemporal -> (int) El temporal del pedido repetido.
+	// @ Devolvemos:
+	// 	(string) El html del aviso.
+	$nombres = array();
+	foreach ($bajas as $baja) {
+		$nombres[] = htmlspecialchars($baja);
+	}
+	$html = $ClaseVentas->montarAdvertencia('warning', 'Estos productos están dados de baja y se han copiado desactivados:<br/>' . implode('<br/>', $nombres), 'OK')
+		. '<a class="btn btn-primary" href="./pedido.php?tActual=' . intval($idTemporal) . '">Abrir el pedido</a>';
 	return $html;
 }
 

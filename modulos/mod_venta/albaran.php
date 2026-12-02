@@ -493,28 +493,29 @@ $html_accion = '<span>' . $a . '</span>';
         // Botones avanzar y retroceder, como en la factura: solo al ver un albarán
         if ($idAlbaran > 0 && $accion == 'ver' && isset($datosAlbaran_guardada['Numalbcli'])) {
             $numeroAlbaran = intval($datosAlbaran_guardada['Numalbcli']);
-            $flechas = array(
-                array(0, 'anterior', 'Albarán Anterior', 'glyphicon-step-backward'),
-                array(0, 'siguiente', 'Albarán Siguiente', 'glyphicon-step-forward'),
-                array($idCliente, 'anterior', 'Albarán Anterior de este cliente', 'glyphicon-backward'),
-                array($idCliente, 'siguiente', 'Albarán Siguiente de este cliente', 'glyphicon-forward'),
-            );
             $botones = '';
-            foreach ($flechas as $i => $flecha) {
-                $id = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $flecha[0], $flecha[1]);
-                if (!is_array($id) && intval($id) > 0) {
-                    $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($id) . '&accion=ver" title="' . $flecha[2] . '">'
-                        . '<span class="glyphicon ' . $flecha[3] . '"></span></a> ';
-                }
-                if ($i == 0) {
-                    $botones .= ' Global ';
-                }
-                if ($i == 1) {
-                    $botones .= ' | ';
-                }
-                if ($i == 2) {
-                    $botones .= ' Cliente ';
-                }
+            $anteriorA = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, 0, 'anterior');
+            if (!is_array($anteriorA) && $anteriorA > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($anteriorA) . '&accion=ver" title="Albarán Anterior">'
+                    . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+            }
+            $botones .= ' Global ';
+            $siguienteA = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, 0, 'siguiente');
+            if (!is_array($siguienteA) && $siguienteA > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($siguienteA) . '&accion=ver" title="Albarán Siguiente">'
+                    . '<span class="glyphicon glyphicon-step-forward"></span></a> ';
+            }
+            $botones .= ' | ';
+            $anteriorC = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $idCliente, 'anterior');
+            if (!is_array($anteriorC) && $anteriorC > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($anteriorC) . '&accion=ver" title="Albarán Anterior de este cliente">'
+                    . '<span class="glyphicon glyphicon-backward"></span></a> ';
+            }
+            $botones .= ' Cliente ';
+            $siguienteC = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $idCliente, 'siguiente');
+            if (!is_array($siguienteC) && $siguienteC > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($siguienteC) . '&accion=ver" title="Albarán Siguiente de este cliente">'
+                    . '<span class="glyphicon glyphicon-forward"></span></a> ';
             }
             echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
                 . $botones

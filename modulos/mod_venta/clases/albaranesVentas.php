@@ -578,18 +578,19 @@ class AlbaranesVentas extends ClaseVentas
         // El albarán anterior o siguiente por su número, de todos o de un cliente, como en la factura.
         // @ Devolvemos:
         // (int) El identificador del albarán hallado, 0 si no hay, o el error de la consulta.
-        $sql = 'SELECT id FROM albclit ';
+        $sql = 'SELECT id FROM albclit WHERE ';
+        $params = array();
         if ($idCliente > 0) {
-            $sql .= ' where idCliente =' . intval($idCliente) . ' and ';
-        } else {
-            $sql .= ' where ';
+            $sql .= 'idCliente = ? AND ';
+            $params[] = intval($idCliente);
         }
         if ($tipo === 'anterior') {
-            $sql .= ' Numalbcli < ' . intval($numAlbaran) . ' order by Numalbcli desc limit 1';
+            $sql .= 'Numalbcli < ? ORDER BY Numalbcli DESC LIMIT 1';
         } else {
-            $sql .= ' Numalbcli > ' . intval($numAlbaran) . ' order by Numalbcli asc limit 1';
+            $sql .= 'Numalbcli > ? ORDER BY Numalbcli ASC LIMIT 1';
         }
-        $smt = $this->consulta($sql);
+        $params[] = intval($numAlbaran);
+        $smt = $this->consulta($sql, $params);
         if (gettype($smt) === 'array') {
             // Hubo error devolvemos array (error,consulta)
             $respuesta = $smt;
