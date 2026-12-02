@@ -47,28 +47,24 @@ class AcumuladoComprasTarea
 
     public function execute()
     {
-        // error_log('pasamos por execute() ------AcumuladoComprasTarea--------          '); // TRACE
-        // error_log('Tarea-> ' . ($this->tarea->getTareaCron())['id']); // TRACE
+        // @ Objetivo:
+        // Calcular y escribir el acumulado de compras por artículo y mes y el coste medio de cada artículo. Si falla
+        // la lectura o un lote, la tarea pasa a error.
         $this->tarea->updateEstado(MTareasCron::ESTADO_EN_PROCESO);
         $acumulados = $this->acumulado_compra->leer();
         if (isset($acumulados['error'])) {
-            // La lectura falló: la tarea pasa a error y no escribe nada
             error_log('AcumuladoComprasTarea: ' . json_encode($acumulados['error']));
             $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO);
-            return;
+        } else {
+            // Los meses que ya no tienen compras quedan a cero; los que tienen se escriben después
+            $this->acumulado_compra->ponerACeroSinCompras();
+            if ($this->volcarAcumulados($acumulados['datos'] ?? array())) {
+                $this->tarea->updateFechaEjecucion(($this->tarea->getTareaCron())['id']);
+            } else {
+                DiarioCron::log('Coste medio: falló la escritura de un lote', (int) ($this->tarea->getTareaCron())['id'], 'error');
+                $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO);
+            }
         }
-        // Sin compras, la lectura no trae filas: una lista vacía
-        $datos_acumulados = $acumulados['datos'] ?? [];
-        // Los meses que ya no tienen compras quedan a cero; los que tienen se escriben después
-        $this->acumulado_compra->ponerACeroSinCompras();
-        if (!$this->volcarAcumulados($datos_acumulados)) {
-            // Un lote no se pudo escribir: se deshizo, y la tarea pasa a error
-            DiarioCron::log('Coste medio: falló la escritura de un lote', (int) ($this->tarea->getTareaCron())['id'], 'error');
-            $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO);
-            return;
-        }
-        $this->tarea->updateFechaEjecucion(($this->tarea->getTareaCron())['id']);
-        //ejecutaFinTarea('AcumuladoComprasTarea');
     }
 
     public function volcarAcumulados(array $acumulados)
@@ -78,37 +74,40 @@ class AcumuladoComprasTarea
         // del anterior. El del último artículo, al acabar.
         // @ Devolvemos:
         // (bool) Si se escribió todo.
-        if (count($acumulados) === 0) {
-            return true;
-        }
-        $articulo = new alArticulos();
-        $suma_cantidad = 0;
-        $suma_coste = 0;
-        $idarticulo = $acumulados[0]['idarticulo'];
-        $acumulado_compra = $this->acumulado_compra;
-        $escribir = function ($acumulado) use ($articulo, $acumulado_compra, &$suma_cantidad, &$suma_coste, &$idarticulo) {
-            $bien = true;
-            if ($acumulado['idarticulo'] != $idarticulo) {
-                if ($suma_cantidad != 0) {
-                    //Grabar acumulado
-                    $bien = $articulo->update(['costepromedio' => $suma_coste / $suma_cantidad], ['IdArticulo = ' . $idarticulo]) !== false;
+        $bien = true;
+        if (count($acumulados) > 0) {
+            $articulo = new alArticulos();
+            $suma_cantidad = 0;
+            $suma_coste = 0;
+            $idarticulo = $acumulados[0]['idarticulo'];
+            $this->lotes->empezar();
+            foreach ($acumulados as $acumulado) {
+                if ($bien) {
+                    $this->lotes->antesDeEscribir();
+                    if ($acumulado['idarticulo'] != $idarticulo) {
+                        if ($suma_cantidad != 0) {
+                            $bien = $articulo->update(['costepromedio' => $suma_coste / $suma_cantidad], ['IdArticulo = ' . $idarticulo]) !== false;
+                        }
+                        $suma_cantidad = 0;
+                        $suma_coste = 0;
+                        $idarticulo = $acumulado['idarticulo'];
+                    }
+                    $suma_cantidad += $acumulado['cantidad'];
+                    $suma_coste += ($acumulado['costemedio'] * $acumulado['cantidad']);
+                    if ($bien) {
+                        $bien = $this->acumulado_compra->actualizar($acumulado) !== false;
+                    }
+                    if ($bien) {
+                        $this->lotes->escrita();
+                    }
                 }
-                //inicializar acumulado
-                $suma_cantidad = 0;
-                $suma_coste = 0;
-                $idarticulo = $acumulado['idarticulo'];
             }
-            $suma_cantidad += $acumulado['cantidad'];
-            $suma_coste += ($acumulado['costemedio'] * $acumulado['cantidad']);
-            return $bien && $acumulado_compra->actualizar($acumulado) !== false;
-        };
-        $bien = $this->lotes->escribir($acumulados, $escribir);
-        // El último artículo del recorrido no tiene siguiente: se graba al acabar
-        if ($bien && $suma_cantidad != 0) {
-            $coste = $suma_coste / $suma_cantidad;
-            $bien = $this->lotes->escribir(array($idarticulo), function ($id) use ($articulo, $coste) {
-                return $articulo->update(['costepromedio' => $coste], ['IdArticulo = ' . $id]) !== false;
-            });
+            // El último artículo del recorrido no tiene siguiente: se graba al acabar
+            if ($bien && $suma_cantidad != 0) {
+                $this->lotes->antesDeEscribir();
+                $bien = $articulo->update(['costepromedio' => $suma_coste / $suma_cantidad], ['IdArticulo = ' . $idarticulo]) !== false;
+            }
+            $this->lotes->terminar($bien);
         }
         return $bien;
     }

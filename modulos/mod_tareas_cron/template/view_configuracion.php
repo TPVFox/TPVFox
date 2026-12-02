@@ -13,7 +13,6 @@
         <div class="col-md-12 text-center">
             <h2>Configuración de las tareas</h2>
         </div>
-        <!-- Con la forma de la ficha de usuarios -->
         <form action="ConfiguracionTareas.php" method="POST" name="formConfiguracionTareas">
             <input type="hidden" name="accion" value="guardar" />
             <input type="hidden" name="testigo" value="<?php echo escapar($testigoConfiguracion); ?>" />
@@ -38,7 +37,7 @@
                     <label for="clave">Clave de la dirección:</label>
                     <input type="text" class="form-control" name="clave" id="clave" readonly value="<?php echo escapar($configuracion['clave']); ?>" />
                     <button type="button" name="nuevaClave" onclick="metodoClick('nueva-clave', this)"
-                        data-clave="<?php echo escapar($CConfiguracion->nuevaClave()); ?>">Nueva clave</button>
+                        data-clave="<?php echo escapar($claveNueva); ?>">Nueva clave</button>
                 </div>
                 <div class="col-md-6 form-group">
                     <label for="responsable">Responsable de las tareas:</label>
@@ -51,7 +50,7 @@
                 <div class="col-md-6 form-group">
                     <label for="interprete">Intérprete de PHP de las tareas:</label>
                     <input type="text" class="form-control" name="interprete" id="interprete" value="<?php echo escapar($configuracion['interprete']); ?>" />
-                    <small>Vacío, el de la instalación: <?php echo escapar($CConfiguracion->interpretePorDefecto()); ?></small>
+                    <small>Vacío, el de la instalación: <?php echo escapar($interpreteDefecto); ?></small>
                 </div>
             </div>
         </form>

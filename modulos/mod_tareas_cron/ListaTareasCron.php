@@ -54,6 +54,22 @@ $tareasAtencion = $CTareasCron->tareasCron()->getTareasQueRequierenAtencion();
 $disponibles = $CTareasCron->tareasDisponibles();
 $planificador = new TareasCron($URLCom);
 $ahora = date_create(date(FORMATO_FECHA_MYSQL));
+// Lo que enseña cada fila, preparado aquí: el período, qué tarea es, el estado y la próxima vez que le toca
+$filas = array();
+foreach ($tareasCron as $tareaCron) {
+    $descripcion = $tareaCron['nombre_clase'];
+    if (isset($disponibles[$tareaCron['nombre_clase']])) {
+        $descripcion = $disponibles[$tareaCron['nombre_clase']]['descripcion'];
+    }
+    $tareaCron['periodo'] = $tareaCron['cantidad_periodo'] . ' ' . $CTareasCron->tareasCron()->textoPeriodo($tareaCron['tipo_periodo']);
+    $tareaCron['descripcion'] = $descripcion;
+    $tareaCron['texto_estado'] = $CTareasCron->tareasCron()->textoEstado($tareaCron['estado']);
+    $tareaCron['proxima'] = proximaVez($planificador, $tareaCron, $ahora);
+    $filas[] = $tareaCron;
+}
+foreach ($tareasAtencion as $indice => $atencion) {
+    $tareasAtencion[$indice]['texto_estado'] = $CTareasCron->tareasCron()->textoEstado($atencion['estado']);
+}
 $puedeConfigurar = $puede['Configurar'];
 
 // El testigo de la lista, para borrar y ejecutar desde ella

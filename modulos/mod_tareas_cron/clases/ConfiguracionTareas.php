@@ -57,22 +57,24 @@ class ConfiguracionTareas extends TFModelo
         // @ Objetivo:
         // Guardar la configuración de la instalación: solo los datos que el módulo conoce.
         // El intérprete, una ruta completa o vacío: va a una orden del sistema
-        if (isset($configuracion['interprete']) && $configuracion['interprete'] !== '' && !preg_match('/^\/[A-Za-z0-9._\/+-]+$/', (string) $configuracion['interprete'])) {
-            return false;
+        $respuesta = false;
+        $interprete = isset($configuracion['interprete']) ? (string) $configuracion['interprete'] : '';
+        if ($interprete === '' || preg_match('/^\/[A-Za-z0-9._\/+-]+$/', $interprete)) {
+            $datos = array();
+            foreach ($this->porDefecto() as $clave => $valor) {
+                $datos[$clave] = isset($configuracion[$clave]) ? (string) $configuracion[$clave] : $valor;
+            }
+            $existe = $this->consulta('SELECT idusuario FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?', array(self::USUARIO_INSTALACION, self::MODULO));
+            if ($existe['datos']) {
+                $sql = 'UPDATE modulos_configuracion SET configuracion = ?, fecha = NOW() WHERE idusuario = ? AND nombre_modulo = ?';
+                $params = array(json_encode($datos), self::USUARIO_INSTALACION, self::MODULO);
+            } else {
+                $sql = 'INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (?, ?, ?, NOW())';
+                $params = array(self::USUARIO_INSTALACION, self::MODULO, json_encode($datos));
+            }
+            $respuesta = $this->consultaDML($sql, $params);
         }
-        $datos = array();
-        foreach ($this->porDefecto() as $clave => $valor) {
-            $datos[$clave] = isset($configuracion[$clave]) ? (string) $configuracion[$clave] : $valor;
-        }
-        $existe = $this->consulta('SELECT idusuario FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?', array(self::USUARIO_INSTALACION, self::MODULO));
-        if ($existe['datos']) {
-            $sql = 'UPDATE modulos_configuracion SET configuracion = ?, fecha = NOW() WHERE idusuario = ? AND nombre_modulo = ?';
-            $params = array(json_encode($datos), self::USUARIO_INSTALACION, self::MODULO);
-        } else {
-            $sql = 'INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (?, ?, ?, NOW())';
-            $params = array(self::USUARIO_INSTALACION, self::MODULO, json_encode($datos));
-        }
-        return $this->consultaDML($sql, $params);
+        return $respuesta;
     }
 
     public function interprete()

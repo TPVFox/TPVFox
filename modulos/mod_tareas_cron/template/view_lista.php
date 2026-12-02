@@ -16,6 +16,22 @@
             echo $CTareasCron->montarAdvertencia('danger', implode('<br/>', $resultado[0]), 'OK');
         }
         ?>
+        <!-- El aviso de Ejecutar, que llega montado; y el recuadro si la petición no llega a responder -->
+        <div id="avisoEjecucion" hidden></div>
+        <div id="falloEjecucion" class="alert alert-danger" hidden></div>
+        <!-- Lo que enseña la ventana de avisos y la confirmación del borrado, y el formulario del borrado -->
+        <div id="textoUnaTarea" hidden><p>Que tarea tienes seleccionada? Solo puedes tener una seleccionada</p></div>
+        <div id="textoSoloActivas" hidden><p>Solo se pueden ejecutar las tareas activas.</p></div>
+        <div id="confirmarBorrado" hidden>
+            <p>Eliminar la tarea <strong class="nombreTarea"></strong>.</p>
+            <button type="button" class="btn btn-danger" onclick="metodoClick('confirmarEliminar')">Eliminar</button>
+            <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
+        </div>
+        <form id="formEliminar" method="post" action="ListaTareasCron.php" hidden>
+            <input type="hidden" name="accion" value="eliminar" />
+            <input type="hidden" name="tareaid" id="eliminarTareaid" value="" />
+            <input type="hidden" name="testigo" id="eliminarTestigo" value="" />
+        </form>
         <div class="row">
             <div class="col-md-12 text-center">
                 <h2> Listados de tareas </h2>
@@ -52,7 +68,7 @@
                             <?php foreach ($tareasAtencion as $atencion) { ?>
                                 <tr>
                                     <td><a href="./TareaCron.php?accion=ver&tarea=<?php echo (int) $atencion['id']; ?>"><?php echo escapar($atencion['nombre']); ?></a></td>
-                                    <td><?php echo escapar($CTareasCron->tareasCron()->textoEstado($atencion['estado'])); ?></td>
+                                    <td><?php echo escapar($atencion['texto_estado']); ?></td>
                                 </tr>
                             <?php } ?>
                         </tbody>
@@ -82,17 +98,17 @@
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($tareasCron as $tareaCron) { ?>
+                        <?php foreach ($filas as $tareaCron) { ?>
                             <tr>
                                 <td><input class="Check" type="checkbox" name="check_<?php echo (int) $tareaCron['id']; ?>" value="<?php echo (int) $tareaCron['id']; ?>"
                                         data-estado="<?php echo (int) $tareaCron['estado']; ?>" data-nombre="<?php echo escapar($tareaCron['nombre']); ?>"></td>
                                 <td><?php echo escapar($tareaCron['nombre']); ?></td>
-                                <td><?php echo escapar($tareaCron['cantidad_periodo']); ?> <?php echo escapar($CTareasCron->tareasCron()->textoPeriodo($tareaCron['tipo_periodo'])); ?></td>
-                                <td><?php echo escapar(isset($disponibles[$tareaCron['nombre_clase']]) ? $disponibles[$tareaCron['nombre_clase']]['descripcion'] : $tareaCron['nombre_clase']); ?></td>
+                                <td><?php echo escapar($tareaCron['periodo']); ?></td>
+                                <td><?php echo escapar($tareaCron['descripcion']); ?></td>
                                 <td><?php echo date_format(date_create($tareaCron['inicio_ejecucion']), 'd/m/Y'); ?></td>
                                 <td><?php echo escapar($tareaCron['ultima_ejecucion']); ?></td>
-                                <td><?php echo escapar($CTareasCron->tareasCron()->textoEstado($tareaCron['estado'])); ?></td>
-                                <td><?php echo escapar(proximaVez($planificador, $tareaCron, $ahora)); ?></td>
+                                <td><?php echo escapar($tareaCron['texto_estado']); ?></td>
+                                <td><?php echo escapar($tareaCron['proxima']); ?></td>
                                 <td><?php echo escapar($tareaCron['activada_por'] ?? ''); ?></td>
                             </tr>
                         <?php } ?>
@@ -102,7 +118,7 @@
         </div>
     </div>
     <?php
-    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
     include $URLCom . '/plugins/modal/ventanaModal.php';
     ?>
     <script src="funciones.js?v=<?php echo filemtime(__DIR__ . '/../funciones.js'); ?>"></script>

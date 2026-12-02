@@ -59,51 +59,61 @@ class CTareasCron
         // Los valores de los campos de la tarea elegida, validados según su tipo. Los de otras tareas no se miran.
         // @ Devolvemos:
         // array(nombre => valor), o null si la clase no está entre las disponibles; los errores, en $errores.
+        $valores = null;
         $disponibles = $this->tareasDisponibles();
-        if (!isset($disponibles[$clase])) {
-            return null;
-        }
-        $valores = array();
-        foreach ($disponibles[$clase]['campos'] as $campo) {
-            $nombre = $campo['nombre'];
-            $valor = isset($recibidos[$nombre]) ? $recibidos[$nombre] : (isset($campo['defecto']) ? $campo['defecto'] : null);
-            $opciones = array_map('strval', isset($campo['opciones']) ? $campo['opciones'] : array());
-            switch ($campo['tipo']) {
-                case 'numero':
-                case 'usuario':
-                    if ($valor === null || $valor === '') {
-                        $valor = null;
-                    } elseif (!preg_match('/^-?[0-9]+$/', (string) $valor)) {
-                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': sólo números, por favor';
-                    } else {
-                        $valor = (int) $valor;
+        if (isset($disponibles[$clase])) {
+            $valores = array();
+            foreach ($disponibles[$clase]['campos'] as $campo) {
+                $nombre = $campo['nombre'];
+                $valor = null;
+                if (isset($recibidos[$nombre])) {
+                    $valor = $recibidos[$nombre];
+                } elseif (isset($campo['defecto'])) {
+                    $valor = $campo['defecto'];
+                }
+                $opciones = array();
+                if (isset($campo['opciones'])) {
+                    foreach ($campo['opciones'] as $opcion) {
+                        $opciones[] = (string) $opcion;
                     }
-                    break;
-                case 'casilla':
-                    $valor = !empty($valor);
-                    break;
-                case 'fecha':
-                    if ($valor !== null && $valor !== '' && !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', (string) $valor)) {
-                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': fecha no válida';
-                    }
-                    break;
-                case 'lista':
-                    if ($valor !== null && $valor !== '' && !in_array((string) $valor, $opciones, true)) {
-                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': no es una de las opciones';
-                    }
-                    break;
-                case 'varios':
-                    $valor = is_array($valor) ? array_values($valor) : array();
-                    foreach ($valor as $elegido) {
-                        if (!in_array((string) $elegido, $opciones, true)) {
+                }
+                switch ($campo['tipo']) {
+                    case 'numero':
+                    case 'usuario':
+                        if ($valor === null || $valor === '') {
+                            $valor = null;
+                        } elseif (!preg_match('/^-?[0-9]+$/', (string) $valor)) {
+                            $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': sólo números, por favor';
+                        } else {
+                            $valor = (int) $valor;
+                        }
+                        break;
+                    case 'casilla':
+                        $valor = !empty($valor);
+                        break;
+                    case 'fecha':
+                        if ($valor !== null && $valor !== '' && !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', (string) $valor)) {
+                            $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': fecha no válida';
+                        }
+                        break;
+                    case 'lista':
+                        if ($valor !== null && $valor !== '' && !in_array((string) $valor, $opciones, true)) {
                             $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': no es una de las opciones';
                         }
-                    }
-                    break;
-                default:
-                    $valor = $valor === null ? '' : (string) $valor;
+                        break;
+                    case 'varios':
+                        $valor = is_array($valor) ? array_values($valor) : array();
+                        foreach ($valor as $elegido) {
+                            if (!in_array((string) $elegido, $opciones, true)) {
+                                $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': no es una de las opciones';
+                            }
+                        }
+                        break;
+                    default:
+                        $valor = $valor === null ? '' : (string) $valor;
+                }
+                $valores[$nombre] = $valor;
             }
-            $valores[$nombre] = $valor;
         }
         return $valores;
     }

@@ -53,47 +53,61 @@ class AvisosPorFechaTarea
         if (!is_array($parametros) || !isset($parametros['documento'], self::DOCUMENTOS[$parametros['documento']])) {
             DiarioCron::log('Avisos por fecha: la tarea no tiene un documento válido', $id, 'error');
             $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO, $id);
-            return;
+        } else {
+            $origen = self::DOCUMENTOS[$parametros['documento']][0];
+            $vista = self::DOCUMENTOS[$parametros['documento']][1];
+            $this->delDocumento = self::DOCUMENTOS[$parametros['documento']][2];
+            $estados = array();
+            if (isset($parametros['estados']) && is_array($parametros['estados'])) {
+                $estados = $parametros['estados'];
+            }
+            $dias = isset($parametros['dias']) ? (int) $parametros['dias'] : 0;
+            // La ventana: desde la última ejecución, pero nunca antes de la activación
+            $desde = max((string) $tarea['ultima_ejecucion'], (string) $tarea['fecha_activacion']);
+            if ($desde !== '' && count($estados) > 0) {
+                $documentos = $this->avisos->documentosQueTocan(ClaseIncidencia::DOCUMENTOS[$origen][$vista], $estados, $dias, $desde, date(FORMATO_FECHA_MYSQL));
+                if (isset($documentos['error'])) {
+                    error_log('AvisosPorFechaTarea: ' . json_encode($documentos['error']));
+                    $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO, $id);
+                } else {
+                    $this->avisarDocumentos($tarea, $parametros, $origen, $vista, $documentos['datos'] ?? array());
+                }
+            }
         }
-        [$origen, $vista] = self::DOCUMENTOS[$parametros['documento']];
-        $this->delDocumento = self::DOCUMENTOS[$parametros['documento']][2];
-        $documento = ClaseIncidencia::DOCUMENTOS[$origen][$vista];
-        $estados = isset($parametros['estados']) && is_array($parametros['estados']) ? $parametros['estados'] : array();
-        $dias = isset($parametros['dias']) ? (int) $parametros['dias'] : 0;
+    }
 
-        // La ventana: desde la última ejecución, pero nunca antes de la activación
-        $desde = max((string) $tarea['ultima_ejecucion'], (string) $tarea['fecha_activacion']);
-        $ahora = date(FORMATO_FECHA_MYSQL);
-        if ($desde === '' || count($estados) === 0) {
-            return;
-        }
-        $documentos = $this->avisos->documentosQueTocan($documento, $estados, $dias, $desde, $ahora);
-        if (isset($documentos['error'])) {
-            error_log('AvisosPorFechaTarea: ' . json_encode($documentos['error']));
-            $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO, $id);
-            return;
-        }
-
-        // El responsable, si sigue activo; si no, el de las tareas, y el texto lo dice. Firma quien la activó.
+    public function avisarDocumentos($tarea, $parametros, $origen, $vista, $documentos)
+    {
+        // @ Objetivo:
+        // Avisar de cada documento. El responsable, si sigue activo; si no, el de las tareas, y el texto lo dice.
+        // Firma quien la activó. Un documento que falla se anota en el diario y se sigue con los demás.
+        // @ Parametros:
+        // $tarea -> (array) La fila de la tarea.
+        // $parametros -> (array) Sus valores.
+        // $origen, $vista -> (string) El documento, como en las incidencias.
+        // $documentos -> (array) Los documentos a los que les toca.
+        $id = (int) $tarea['id'];
         $nota = '';
         $responsable = isset($parametros['responsable']) ? (int) $parametros['responsable'] : 0;
         if (!$this->tarea->usuarioActivo($responsable)) {
             $configuracion = (new ConfiguracionTareas())->leer();
-            $responsable = $this->tarea->usuarioActivo((int) $configuracion['responsable']) ? (int) $configuracion['responsable'] : 1;
+            $responsable = 1;
+            if ($this->tarea->usuarioActivo((int) $configuracion['responsable'])) {
+                $responsable = (int) $configuracion['responsable'];
+            }
             $nota = ' (el responsable del aviso está de baja)';
         }
         $firma = (int) $tarea['id_usuario_activa'];
         if (!$this->tarea->usuarioActivo($firma)) {
             $firma = 1;
         }
-
         $incidencia = new ClaseIncidencia($this->tarea->conexion());
-        foreach ($documentos['datos'] ?? array() as $fila) {
-            try {
-                $this->avisar($incidencia, $tarea, $origen, $vista, $fila, (string) ($parametros['texto'] ?? ''), $nota, $responsable, $firma);
-            } catch (\Throwable $e) {
-                error_log('AvisosPorFechaTarea: ' . $e->getMessage());
-                DiarioCron::log('Avisos por fecha: no se pudo avisar del documento ' . $fila['id'] . ': ' . $e->getMessage(), $id, 'error');
+        $texto = isset($parametros['texto']) ? (string) $parametros['texto'] : '';
+        foreach ($documentos as $fila) {
+            $aviso = $this->avisar($incidencia, $tarea, $origen, $vista, $fila, $texto, $nota, $responsable, $firma);
+            if (isset($aviso['error'])) {
+                error_log('AvisosPorFechaTarea: ' . $aviso['error']);
+                DiarioCron::log('Avisos por fecha: no se pudo avisar del documento ' . $fila['id'] . ': ' . $aviso['error'], $id, 'error');
             }
         }
     }
@@ -104,6 +118,9 @@ class AvisosPorFechaTarea
         // La incidencia de un documento: la nueva, para el responsable, y el paso que la adjunta al documento, con
         // la tarea y la fecha avisada en sus datos. Si ya tiene una de esta tarea y su fecha cambió, un paso en
         // ella que lo dice, sin cambiar su responsable ni su estado.
+        // @ Devolvemos:
+        // array vacío, o con 'error' si no se pudo.
+        $respuesta = array();
         $id = (int) $tarea['id'];
         $avisado = null;
         foreach ($incidencia->incidenciasAdjuntas($fila['id'], $origen, $vista) as $paso) {
@@ -116,33 +133,32 @@ class AvisosPorFechaTarea
                 }
             }
         }
-        if ($avisado !== null) {
-            if ($avisado['fechaDocumento'] !== (string) $fila['fecha']) {
-                $mensaje = 'La fecha ' . $this->delDocumento . ' ha cambiado del ' . date('d-m-Y', strtotime($avisado['fechaDocumento']))
-                    . ' al ' . date('d-m-Y', strtotime($fila['fecha']));
-                $estado = (string) array_search($avisado['estadoActual'], ClaseIncidencia::ESTADOS, true);
-                $datos = json_encode(array('vista' => $vista, 'idReal' => (string) $fila['id'], 'tarea' => $id, 'fechaDocumento' => $fila['fecha']));
-                $cambio = $incidencia->addIncidencia($origen, $datos, $mensaje, $estado, (int) $avisado['num_incidencia'], false, $firma);
-                if (isset($cambio['error'])) {
-                    throw new \RuntimeException('no se anotó el cambio de fecha en la incidencia ' . $avisado['num_incidencia']);
+        $datos = json_encode(array('vista' => $vista, 'idReal' => (string) $fila['id'], 'tarea' => $id, 'fechaDocumento' => $fila['fecha']));
+        if ($avisado !== null && $avisado['fechaDocumento'] !== (string) $fila['fecha']) {
+            $mensaje = 'La fecha ' . $this->delDocumento . ' ha cambiado del ' . date('d-m-Y', strtotime($avisado['fechaDocumento']))
+                . ' al ' . date('d-m-Y', strtotime($fila['fecha']));
+            $estado = (string) array_search($avisado['estadoActual'], ClaseIncidencia::ESTADOS, true);
+            $cambio = $incidencia->addIncidencia($origen, $datos, $mensaje, $estado, (int) $avisado['num_incidencia'], false, $firma);
+            if (isset($cambio['error'])) {
+                $respuesta['error'] = 'no se anotó el cambio de fecha en la incidencia ' . $avisado['num_incidencia'];
+            }
+        } elseif ($avisado === null) {
+            $mensaje = str_replace(
+                array('{número}', '{cliente}', '{proveedor}', '{fecha}'),
+                array((string) $fila['numero'], (string) $fila['tercero'], (string) $fila['tercero'], date('d-m-Y', strtotime($fila['fecha']))),
+                $texto
+            ) . $nota;
+            $alta = $incidencia->addIncidencia('mod_tareas_cron', json_encode(array('usuarioSelec' => (string) $responsable)), $mensaje, '0', 0, false, $firma);
+            if (isset($alta['error'])) {
+                $respuesta['error'] = 'no se creó la incidencia';
+            } else {
+                $paso = $incidencia->datosIncidencia($alta['id']);
+                $adjunto = $incidencia->addIncidencia($origen, $datos, 'Aviso de la tarea ' . $tarea['nombre'], '0', (int) $paso['num_incidencia'], false, $firma);
+                if (isset($adjunto['error'])) {
+                    $respuesta['error'] = 'no se adjuntó la incidencia ' . $paso['num_incidencia'];
                 }
             }
-            return;
         }
-        $mensaje = str_replace(
-            array('{número}', '{cliente}', '{proveedor}', '{fecha}'),
-            array((string) $fila['numero'], (string) $fila['tercero'], (string) $fila['tercero'], date('d-m-Y', strtotime($fila['fecha']))),
-            $texto
-        ) . $nota;
-        $alta = $incidencia->addIncidencia('mod_tareas_cron', json_encode(array('usuarioSelec' => (string) $responsable)), $mensaje, '0', 0, false, $firma);
-        if (isset($alta['error'])) {
-            throw new \RuntimeException('no se creó la incidencia');
-        }
-        $paso = $incidencia->datosIncidencia($alta['id']);
-        $datos = json_encode(array('vista' => $vista, 'idReal' => (string) $fila['id'], 'tarea' => $id, 'fechaDocumento' => $fila['fecha']));
-        $adjunto = $incidencia->addIncidencia($origen, $datos, 'Aviso de la tarea ' . $tarea['nombre'], '0', (int) $paso['num_incidencia'], false, $firma);
-        if (isset($adjunto['error'])) {
-            throw new \RuntimeException('no se adjuntó la incidencia ' . $paso['num_incidencia']);
-        }
+        return $respuesta;
     }
 }

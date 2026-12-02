@@ -66,7 +66,12 @@ function htmlCampoTarea($clase, $campo, $valor, $usuarios)
             break;
         case 'varios':
             $html = $etiqueta;
-            $elegidos = is_array($valor) ? array_map('strval', $valor) : array();
+            $elegidos = array();
+            if (is_array($valor)) {
+                foreach ($valor as $elegido) {
+                    $elegidos[] = (string) $elegido;
+                }
+            }
             foreach ($opciones as $opcion) {
                 $html .= '<label><input type="checkbox" name="' . escapar($nombre) . '[]" value="' . escapar($opcion) . '" ' . (in_array((string) $opcion, $elegidos, true) ? 'checked' : '') . ' /> ' . escapar($opcion) . '</label> ';
             }
@@ -115,12 +120,22 @@ function htmlTareaDeLaFicha($disponibles, $claseElegida, $valoresGuardados, $usu
         $html .= '<option value="' . escapar($clase) . '" data-descripcion="' . escapar($tarea['descripcion']) . '" ' . ($clase === $claseElegida ? 'selected' : '') . '>' . escapar(nombreDeLaTarea($clase)) . '</option>';
     }
     $html .= '</select>';
-    $descripcion = isset($disponibles[$claseElegida]) ? $disponibles[$claseElegida]['descripcion'] : ($claseElegida !== '' ? 'Esta tarea ya no está en el programa.' : '');
+    $descripcion = '';
+    if (isset($disponibles[$claseElegida])) {
+        $descripcion = $disponibles[$claseElegida]['descripcion'];
+    } elseif ($claseElegida !== '') {
+        $descripcion = 'Esta tarea ya no está en el programa.';
+    }
     $html .= '<p id="descripcion_tarea" class="help-block">' . escapar($descripcion) . '</p>';
     foreach ($disponibles as $clase => $tarea) {
         $html .= '<div class="camposTarea" data-clase="' . escapar($clase) . '" ' . ($clase === $claseElegida ? '' : 'hidden') . '>';
         foreach ($tarea['campos'] as $campo) {
-            $valor = $clase === $claseElegida && array_key_exists($campo['nombre'], $valoresGuardados) ? $valoresGuardados[$campo['nombre']] : (isset($campo['defecto']) ? $campo['defecto'] : '');
+            $valor = '';
+            if ($clase === $claseElegida && array_key_exists($campo['nombre'], $valoresGuardados)) {
+                $valor = $valoresGuardados[$campo['nombre']];
+            } elseif (isset($campo['defecto'])) {
+                $valor = $campo['defecto'];
+            }
             $html .= htmlCampoTarea($clase, $campo, $valor, $usuarios);
         }
         $html .= '</div>';

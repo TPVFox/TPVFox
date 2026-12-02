@@ -13,9 +13,6 @@
         foreach ($errores as $error) {
             echo $CTareasCron->montarAdvertencia($error['tipo'], escapar($error['mensaje']), 'OK');
         }
-        $estadoActual = (int) $tarea['estado'];
-        $textoEstado = $CTareasCron->tareasCron->textoEstado($estadoActual);
-        $descripcion = isset($disponibles[$tarea['nombre_clase']]) ? $disponibles[$tarea['nombre_clase']]['descripcion'] : '';
         ?>
         <div class="col-md-12 text-center">
             <h2><?php echo escapar($mensaje_cabecera); ?></h2>
@@ -29,25 +26,24 @@
             </div>
             <div class="col-md-12" id="verTarea">
                 <div class="col-md-6"><strong>Nombre:</strong> <?php echo escapar($tarea['nombre']); ?></div>
-                <div class="col-md-6"><strong>Período:</strong> <?php echo escapar($tarea['cantidad_periodo']); ?> <?php echo escapar($CTareasCron->tareasCron->textoPeriodo($tarea['tipo_periodo'])); ?></div>
+                <div class="col-md-6"><strong>Período:</strong> <?php echo escapar($textoPeriodo); ?></div>
                 <div class="col-md-6"><strong>Inicio:</strong> <?php echo $inicio ? escapar($inicio->format('d-m-Y H:i')) : ''; ?></div>
                 <div class="col-md-6"><strong>Tiempo máximo:</strong> <?php echo escapar($tarea['tiempo_maximo']); ?> minutos</div>
                 <div class="col-md-6"><strong>Estado:</strong> <?php echo escapar($textoEstado); ?></div>
                 <div class="col-md-6"><strong>Próxima:</strong> <?php echo escapar($proxima); ?></div>
-                <div class="col-md-12"><strong>Tarea:</strong> <?php echo escapar(nombreDeLaTarea($tarea['nombre_clase'])); ?>. <?php echo escapar($descripcion !== '' ? $descripcion : 'Esta tarea ya no está en el programa.'); ?></div>
-                <?php
-                if (isset($disponibles[$tarea['nombre_clase']])) {
-                    foreach ($disponibles[$tarea['nombre_clase']]['campos'] as $campo) {
-                        $valor = array_key_exists($campo['nombre'], $valoresGuardados) ? $valoresGuardados[$campo['nombre']] : '';
-                        echo '<div class="col-md-6"><strong>' . escapar($campo['etiqueta']) . ':</strong> ' . escapar(textoValorCampo($campo, $valor, $usuarios)) . '</div>';
-                    }
-                }
-                ?>
+                <div class="col-md-12"><strong>Tarea:</strong> <?php echo escapar(nombreDeLaTarea($tarea['nombre_clase'])); ?>. <?php echo escapar($descripcion); ?></div>
+                <?php foreach ($camposVer as $campoVer) { ?>
+                    <div class="col-md-6"><strong><?php echo escapar($campoVer['etiqueta']); ?>:</strong> <?php echo escapar($campoVer['texto']); ?></div>
+                <?php } ?>
                 <div class="col-md-12"><strong>Activada por:</strong> <?php echo escapar($activadaPor); ?>
-                    <?php echo !empty($tarea['fecha_activacion']) ? 'el ' . escapar(date_format(date_create($tarea['fecha_activacion']), 'd-m-Y H:i')) : ''; ?></div>
+                    <?php if ($activadaEl !== '') { ?>el <?php echo escapar($activadaEl); ?><?php } ?></div>
             </div>
         <?php } else { ?>
-            <!-- La ficha, con el formato de usuarios -->
+            <div id="confirmarCambioDeTarea" hidden>
+                <p>Ha cambiado la tarea: los datos de la anterior se descartarán.</p>
+                <button type="button" class="btn btn-primary" onclick="metodoClick('guardarIgualmente')">Guardar igualmente</button>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
+            </div>
             <form action="TareaCron.php?accion=guardar" method="POST" name="formTareaCron">
                 <div class="col-md-12">
                     <a class="text-right" href="./ListaTareasCron.php">Volver Atrás</a>
@@ -114,6 +110,10 @@
             </form>
         <?php } ?>
     </div>
+    <?php
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
+    include $URLCom . '/plugins/modal/ventanaModal.php';
+    ?>
     <script src="funciones.js?v=<?php echo filemtime(__DIR__ . '/../funciones.js'); ?>"></script>
 </body>
 

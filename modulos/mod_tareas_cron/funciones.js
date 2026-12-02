@@ -22,10 +22,12 @@ function botonEjecutarCron(tareaid) {
     },
     error: function (request, textStatus, error) {
       guardarTestigo(request);
-      // Sin permiso o con la petición fallida: el motivo, en la lista
-      var errores = request.responseJSON;
-      var mensaje = errores && errores.error ? errores.error : "AJAX error: " + textStatus + " : " + error;
-      avisoEjecucion({ error: 1, mensaje: mensaje });
+      // Sin permiso o sin testigo, tareas.php responde con su aviso; si no llegó a responder, el motivo
+      var resultado = request.responseJSON;
+      if (!resultado) {
+        resultado = { error: 1, mensaje: "AJAX error: " + textStatus + " : " + error };
+      }
+      avisoEjecucion(resultado);
     },
   });
 }
@@ -42,27 +44,33 @@ function guardarTestigo(request) {
 
 function avisoEjecucion(resultado) {
   // @ Objetivo:
-  //  Enseñar en la lista cómo acabó la ejecución pedida: el mensaje de tareas.php, en rojo si es un error.
-  var mensaje = resultado.mensaje ? resultado.mensaje : "No se encontró la tarea.";
-  var tipo = resultado.error === 0 ? "success" : "danger";
-  console.log("Resultado de la ejecución: " + mensaje);
-  $("#avisoEjecucion").remove();
-  var aviso = $("<div>", { id: "avisoEjecucion", class: "alert alert-" + tipo });
-  aviso.text(mensaje);
-  $(".container").first().prepend(aviso);
+  //  Enseñar en la lista cómo acabó la ejecución pedida: el aviso que monta tareas.php o, si la petición no llegó a
+  //  responder, su mensaje en el recuadro de la lista.
+  console.log("Resultado de la ejecución: " + resultado.mensaje);
+  $("#avisoEjecucion").attr("hidden", true);
+  $("#falloEjecucion").attr("hidden", true);
+  if (resultado.aviso) {
+    $("#avisoEjecucion").html(resultado.aviso).removeAttr("hidden");
+  } else {
+    $("#falloEjecucion").text(resultado.mensaje ? resultado.mensaje : "No se encontró la tarea.").removeAttr("hidden");
+  }
 }
 
 function eliminarTarea(tareaid, tareanombre) {
-  if (confirm("Eliminar tarea " + tareaid + ": " + tareanombre)) {
-    // El borrado va por POST: una simple dirección no borra nada
-    console.log("Eliminar tarea por POST: " + tareaid);
-    var formulario = $("<form>", { method: "post", action: "ListaTareasCron.php" });
-    formulario.append($("<input>", { type: "hidden", name: "accion", value: "eliminar" }));
-    formulario.append($("<input>", { type: "hidden", name: "tareaid", value: tareaid }));
-    formulario.append($("<input>", { type: "hidden", name: "testigo", value: $("#testigoLista").val() }));
-    $("body").append(formulario);
-    formulario.submit();
-  }
+  // @ Objetivo:
+  //  Pedir confirmación del borrado en la ventana de avisos; el borrado lo envía su botón.
+  console.log("Confirmar el borrado de la tarea: " + tareaid);
+  $("#eliminarTareaid").val(tareaid);
+  $("#confirmarBorrado .nombreTarea").text(tareaid + ": " + tareanombre);
+  abrirModal("Eliminar tarea", $("#confirmarBorrado").html());
+}
+
+function enviarBorrado() {
+  // @ Objetivo:
+  //  Enviar el borrado confirmado, por POST y con el testigo de la lista: una simple dirección no borra nada.
+  console.log("Eliminar tarea por POST: " + $("#eliminarTareaid").val());
+  $("#eliminarTestigo").val($("#testigoLista").val());
+  $("#formEliminar").submit();
 }
 
 function tareaMarcada() {
@@ -71,7 +79,7 @@ function tareaMarcada() {
   var checkID = leerChecked("Check");
   var respuesta = null;
   if (checkID.length > 1 || checkID.length === 0) {
-    alert("Que tarea tienes seleccionada? \n Solo puedes tener una seleccionada");
+    abrirModal("Tareas", $("#textoUnaTarea").html());
   } else {
     respuesta = $(checkID[0]);
   }
@@ -91,10 +99,14 @@ function elegirTarea() {
 function confirmarCambioDeTarea() {
   // @ Objetivo:
   //  Avisar antes de guardar si se cambió la tarea de una ficha que ya tenía datos: los de la anterior se descartan.
+  //  Se pregunta en la ventana de avisos; su botón vuelve a enviar la ficha ya confirmada.
   var selector = $("#nombre_clase");
+  var formulario = $('form[name="formTareaCron"]');
   var respuesta = true;
-  if (selector.length && selector.data("con-valores") == 1 && selector.val() !== String(selector.data("guardada"))) {
-    respuesta = confirm("Ha cambiado la tarea: los datos de la anterior se descartarán. ¿Guardar igualmente?");
+  if (formulario.data("confirmado") != 1 && selector.length && selector.data("con-valores") == 1 && selector.val() !== String(selector.data("guardada"))) {
+    console.log("Cambio de tarea: se pide confirmación");
+    abrirModal("Guardar la tarea", $("#confirmarCambioDeTarea").html());
+    respuesta = false;
   }
   return respuesta;
 }
@@ -130,7 +142,7 @@ function metodoClick(pulsado, objeto) {
       marcada = tareaMarcada();
       if (marcada) {
         if (marcada.data("estado") != 1) {
-          alert("Solo se pueden ejecutar las tareas activas.");
+          abrirModal("Ejecutar", $("#textoSoloActivas").html());
         } else {
           botonEjecutarCron(marcada.val());
         }
@@ -141,6 +153,13 @@ function metodoClick(pulsado, objeto) {
       if (marcada) {
         eliminarTarea(marcada.val(), marcada.data("nombre"));
       }
+      break;
+    case "confirmarEliminar":
+      enviarBorrado();
+      break;
+    case "guardarIgualmente":
+      // Confirmado en la ventana de avisos: se guarda la ficha aunque cambió la tarea
+      $('form[name="formTareaCron"]').data("confirmado", 1).submit();
       break;
     case "nueva-clave":
       // La clave nueva la trae el botón; queda guardada al pulsar Guardar

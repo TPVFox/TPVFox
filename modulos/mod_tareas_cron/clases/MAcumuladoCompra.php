@@ -23,7 +23,7 @@ class MAcumuladoCompra extends TFModelo
     public function ponerACeroSinCompras()
     {
         // Los meses del acumulado que ya no tienen líneas de compra, a cero
-        $sql = 'UPDATE ' . $this->tabla . ' AS acumulado SET acumulado.cantidad = 0, acumulado.costemedio = 0, acumulado.update_at = "' . date(FORMATO_FECHA_MYSQL) . '"'
+        $sql = 'UPDATE ' . $this->tabla . ' AS acumulado SET acumulado.cantidad = 0, acumulado.costemedio = 0, acumulado.update_at = NOW()'
             . ' WHERE NOT EXISTS (SELECT 1 FROM `albprolinea` AS lineas INNER JOIN albprot AS albaranes ON (albaranes.id = lineas.idalbpro)'
             . ' WHERE lineas.idArticulo = acumulado.idArticulo AND YEAR(albaranes.Fecha) = acumulado.year AND MONTH(albaranes.Fecha) = acumulado.month)';
         return $this->consultaDML($sql);
@@ -41,14 +41,19 @@ class MAcumuladoCompra extends TFModelo
         $datos = $this->desglosaNoDatosPorNombre($acumulado, ['year', 'month', 'idarticulo']);
         $datos['update_at'] = date(FORMATO_FECHA_MYSQL);
         // Como insertOrUpdate(), pero devolviendo lo que hizo la escritura: false si falló
-        $existe = $this->consulta('SELECT count(id) as contador FROM ' . $this->tabla . ' WHERE ' . $this->arrayToStringCondicion($datosKey));
-        if (isset($existe['error']) || !$existe['datos']) {
-            return false;
+        $respuesta = false;
+        $existe = $this->consulta(
+            'SELECT count(id) as contador FROM ' . $this->tabla . ' WHERE year = ? AND month = ? AND idarticulo = ?',
+            array($datosKey['year'], $datosKey['month'], $datosKey['idarticulo'])
+        );
+        if (!isset($existe['error']) && $existe['datos']) {
+            if ($existe['datos'][0]['contador'] > 0) {
+                $respuesta = $this->update($datos, $datosKey, false, true, true);
+            } else {
+                $respuesta = $this->insert($datosKey + $datos);
+            }
         }
-        if ($existe['datos'][0]['contador'] > 0) {
-            return $this->update($datos, $datosKey, false, true, true);
-        }
-        return $this->insert($datosKey + $datos);
+        return $respuesta;
     }
 
     // public function updateFechaEjecucion($tareaId, $withEstadoActivo = true)

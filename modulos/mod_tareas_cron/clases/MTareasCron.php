@@ -205,9 +205,9 @@ class MTareasCron extends TFModelo
         // @ Objetivo:
         // Las tareas que llevan en proceso más que su tiempo máximo, y las que están en proceso sin hora de
         // reserva: se quedaron así fuera del planificador y bloquearían su clase para siempre.
-        $sql = 'SELECT id, nombre, tiempo_maximo, inicio_proceso FROM ' . $this->tabla . ' WHERE estado = ' . self::ESTADO_EN_PROCESO
-            . ' AND (inicio_proceso IS NULL OR inicio_proceso < DATE_SUB("' . $ahora . '", INTERVAL tiempo_maximo MINUTE))';
-        $resultado = $this->consulta($sql);
+        $sql = 'SELECT id, nombre, tiempo_maximo, inicio_proceso FROM ' . $this->tabla . ' WHERE estado = ?'
+            . ' AND (inicio_proceso IS NULL OR inicio_proceso < DATE_SUB(?, INTERVAL tiempo_maximo MINUTE))';
+        $resultado = $this->consulta($sql, array(self::ESTADO_EN_PROCESO, $ahora));
         return $resultado['datos'] ?? [];
     }
 
@@ -250,10 +250,9 @@ class MTareasCron extends TFModelo
 
     public function tieneEjecuciones(int $tareaId = 0)
     {
-        $sql = 'SELECT count(id) AS contador FROM diario_cron WHERE tarea_id= ' . $tareaId;
-        $resultado = $this->consulta($sql)['datos'] ? $this->consulta($sql)['datos'][0] : ['contador' => 0];
-
-        return (int) $resultado['contador'] > 0;
+        // Si la tarea tiene alguna entrada en el diario
+        $resultado = $this->consulta('SELECT count(id) AS contador FROM diario_cron WHERE tarea_id = ?', array($tareaId));
+        return $resultado['datos'] && (int) $resultado['datos'][0]['contador'] > 0;
     }
 
     public function eliminar($tareaId = 0)

@@ -27,49 +27,47 @@ class TareasCron
         // array('antesDeInicio' => bool, 'hora' => DateTime|null, 'siguiente' => DateTime|null, 'toca' => bool)
         $respuesta = array('antesDeInicio' => false, 'hora' => null, 'siguiente' => null, 'toca' => false);
         $inicio = date_create($tarea['inicio_ejecucion']);
+        $cantidad = (int) $tarea['cantidad_periodo'];
         if ($inicio > $ahora) {
             $respuesta['antesDeInicio'] = true;
-            return $respuesta;
-        }
-        $cantidad = (int) $tarea['cantidad_periodo'];
-        if ($cantidad <= 0) {
-            // Sin periodo le toca en cada pasada, como hasta ahora (la ficha ya no lo admite)
+        } elseif ($cantidad <= 0) {
+            // Sin periodo le toca en cada pasada
             $respuesta['hora'] = clone $ahora;
             $respuesta['toca'] = true;
-            return $respuesta;
-        }
-        switch ((int) $tarea['tipo_periodo']) {
-            case MTareasCron::PERIODO_DIAS:
-                $dias = (int) $inicio->diff($ahora)->days;
-                $veces = intdiv($dias, $cantidad) * $cantidad;
-                $hora = (clone $inicio)->modify('+' . $veces . ' days');
-                if ($hora > $ahora) {
-                    $veces -= $cantidad;
+        } else {
+            switch ((int) $tarea['tipo_periodo']) {
+                case MTareasCron::PERIODO_DIAS:
+                    $dias = (int) $inicio->diff($ahora)->days;
+                    $veces = intdiv($dias, $cantidad) * $cantidad;
                     $hora = (clone $inicio)->modify('+' . $veces . ' days');
-                }
-                $siguiente = (clone $inicio)->modify('+' . ($veces + $cantidad) . ' days');
-                break;
-            case MTareasCron::PERIODO_MESES:
-                $meses = ((int) $ahora->format('Y') - (int) $inicio->format('Y')) * 12 + (int) $ahora->format('n') - (int) $inicio->format('n');
-                $veces = intdiv($meses, $cantidad) * $cantidad;
-                $hora = $this->sumarMeses($inicio, $veces);
-                if ($hora > $ahora) {
-                    $veces -= $cantidad;
+                    if ($hora > $ahora) {
+                        $veces -= $cantidad;
+                        $hora = (clone $inicio)->modify('+' . $veces . ' days');
+                    }
+                    $siguiente = (clone $inicio)->modify('+' . ($veces + $cantidad) . ' days');
+                    break;
+                case MTareasCron::PERIODO_MESES:
+                    $meses = ((int) $ahora->format('Y') - (int) $inicio->format('Y')) * 12 + (int) $ahora->format('n') - (int) $inicio->format('n');
+                    $veces = intdiv($meses, $cantidad) * $cantidad;
                     $hora = $this->sumarMeses($inicio, $veces);
-                }
-                $siguiente = $this->sumarMeses($inicio, $veces + $cantidad);
-                break;
-            default:
-                // Minutos y horas; un tipo que no es ninguno de los cuatro, en minutos
-                $segundos = $cantidad * ((int) $tarea['tipo_periodo'] === MTareasCron::PERIODO_HORAS ? 3600 : 60);
-                $transcurridos = $ahora->getTimestamp() - $inicio->getTimestamp();
-                $veces = intdiv($transcurridos, $segundos);
-                $hora = (clone $inicio)->setTimestamp($inicio->getTimestamp() + $veces * $segundos);
-                $siguiente = (clone $inicio)->setTimestamp($inicio->getTimestamp() + ($veces + 1) * $segundos);
+                    if ($hora > $ahora) {
+                        $veces -= $cantidad;
+                        $hora = $this->sumarMeses($inicio, $veces);
+                    }
+                    $siguiente = $this->sumarMeses($inicio, $veces + $cantidad);
+                    break;
+                default:
+                    // Minutos y horas; un tipo que no es ninguno de los cuatro, en minutos
+                    $segundos = $cantidad * ((int) $tarea['tipo_periodo'] === MTareasCron::PERIODO_HORAS ? 3600 : 60);
+                    $transcurridos = $ahora->getTimestamp() - $inicio->getTimestamp();
+                    $veces = intdiv($transcurridos, $segundos);
+                    $hora = (clone $inicio)->setTimestamp($inicio->getTimestamp() + $veces * $segundos);
+                    $siguiente = (clone $inicio)->setTimestamp($inicio->getTimestamp() + ($veces + 1) * $segundos);
+            }
+            $respuesta['hora'] = $hora;
+            $respuesta['siguiente'] = $siguiente;
+            $respuesta['toca'] = empty($tarea['ultima_ejecucion']) || date_create($tarea['ultima_ejecucion']) < $hora;
         }
-        $respuesta['hora'] = $hora;
-        $respuesta['siguiente'] = $siguiente;
-        $respuesta['toca'] = empty($tarea['ultima_ejecucion']) || date_create($tarea['ultima_ejecucion']) < $hora;
         return $respuesta;
     }
 
@@ -176,35 +174,36 @@ class TareasCron
         $tareaCron = new MTareasCron();
         $tarea = $tareaCron->leer($id);
         if (!$tarea) {
-            return array('data' => null, 'error' => 2);
-        }
-        $clase = (string) $tarea['nombre_clase'];
-        $ruta = $this->URLCom . '/modulos/mod_tareas_cron/tareas/' . $clase . '.php';
-        $nombreRuta = './tareas/' . $clase . '.php';
-        $ahora = date(FORMATO_FECHA_MYSQL);
-        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
-            // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
-            $respuesta = array('mensaje' => 'NO ejecutable ---> el nombre de la clase no es válido', 'error' => 1);
-        } elseif (!file_exists($ruta)) {
-            $tareaCron->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $id);
-            $respuesta = array('mensaje' => 'NO ejecutable --->' . $nombreRuta, 'error' => 1);
-        } elseif (!$tareaCron->reservar($id, $ahora, false)) {
-            // En proceso, o corre otra de su clase: no se lanza otra vez
-            $respuesta = array('mensaje' => 'NO ejecutable ---> la tarea, u otra de su clase, está en proceso', 'error' => 5);
+            $respuesta = array('data' => null, 'error' => 2);
         } else {
-            // Una de baja lanzada a mano sigue de baja; las demás quedan activas si terminan bien
-            $estadoFinal = (int) $tarea['estado'] === MTareasCron::ESTADO_BAJA ? MTareasCron::ESTADO_BAJA : MTareasCron::ESTADO_ACTIVO;
-            $resultado = $this->lanzar($tareaCron, $tarea, $ruta, $estadoFinal, $ahora);
-            if ($resultado['error'] === 0) {
-                $respuesta = array('mensaje' => 'ejecutado --->' . $nombreRuta, 'error' => 0);
-            } elseif ($resultado['error'] === 3) {
-                $respuesta = array('mensaje' => 'NO ejecutable ---> ' . $resultado['mensaje'], 'error' => 3);
+            $clase = (string) $tarea['nombre_clase'];
+            $ruta = $this->URLCom . '/modulos/mod_tareas_cron/tareas/' . $clase . '.php';
+            $nombreRuta = './tareas/' . $clase . '.php';
+            $ahora = date(FORMATO_FECHA_MYSQL);
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
+                // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
+                $respuesta = array('mensaje' => 'NO ejecutable ---> el nombre de la clase no es válido', 'error' => 1);
+            } elseif (!file_exists($ruta)) {
+                $tareaCron->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $id);
+                $respuesta = array('mensaje' => 'NO ejecutable --->' . $nombreRuta, 'error' => 1);
+            } elseif (!$tareaCron->reservar($id, $ahora, false)) {
+                // En proceso, o corre otra de su clase: no se lanza otra vez
+                $respuesta = array('mensaje' => 'NO ejecutable ---> la tarea, u otra de su clase, está en proceso', 'error' => 5);
             } else {
-                $respuesta = array('mensaje' => 'La tarea ha fallado: ' . $resultado['mensaje'], 'error' => 4);
+                // Una de baja lanzada a mano sigue de baja; las demás quedan activas si terminan bien
+                $estadoFinal = (int) $tarea['estado'] === MTareasCron::ESTADO_BAJA ? MTareasCron::ESTADO_BAJA : MTareasCron::ESTADO_ACTIVO;
+                $resultado = $this->lanzar($tareaCron, $tarea, $ruta, $estadoFinal, $ahora);
+                if ($resultado['error'] === 0) {
+                    $respuesta = array('mensaje' => 'ejecutado --->' . $nombreRuta, 'error' => 0);
+                } elseif ($resultado['error'] === 3) {
+                    $respuesta = array('mensaje' => 'NO ejecutable ---> ' . $resultado['mensaje'], 'error' => 3);
+                } else {
+                    $respuesta = array('mensaje' => 'La tarea ha fallado: ' . $resultado['mensaje'], 'error' => 4);
+                }
             }
+            // Cómo acabó la ejecución manual, en el diario de la tarea
+            DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], $id, $respuesta['error'] === 0 ? 'ok' : 'error');
         }
-        // Cómo acabó la ejecución manual, en el diario de la tarea
-        DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], $id, $respuesta['error'] === 0 ? 'ok' : 'error');
         return $respuesta;
     }
 
@@ -217,7 +216,10 @@ class TareasCron
         // @ Devolvemos:
         // array('lanzada' => bool, 'mensaje' => string)
         $interprete = (new ConfiguracionTareas())->interprete();
-        $desactivadas = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        $desactivadas = array();
+        foreach (explode(',', (string) ini_get('disable_functions')) as $funcion) {
+            $desactivadas[] = trim($funcion);
+        }
         $motivo = '';
         if (!function_exists('exec') || in_array('exec', $desactivadas, true)) {
             $motivo = 'el servidor no permite lanzar procesos';
@@ -231,14 +233,16 @@ class TareasCron
             if (!$tareaCron->hayIncidenciaAbierta($mensaje)) {
                 $this->avisarFallo($tareaCron, $idTarea, $mensaje);
             }
-            return array('lanzada' => false, 'mensaje' => $mensaje);
+            $respuesta = array('lanzada' => false, 'mensaje' => $mensaje);
+        } else {
+            $orden = 'nice -n 19 ' . escapeshellarg($interprete) . ' ' . escapeshellarg($this->URLCom . '/app/executeWithCron.php');
+            if ($idTarea > 0) {
+                $orden .= ' --tarea=' . $idTarea;
+            }
+            exec($orden . ' > /dev/null 2>&1 &');
+            $respuesta = array('lanzada' => true, 'mensaje' => 'Lanzada');
         }
-        $orden = 'nice -n 19 ' . escapeshellarg($interprete) . ' ' . escapeshellarg($this->URLCom . '/app/executeWithCron.php');
-        if ($idTarea > 0) {
-            $orden .= ' --tarea=' . $idTarea;
-        }
-        exec($orden . ' > /dev/null 2>&1 &');
-        return array('lanzada' => true, 'mensaje' => 'Lanzada');
+        return $respuesta;
     }
 
     public function lanzar(MTareasCron $tareaCron, array $tarea, string $ruta, int $estadoFinal, string $lanzada): array

@@ -56,17 +56,17 @@ if (isset($_GET['accion'])) {
             // Sin el testigo de la ficha, el guardado no sale de ella: no se guarda nada
             if (!(new ClaseTestigo())->gastar('tareas_ficha', isset($_POST['testigo']) ? (string) $_POST['testigo'] : '')) {
                 $errores[] = ['tipo' => 'danger', 'mensaje' => 'La petición no es válida: vuelva a abrir la ficha y guarde de nuevo.'];
-                break;
-            }
-            $resultado = $CTareasCron->guardar($_POST, $Usuario['id']);
-            // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
-            if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
-                header('Location: ListaTareasCron.php');
             } else {
-                foreach ($resultado[1] as $campo => $mensaje) {
-                    $errores[] = ['tipo' => 'warning', 'mensaje' => $campo . ': ' . $mensaje];
+                $resultado = $CTareasCron->guardar($_POST, $Usuario['id']);
+                // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
+                if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
+                    header('Location: ListaTareasCron.php');
+                } else {
+                    foreach ($resultado[1] as $campo => $mensaje) {
+                        $errores[] = ['tipo' => 'warning', 'mensaje' => $campo . ': ' . $mensaje];
+                    }
+                    $errores[] = ['tipo' => 'danger', 'mensaje' => 'Por favor complete correctamente el formulario y pulse nuevamente \'guardar\''];
                 }
-                $errores[] = ['tipo' => 'danger', 'mensaje' => 'Por favor complete correctamente el formulario y pulse nuevamente \'guardar\''];
             }
     }
 }
@@ -83,5 +83,24 @@ $proxima = !empty($tarea['id']) ? proximaVez(new TareasCron($URLCom), $tarea, da
 
 // El testigo de la ficha, para guardarla
 $testigoFicha = $soloVer ? '' : (new ClaseTestigo())->crear('tareas_ficha');
+
+// Lo que enseña la vista, preparado aquí: el estado, la tarea con su descripción, el período, los valores de sus
+// campos como texto y cuándo se activó
+$estadoActual = (int) $tarea['estado'];
+$textoEstado = $CTareasCron->tareasCron->textoEstado($estadoActual);
+$descripcion = 'Esta tarea ya no está en el programa.';
+$camposVer = array();
+if (isset($disponibles[$tarea['nombre_clase']])) {
+    $descripcion = $disponibles[$tarea['nombre_clase']]['descripcion'];
+    foreach ($disponibles[$tarea['nombre_clase']]['campos'] as $campo) {
+        $valor = array_key_exists($campo['nombre'], $valoresGuardados) ? $valoresGuardados[$campo['nombre']] : '';
+        $camposVer[] = array('etiqueta' => $campo['etiqueta'], 'texto' => textoValorCampo($campo, $valor, $usuarios));
+    }
+}
+$textoPeriodo = $tarea['cantidad_periodo'] . ' ' . $CTareasCron->tareasCron->textoPeriodo($tarea['tipo_periodo']);
+$activadaEl = '';
+if (!empty($tarea['fecha_activacion'])) {
+    $activadaEl = date_format(date_create($tarea['fecha_activacion']), 'd-m-Y H:i');
+}
 
 include __DIR__ . '/template/view_tarea.php';

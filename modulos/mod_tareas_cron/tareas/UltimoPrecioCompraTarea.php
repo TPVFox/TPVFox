@@ -73,16 +73,20 @@ class UltimoPrecioCompraTarea
         // Escribir, por lotes, el último coste de cada artículo: la primera fila de cada uno.
         // @ Devolvemos:
         // (bool) Si se escribió todo.
-        $ultimo_precio_compra = $this->ultimo_precio_compra;
+        $bien = true;
         $ultimo_articulo = 0;
-        $escribir = function ($articulo_compra) use ($ultimo_precio_compra, &$ultimo_articulo) {
-            $bien = true;
-            if ($ultimo_articulo != $articulo_compra['idArticulo']) {
-                $bien = $ultimo_precio_compra->actualizar_articulo($articulo_compra['idArticulo'], $articulo_compra['costeSIva']) !== false;
+        $this->lotes->empezar();
+        foreach ($articulos_compra as $articulo_compra) {
+            if ($bien && $ultimo_articulo != $articulo_compra['idArticulo']) {
+                $this->lotes->antesDeEscribir();
+                $bien = $this->ultimo_precio_compra->actualizar_articulo($articulo_compra['idArticulo'], $articulo_compra['costeSIva']) !== false;
+                if ($bien) {
+                    $this->lotes->escrita();
+                }
             }
             $ultimo_articulo = $articulo_compra['idArticulo'];
-            return $bien;
-        };
-        return $this->lotes->escribir($articulos_compra, $escribir);
+        }
+        $this->lotes->terminar($bien);
+        return $bien;
     }
 }
