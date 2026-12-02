@@ -22,6 +22,8 @@ include_once $URLCom . '/modulos/mod_producto/clases/ClaseArticulos.php';
 
 class AcumuladoComprasTarea
 {
+    const DESCRIPCION = 'Calcula el coste medio de cada artículo con sus compras, y el acumulado de compras por mes';
+    const CAMPOS = array();
 
     protected MTareasCron $tarea;
     protected MAcumuladoCompra $acumulado_compra;

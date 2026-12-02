@@ -56,6 +56,32 @@ function eliminarTarea(objeto) {
   }
 }
 
+function elegirTarea() {
+  // @ Objetivo:
+  //  Al elegir otra tarea en la ficha, enseñar lo que hace y sus campos.
+  var clase = $("#nombre_clase").val();
+  console.log("Tarea elegida: " + clase);
+  $("#descripcion_tarea").text($("#nombre_clase option:selected").data("descripcion") || "");
+  $(".camposTarea").attr("hidden", true);
+  $('.camposTarea[data-clase="' + clase + '"]').removeAttr("hidden");
+}
+
+function confirmarCambioDeTarea() {
+  // @ Objetivo:
+  //  Avisar antes de guardar si se cambió la tarea de una ficha que ya tenía datos: los de la anterior se descartan.
+  var selector = $("#nombre_clase");
+  var respuesta = true;
+  if (selector.length && selector.data("con-valores") == 1 && selector.val() !== String(selector.data("guardada"))) {
+    respuesta = confirm("Ha cambiado la tarea: los datos de la anterior se descartarán. ¿Guardar igualmente?");
+  }
+  return respuesta;
+}
+
+$(function () {
+  $("#nombre_clase").on("change", elegirTarea);
+  $('form[name="formTareaCron"]').on("submit", confirmarCambioDeTarea);
+});
+
 function metodoClick(pulsado, objeto) {
   // @ Objetivo:
   //  Controlas los click en listadoproductos.

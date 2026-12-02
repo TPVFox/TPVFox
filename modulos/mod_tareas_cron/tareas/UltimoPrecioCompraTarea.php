@@ -21,6 +21,8 @@ include_once $URLCom . '/modulos/mod_tareas_cron/clases/MUltimoPrecioCompra.php'
 
 class UltimoPrecioCompraTarea
 {
+    const DESCRIPCION = 'Pone a cada artículo el coste de su última compra';
+    const CAMPOS = array();
 
     protected MTareasCron $tarea;
     protected MUltimoPrecioCompra $ultimo_precio_compra;

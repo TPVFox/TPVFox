@@ -12,6 +12,8 @@ class CTareasCron
 
     public MTareasCron $tareasCron;
 
+    protected $carpetaTareas; // La carpeta de las clases de las tareas
+
     public $tareaCron;
     protected $logger;
 
@@ -19,6 +21,91 @@ class CTareasCron
     {
         $this->tareasCron = new MTareasCron();
         $this->tareaCron = $this->tareasCron->initTareaCron();
+        $this->carpetaTareas = __DIR__ . '/../tareas';
+    }
+
+    public function setCarpetaTareas($carpeta)
+    {
+        $this->carpetaTareas = $carpeta;
+    }
+
+    public function tareasDisponibles()
+    {
+        // @ Objetivo:
+        // Las tareas que se pueden elegir: las clases de la carpeta de tareas que declaran su descripción, con sus
+        // campos. Se leen los ficheros sin ejecutar ninguna tarea.
+        // @ Devolvemos:
+        // array(clase => array('descripcion' => string, 'campos' => array)), ordenado por clase.
+        $respuesta = array();
+        $ficheros = glob($this->carpetaTareas . '/*.php');
+        foreach ($ficheros ?: array() as $fichero) {
+            $clase = basename($fichero, '.php');
+            if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
+                continue;
+            }
+            include_once $fichero;
+            if (class_exists($clase, false) && defined($clase . '::DESCRIPCION')) {
+                $campos = defined($clase . '::CAMPOS') ? constant($clase . '::CAMPOS') : array();
+                $respuesta[$clase] = array('descripcion' => (string) constant($clase . '::DESCRIPCION'), 'campos' => is_array($campos) ? $campos : array());
+            }
+        }
+        ksort($respuesta);
+        return $respuesta;
+    }
+
+    protected function valoresDeLaTarea($clase, $recibidos, &$errores)
+    {
+        // @ Objetivo:
+        // Los valores de los campos de la tarea elegida, validados según su tipo. Los de otras tareas no se miran.
+        // @ Devolvemos:
+        // array(nombre => valor), o null si la clase no está entre las disponibles; los errores, en $errores.
+        $disponibles = $this->tareasDisponibles();
+        if (!isset($disponibles[$clase])) {
+            return null;
+        }
+        $valores = array();
+        foreach ($disponibles[$clase]['campos'] as $campo) {
+            $nombre = $campo['nombre'];
+            $valor = isset($recibidos[$nombre]) ? $recibidos[$nombre] : (isset($campo['defecto']) ? $campo['defecto'] : null);
+            $opciones = array_map('strval', isset($campo['opciones']) ? $campo['opciones'] : array());
+            switch ($campo['tipo']) {
+                case 'numero':
+                case 'usuario':
+                    if ($valor === null || $valor === '') {
+                        $valor = null;
+                    } elseif (!preg_match('/^-?[0-9]+$/', (string) $valor)) {
+                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': sólo números, por favor';
+                    } else {
+                        $valor = (int) $valor;
+                    }
+                    break;
+                case 'casilla':
+                    $valor = !empty($valor);
+                    break;
+                case 'fecha':
+                    if ($valor !== null && $valor !== '' && !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/', (string) $valor)) {
+                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': fecha no válida';
+                    }
+                    break;
+                case 'lista':
+                    if ($valor !== null && $valor !== '' && !in_array((string) $valor, $opciones, true)) {
+                        $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': no es una de las opciones';
+                    }
+                    break;
+                case 'varios':
+                    $valor = is_array($valor) ? array_values($valor) : array();
+                    foreach ($valor as $elegido) {
+                        if (!in_array((string) $elegido, $opciones, true)) {
+                            $errores['parametros.' . $nombre] = $campo['etiqueta'] . ': no es una de las opciones';
+                        }
+                    }
+                    break;
+                default:
+                    $valor = $valor === null ? '' : (string) $valor;
+            }
+            $valores[$nombre] = $valor;
+        }
+        return $valores;
     }
 
     public function list()
@@ -93,6 +180,12 @@ class CTareasCron
         // marca Activo ni Baja. Al quedar activa una tarea que no lo estaba, la activa quien la guarda.
         $tarea = [];
         $erroresValidacion = $this->validar($datos);
+        // Los campos propios de la tarea elegida, en JSON; los de otras tareas que lleguen se descartan
+        if (count($erroresValidacion) == 0 && !empty($datos['nombre_clase'])) {
+            $recibidos = isset($datos['parametros'][$datos['nombre_clase']]) && is_array($datos['parametros'][$datos['nombre_clase']]) ? $datos['parametros'][$datos['nombre_clase']] : array();
+            $valores = $this->valoresDeLaTarea($datos['nombre_clase'], $recibidos, $erroresValidacion);
+            $datos['parametros'] = $valores === null ? null : json_encode($valores);
+        }
         if (count($erroresValidacion) == 0) {
             $guardada = !empty($datos['id']) ? $this->tareasCron->leer((int) $datos['id']) : null;
             if ($guardada) {

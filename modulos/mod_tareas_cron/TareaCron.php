@@ -10,6 +10,8 @@ if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_ta
 }
 
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/funciones.php';
 
 $CTareasCron = new CTareasCron();
 
@@ -106,9 +108,12 @@ if (isset($_GET['accion'])) {
 
             </div>
             <div class="row">
-                <div class="col-3">
-                    <label for="nombre_clase">Clase:</label>
-                    <input type="text" name="nombre_clase" id="nombre_clase" value="<?php echo escapar($CTareasCron?->tareaCron['nombre_clase']) ?>" />
+                <div class="col-6">
+                    <?php
+                    // La tarea, elegida entre las del programa, con lo que hace y sus campos
+                    $valoresGuardados = json_decode((string) $CTareasCron->tareaCron['parametros'], true);
+                    echo htmlTareaDeLaFicha($CTareasCron->tareasDisponibles(), (string) $CTareasCron->tareaCron['nombre_clase'], is_array($valoresGuardados) ? $valoresGuardados : array(), (new ConfiguracionTareas())->usuariosActivos());
+                    ?>
                 </div>
                 <div class="col-2">
                     <label for="tiempo_maximo">Tiempo máximo (min):</label>

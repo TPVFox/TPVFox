@@ -68,6 +68,7 @@ class MTareasCron extends TFModelo
             'tiempo_maximo' => 10,
             'id_usuario_activa' => null,
             'fecha_activacion' => null,
+            'parametros' => null,
         ];
     }
 
