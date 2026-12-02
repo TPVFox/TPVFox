@@ -11,7 +11,8 @@ class DiarioCron extends TFModelo
     {
         // La descripción y la tarea, como parámetros: un apóstrofo en el texto no rompe la instrucción
         $sql = 'INSERT INTO diario_cron SET descripcion=?';
-        $params = array((string) $descripcion);
+        // La columna admite 500 caracteres: lo que no cabe se recorta, para que la entrada se escriba siempre
+        $params = array(mb_substr((string) $descripcion, 0, 500));
         if ($tarea_id !== 0) {
             $sql .= ', tarea_id=?';
             $params[] = $tarea_id;

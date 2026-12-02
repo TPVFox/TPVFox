@@ -20,7 +20,7 @@ class MTareasCron extends TFModelo
         'activo',
         'En proceso',
         'Fichero no encontrado',
-
+        'Error',
     ];
 
     private array $textosPeriodo = [
