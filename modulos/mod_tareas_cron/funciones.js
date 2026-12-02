@@ -1,5 +1,4 @@
-function botonEjecutarCron(boton) {
-  var tareaid = boton.data("tareaid");
+function botonEjecutarCron(tareaid) {
 
   var parametros = {
     tareaid: tareaid,
@@ -39,21 +38,29 @@ function avisoEjecucion(resultado) {
   $(".container").first().prepend(aviso);
 }
 
-function eliminarTarea(objeto) {
-  var boton = $(objeto);
-  let tareaid = boton.data("tareaid");
-  let tareanombre = boton.data("tarea-nombre");
-  let url = boton.data("url");
-
+function eliminarTarea(tareaid, tareanombre) {
   if (confirm("Eliminar tarea " + tareaid + ": " + tareanombre)) {
     // El borrado va por POST: una simple dirección no borra nada
     console.log("Eliminar tarea por POST: " + tareaid);
-    var formulario = $("<form>", { method: "post", action: url });
+    var formulario = $("<form>", { method: "post", action: "ListaTareasCron.php" });
     formulario.append($("<input>", { type: "hidden", name: "accion", value: "eliminar" }));
     formulario.append($("<input>", { type: "hidden", name: "tareaid", value: tareaid }));
     $("body").append(formulario);
     formulario.submit();
   }
+}
+
+function tareaMarcada() {
+  // @ Objetivo:
+  //  La tarea marcada en la lista: una sola. Si no hay una, avisa y devuelve null.
+  var checkID = leerChecked("Check");
+  var respuesta = null;
+  if (checkID.length > 1 || checkID.length === 0) {
+    alert("Que tarea tienes seleccionada? \n Solo puedes tener una seleccionada");
+  } else {
+    respuesta = $(checkID[0]);
+  }
+  return respuesta;
 }
 
 function elegirTarea() {
@@ -88,18 +95,37 @@ function metodoClick(pulsado, objeto) {
   // @ parametros:
   //     adonde : a donde quiero ir o donde quiero permanecer: ListaTickets, ListaProductos..
   console.log("Inicimos switch de control pulsar");
+  var marcada;
   switch (pulsado) {
     case "volver":
       var boton = $(objeto);
       window.location.href = boton.data("url");
       break;
-    case "btn-ejecutar-cron":
-      // Cargamos variable global ar checkID = [];
-      var boton = $(objeto);
-      botonEjecutarCron(boton);
+    case "Ver":
+    case "Modificar":
+      // Abren la tarea marcada: «Ver» sin formulario, «Modificar» con la ficha
+      marcada = tareaMarcada();
+      if (marcada) {
+        var accion = pulsado == "Ver" ? "ver" : "modificar";
+        window.location.href = "./TareaCron.php?accion=" + accion + "&tarea=" + marcada.val();
+      }
       break;
-    case "btn-eliminar":
-      eliminarTarea(objeto);
+    case "Ejecutar":
+      // Solo las activas, como la lista hacía con el botón de cada fila
+      marcada = tareaMarcada();
+      if (marcada) {
+        if (marcada.data("estado") != 1) {
+          alert("Solo se pueden ejecutar las tareas activas.");
+        } else {
+          botonEjecutarCron(marcada.val());
+        }
+      }
+      break;
+    case "Eliminar":
+      marcada = tareaMarcada();
+      if (marcada) {
+        eliminarTarea(marcada.val(), marcada.data("nombre"));
+      }
       break;
     case "nueva-clave":
       // La clave nueva la trae el botón; queda guardada al pulsar Guardar

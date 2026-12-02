@@ -1,6 +1,26 @@
 <?php
 // Lo que compone el módulo de tareas para sus pantallas.
 
+function proximaVez($planificador, $tarea, $ahora)
+{
+    // @ Objetivo:
+    // Cuándo le toca a la tarea, con la regla del planificador: solo para las activas.
+    // @ Devolvemos:
+    // (string) La fecha y hora, «En la próxima pasada» o «—».
+    $respuesta = '—';
+    if ((int) $tarea['estado'] === MTareasCron::ESTADO_ACTIVO) {
+        $toca = $planificador->horaQueToca($tarea, $ahora);
+        if ($toca['antesDeInicio']) {
+            $respuesta = date_format(date_create($tarea['inicio_ejecucion']), 'd/m/Y H:i');
+        } elseif ($toca['toca']) {
+            $respuesta = 'En la próxima pasada';
+        } elseif ($toca['siguiente']) {
+            $respuesta = $toca['siguiente']->format('d/m/Y H:i');
+        }
+    }
+    return $respuesta;
+}
+
 function htmlCampoTarea($clase, $campo, $valor, $usuarios)
 {
     // @ Objetivo:

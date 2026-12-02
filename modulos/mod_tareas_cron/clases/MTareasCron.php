@@ -100,6 +100,23 @@ class MTareasCron extends TFModelo
         return $this->consulta($sql)['datos'];
     }
 
+    public function getTareasFiltro($filtro = '', $params = array())
+    {
+        // @ Objetivo:
+        // Las tareas de la lista, con el filtro y el orden del buscador y el paginado, y quién las activó.
+        $sql = 'SELECT t.*, u.nombre AS activada_por FROM ' . $this->tabla . ' AS t LEFT JOIN usuarios AS u ON u.id = t.id_usuario_activa ' . $filtro;
+        $resultado = $this->consulta($sql, $params);
+        return $resultado['datos'] ?? array();
+    }
+
+    public function getTareasQueRequierenAtencion()
+    {
+        // Las que están en proceso, en error o sin fichero
+        $sql = 'SELECT id, nombre, estado FROM ' . $this->tabla . ' WHERE estado IN (' . self::ESTADO_EN_PROCESO . ', ' . self::ESTADO_FICHERO_NO_ENCONTRADO . ', ' . self::ESTADO_ERROR_EN_PROCESO . ') ORDER BY nombre';
+        $resultado = $this->consulta($sql);
+        return $resultado['datos'] ?? array();
+    }
+
     public function getTareasActivas()
     {
 
