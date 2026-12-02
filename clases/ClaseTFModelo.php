@@ -72,7 +72,8 @@ class TFModelo extends ModeloP
             $sql2 = $this->insert($datosKey + $datos);
         }
 
-        return $sql;
+        // El resultado de la escritura: false si falló
+        return $sql2;
     }
 
     protected function insert($datos, $soloSQL = false)
