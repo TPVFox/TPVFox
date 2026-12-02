@@ -5,6 +5,8 @@ include_once __DIR__ . '/../../../inicial.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/MTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/DiarioCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 //
 
 class TareasCron
@@ -91,6 +93,7 @@ class TareasCron
             $tareaCron->terminar((int) $colgada['id'], MTareasCron::ESTADO_ERROR_EN_PROCESO);
             $motivo = $colgada['inicio_proceso'] === null ? 'está en proceso sin hora de reserva' : 'lleva en proceso más de ' . $colgada['tiempo_maximo'] . ' minutos';
             DiarioCron::log('Tarea ' . $colgada['nombre'] . ' colgada: ' . $motivo, (int) $colgada['id'], 'error');
+            $this->avisarFallo($tareaCron, (int) $colgada['id'], 'La tarea ' . $colgada['nombre'] . ' se ha quedado colgada: ' . $motivo);
         }
         $tareas = $tareaCron->getTareasActivas();
         if ($tareas) {
@@ -127,8 +130,39 @@ class TareasCron
                 DiarioCron::log('ejecutar', $id);
                 DiarioCron::log('estoy:' . $ruta, $id);
                 DiarioCron::log('Ejecuta tarea ' . $tarea['nombre'], $id);
-                $this->lanzar($tareaCron, $tarea, $ruta, MTareasCron::ESTADO_ACTIVO, $ahora->format(FORMATO_FECHA_MYSQL));
+                $resultado = $this->lanzar($tareaCron, $tarea, $ruta, MTareasCron::ESTADO_ACTIVO, $ahora->format(FORMATO_FECHA_MYSQL));
+                if ($resultado['resultado'] === 'error') {
+                    $this->avisarFallo($tareaCron, $id, 'La tarea ' . $tarea['nombre'] . ' ha fallado: ' . $resultado['mensaje']);
+                }
             }
+        }
+    }
+
+    public function avisarFallo(MTareasCron $tareaCron, int $idTarea, string $mensaje): void
+    {
+        // @ Objetivo:
+        // Crear la incidencia de una tarea que pasa a error: para el responsable de las tareas, firmada por quien
+        // la activó. Si alguno ya no está activo, el administrador (usuario 1). Si no se puede crear, se anota en
+        // el diario y la pasada sigue.
+        try {
+            $configuracion = (new ConfiguracionTareas())->leer();
+            $responsable = (int) $configuracion['responsable'];
+            if (!$tareaCron->usuarioActivo($responsable)) {
+                $responsable = 1;
+            }
+            $tarea = $tareaCron->leer($idTarea);
+            $firma = $tarea && !empty($tarea['id_usuario_activa']) ? (int) $tarea['id_usuario_activa'] : 1;
+            if (!$tareaCron->usuarioActivo($firma)) {
+                $firma = 1;
+            }
+            $incidencia = new ClaseIncidencia($tareaCron->conexion());
+            $alta = $incidencia->addIncidencia('mod_tareas_cron', json_encode(array('usuarioSelec' => (string) $responsable)), $mensaje, '0', 0, false, $firma);
+            if (isset($alta['error'])) {
+                DiarioCron::log('No se pudo crear la incidencia del fallo', $idTarea, 'error');
+            }
+        } catch (\Throwable $e) {
+            error_log('TareasCron: incidencia: ' . $e->getMessage());
+            DiarioCron::log('No se pudo crear la incidencia del fallo', $idTarea, 'error');
         }
     }
 

@@ -193,6 +193,19 @@ class MTareasCron extends TFModelo
         return $resultado['datos'] ?? [];
     }
 
+    public function usuarioActivo($idUsuario)
+    {
+        // Si el usuario existe y está activo
+        $resultado = $this->consulta('SELECT id FROM usuarios WHERE id = ? AND estado = "activo"', array((int) $idUsuario));
+        return !empty($resultado['datos']);
+    }
+
+    public function conexion()
+    {
+        // La conexión de la base, para las clases que la piden, como las incidencias
+        return self::getDbo();
+    }
+
     public function nombreUsuario($idUsuario)
     {
         // El nombre de un usuario, para enseñar quién activó la tarea
