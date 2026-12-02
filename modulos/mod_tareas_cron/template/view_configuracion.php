@@ -47,6 +47,11 @@
                         <?php } ?>
                     </select>
                 </div>
+                <div class="col-md-6 form-group">
+                    <label for="interprete">Intérprete de PHP de las tareas:</label>
+                    <input type="text" class="form-control" name="interprete" id="interprete" value="<?php echo escapar($configuracion['interprete']); ?>" />
+                    <small>Vacío, el de la instalación: <?php echo escapar($CConfiguracion->interpretePorDefecto()); ?></small>
+                </div>
             </div>
         </form>
     </div>

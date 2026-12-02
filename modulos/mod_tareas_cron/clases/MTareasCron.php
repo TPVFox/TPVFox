@@ -218,6 +218,23 @@ class MTareasCron extends TFModelo
         return !empty($resultado['datos']);
     }
 
+    public function claseEnProceso(int $tareaId)
+    {
+        // Si la tarea, u otra de su clase, está en proceso
+        $sql = 'SELECT COUNT(*) AS contador FROM ' . $this->tabla . ' WHERE estado = ? AND nombre_clase = (SELECT nombre_clase FROM ' . $this->tabla . ' WHERE id = ?)';
+        $resultado = $this->consulta($sql, array(self::ESTADO_EN_PROCESO, $tareaId));
+        return $resultado['datos'] && (int) $resultado['datos'][0]['contador'] > 0;
+    }
+
+    public function hayIncidenciaAbierta(string $mensaje)
+    {
+        // Si las tareas tienen ya una incidencia sin resolver con ese texto
+        $sql = 'SELECT c.id FROM modulo_incidenciat c JOIN modulo_incidencia a ON a.num_incidencia = c.id'
+            . ' WHERE c.origen = ? AND c.estado <> ? AND a.mensaje = ? LIMIT 1';
+        $resultado = $this->consulta($sql, array('mod_tareas_cron', 'Resuelta', $mensaje));
+        return !empty($resultado['datos']);
+    }
+
     public function conexion()
     {
         // La conexión de la base, para las clases que la piden, como las incidencias

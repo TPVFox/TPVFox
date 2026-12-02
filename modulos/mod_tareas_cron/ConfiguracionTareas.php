@@ -26,9 +26,10 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'guardar') {
         'disparo_direccion' => isset($_POST['disparo_direccion']) ? 'Si' : 'No',
         'clave' => isset($_POST['clave']) && preg_match('/^[0-9a-f]{32}$/', (string) $_POST['clave']) ? (string) $_POST['clave'] : '',
         'responsable' => isset($_POST['responsable']) ? (string) (int) $_POST['responsable'] : '1',
+        'interprete' => isset($_POST['interprete']) ? trim((string) $_POST['interprete']) : '',
     );
     if ($CConfiguracion->guardar($nueva) === false) {
-        $avisos[] = $CConfiguracion->montarAdvertencia('danger', 'No se pudo guardar la configuración.', 'OK');
+        $avisos[] = $CConfiguracion->montarAdvertencia('danger', 'No se pudo guardar la configuración. El intérprete de PHP tiene que ser una ruta completa, como /usr/bin/php, o quedar vacío.', 'OK');
     } else {
         $avisos[] = $CConfiguracion->montarAdvertencia('success', 'Configuración guardada.', 'OK');
     }

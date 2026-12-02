@@ -26,7 +26,7 @@ if (!sesionCorrecta()) {
     // Si el usuario cambia de página, las tareas terminan igual
     ignore_user_abort(true);
     DiarioCron::log('Disparo al iniciar sesión');
-    $tareasCron = new TareasCron($URLCom);
-    $tareasCron->execute();
-    echo json_encode(array('ok' => true));
+    // Las tareas corren aparte; la petición no espera
+    $lanzamiento = (new TareasCron($URLCom))->lanzarAparte();
+    echo json_encode($lanzamiento['lanzada'] ? array('ok' => true) : array('ok' => false, 'mensaje' => $lanzamiento['mensaje']));
 }

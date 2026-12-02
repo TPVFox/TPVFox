@@ -166,6 +166,81 @@ class TareasCron
         }
     }
 
+    public function ejecutarUna(int $id): array
+    {
+        // @ Objetivo:
+        // Correr una tarea pedida a mano, como lo hace el proceso aparte (executeWithCron.php --tarea=N): con la
+        // reserva por clase, aunque esté de baja (sigue de baja), y su resultado en el diario.
+        // @ Devolvemos:
+        // array('mensaje' => string, 'error' => 0|1|3|4|5), o array('data' => null, 'error' => 2) si no existe.
+        $tareaCron = new MTareasCron();
+        $tarea = $tareaCron->leer($id);
+        if (!$tarea) {
+            return array('data' => null, 'error' => 2);
+        }
+        $clase = (string) $tarea['nombre_clase'];
+        $ruta = $this->URLCom . '/modulos/mod_tareas_cron/tareas/' . $clase . '.php';
+        $nombreRuta = './tareas/' . $clase . '.php';
+        $ahora = date(FORMATO_FECHA_MYSQL);
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
+            // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
+            $respuesta = array('mensaje' => 'NO ejecutable ---> el nombre de la clase no es válido', 'error' => 1);
+        } elseif (!file_exists($ruta)) {
+            $tareaCron->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $id);
+            $respuesta = array('mensaje' => 'NO ejecutable --->' . $nombreRuta, 'error' => 1);
+        } elseif (!$tareaCron->reservar($id, $ahora, false)) {
+            // En proceso, o corre otra de su clase: no se lanza otra vez
+            $respuesta = array('mensaje' => 'NO ejecutable ---> la tarea, u otra de su clase, está en proceso', 'error' => 5);
+        } else {
+            // Una de baja lanzada a mano sigue de baja; las demás quedan activas si terminan bien
+            $estadoFinal = (int) $tarea['estado'] === MTareasCron::ESTADO_BAJA ? MTareasCron::ESTADO_BAJA : MTareasCron::ESTADO_ACTIVO;
+            $resultado = $this->lanzar($tareaCron, $tarea, $ruta, $estadoFinal, $ahora);
+            if ($resultado['error'] === 0) {
+                $respuesta = array('mensaje' => 'ejecutado --->' . $nombreRuta, 'error' => 0);
+            } elseif ($resultado['error'] === 3) {
+                $respuesta = array('mensaje' => 'NO ejecutable ---> ' . $resultado['mensaje'], 'error' => 3);
+            } else {
+                $respuesta = array('mensaje' => 'La tarea ha fallado: ' . $resultado['mensaje'], 'error' => 4);
+            }
+        }
+        // Cómo acabó la ejecución manual, en el diario de la tarea
+        DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], $id, $respuesta['error'] === 0 ? 'ok' : 'error');
+        return $respuesta;
+    }
+
+    public function lanzarAparte(int $idTarea = 0): array
+    {
+        // @ Objetivo:
+        // Lanzar en segundo plano, con prioridad baja, el planificador de la línea de órdenes: la pasada, o solo
+        // la tarea indicada. Quien lo pide no espera. Si no se puede lanzar, se anota en el diario y el
+        // responsable de las tareas recibe una incidencia, si no tiene ya una abierta por lo mismo.
+        // @ Devolvemos:
+        // array('lanzada' => bool, 'mensaje' => string)
+        $interprete = (new ConfiguracionTareas())->interprete();
+        $desactivadas = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        $motivo = '';
+        if (!function_exists('exec') || in_array('exec', $desactivadas, true)) {
+            $motivo = 'el servidor no permite lanzar procesos';
+        } elseif (!is_file($interprete) || !is_executable($interprete)) {
+            $motivo = 'el intérprete ' . $interprete . ' no existe o no se puede ejecutar';
+        }
+        if ($motivo !== '') {
+            $mensaje = 'No se pueden lanzar las tareas: ' . $motivo;
+            DiarioCron::log($mensaje, $idTarea, 'error');
+            $tareaCron = new MTareasCron();
+            if (!$tareaCron->hayIncidenciaAbierta($mensaje)) {
+                $this->avisarFallo($tareaCron, $idTarea, $mensaje);
+            }
+            return array('lanzada' => false, 'mensaje' => $mensaje);
+        }
+        $orden = 'nice -n 19 ' . escapeshellarg($interprete) . ' ' . escapeshellarg($this->URLCom . '/app/executeWithCron.php');
+        if ($idTarea > 0) {
+            $orden .= ' --tarea=' . $idTarea;
+        }
+        exec($orden . ' > /dev/null 2>&1 &');
+        return array('lanzada' => true, 'mensaje' => 'Lanzada');
+    }
+
     public function lanzar(MTareasCron $tareaCron, array $tarea, string $ruta, int $estadoFinal, string $lanzada): array
     {
         // @ Objetivo:

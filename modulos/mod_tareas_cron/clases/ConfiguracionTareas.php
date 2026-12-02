@@ -22,7 +22,8 @@ class ConfiguracionTareas extends TFModelo
         // @ Objetivo:
         // Los valores por defecto del módulo, de su parametros.xml.
         // @ Devolvemos:
-        // array('disparo_sesion' => 'Si'|'No', 'disparo_direccion' => 'Si'|'No', 'clave' => string, 'responsable' => string)
+        // array('disparo_sesion' => 'Si'|'No', 'disparo_direccion' => 'Si'|'No', 'clave' => string, 'responsable' => string,
+        // 'interprete' => string)
         $ClaseParametros = new ClaseParametros(__DIR__ . '/../parametros.xml');
         $elementos = json_decode(json_encode($ClaseParametros->ArrayElementos('configuracion')), true);
         $respuesta = array();
@@ -55,6 +56,10 @@ class ConfiguracionTareas extends TFModelo
     {
         // @ Objetivo:
         // Guardar la configuración de la instalación: solo los datos que el módulo conoce.
+        // El intérprete, una ruta completa o vacío: va a una orden del sistema
+        if (isset($configuracion['interprete']) && $configuracion['interprete'] !== '' && !preg_match('/^\/[A-Za-z0-9._\/+-]+$/', (string) $configuracion['interprete'])) {
+            return false;
+        }
         $datos = array();
         foreach ($this->porDefecto() as $clave => $valor) {
             $datos[$clave] = isset($configuracion[$clave]) ? (string) $configuracion[$clave] : $valor;
@@ -68,6 +73,19 @@ class ConfiguracionTareas extends TFModelo
             $params = array(self::USUARIO_INSTALACION, self::MODULO, json_encode($datos));
         }
         return $this->consultaDML($sql, $params);
+    }
+
+    public function interprete()
+    {
+        // El intérprete de PHP de las tareas que se lanzan aparte: el de la configuración o, vacío, el de la
+        // instalación
+        $guardado = (string) $this->leer()['interprete'];
+        return $guardado !== '' ? $guardado : $this->interpretePorDefecto();
+    }
+
+    public function interpretePorDefecto()
+    {
+        return PHP_BINDIR . '/php';
     }
 
     public function nuevaClave()

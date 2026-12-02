@@ -25,7 +25,6 @@ $tarea = $CTareasCron->leer($tareaid);
 if ($tarea) {
     $clase = (string) $tarea['nombre_clase'];
     $ruta = './tareas/' . $clase . '.php';
-    $ahora = date(FORMATO_FECHA_MYSQL);
 
     if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase)) {
         // Un nombre con barras o puntos saldría de la carpeta de tareas: no se forma la ruta
@@ -33,23 +32,20 @@ if ($tarea) {
     } elseif (!file_exists($ruta)) {
         $CTareasCron->tareasCron()->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $tarea['id']);
         $respuesta = ['mensaje' => 'NO ejecutable --->' . $ruta, 'error' => 1];
-    } elseif (!$CTareasCron->tareasCron()->reservar((int) $tarea['id'], $ahora, false)) {
+    } elseif ($CTareasCron->tareasCron()->claseEnProceso((int) $tarea['id'])) {
         // En proceso, o corre otra de su clase: no se lanza otra vez
         $respuesta = ['mensaje' => 'NO ejecutable ---> la tarea, u otra de su clase, está en proceso', 'error' => 5];
     } else {
-        // Una de baja lanzada a mano sigue de baja; las demás quedan activas si terminan bien
-        $estadoFinal = (int) $tarea['estado'] === MTareasCron::ESTADO_BAJA ? MTareasCron::ESTADO_BAJA : MTareasCron::ESTADO_ACTIVO;
-        $resultado = (new TareasCron($URLCom))->lanzar($CTareasCron->tareasCron(), $tarea, $ruta, $estadoFinal, $ahora);
-        if ($resultado['error'] === 0) {
-            $respuesta = ['mensaje' => 'ejecutado --->' . $ruta, 'error' => 0];
-        } elseif ($resultado['error'] === 3) {
-            $respuesta = ['mensaje' => 'NO ejecutable ---> ' . $resultado['mensaje'], 'error' => 3];
+        // Corre aparte, con el planificador de la línea de órdenes; la petición no espera
+        $lanzamiento = (new TareasCron($URLCom))->lanzarAparte((int) $tarea['id']);
+        if ($lanzamiento['lanzada']) {
+            $respuesta = ['mensaje' => 'Lanzada: el resultado, en la lista y en el diario', 'error' => 0];
         } else {
-            $respuesta = ['mensaje' => 'La tarea ha fallado: ' . $resultado['mensaje'], 'error' => 4];
+            $respuesta = ['mensaje' => $lanzamiento['mensaje'], 'error' => 6];
         }
     }
-    // Cómo acabó la ejecución manual, en el diario de la tarea
-    DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], (int) $tarea['id'], $respuesta['error'] === 0 ? 'ok' : 'error');
+    // La petición, en el diario de la tarea; cómo acaba lo anota el proceso aparte
+    DiarioCron::log('Ejecución manual pedida: ' . $respuesta['mensaje'], (int) $tarea['id'], $respuesta['error'] === 0 ? 'ok' : 'error');
 } else {
     $respuesta = ['data' => $tarea, 'error' => 2];
 }
