@@ -54,6 +54,7 @@
                     <input type="submit" value="Guardar">
                 </div>
                 <input type="hidden" name="id" id="tareaid" value="<?php echo escapar($tarea['id']); ?>" />
+                <input type="hidden" name="testigo" value="<?php echo escapar($testigoFicha); ?>" />
                 <!-- A la izquierda, la configuración general; a la derecha, el tipo de tarea y sus campos -->
                 <div class="col-md-7" id="configuracionGeneral">
                     <h4>Configuración general de la tarea</h4>

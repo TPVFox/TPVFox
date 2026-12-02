@@ -31,6 +31,7 @@ include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/TareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/funciones.php';
+include_once $URLCom . '/clases/ClaseTestigo.php';
 
 $CTareasCron = new CTareasCron();
 
@@ -52,6 +53,11 @@ if (isset($_GET['accion'])) {
             }
             break;
         case 'guardar':
+            // Sin el testigo de la ficha, el guardado no sale de ella: no se guarda nada
+            if (!(new ClaseTestigo())->gastar('tareas_ficha', isset($_POST['testigo']) ? (string) $_POST['testigo'] : '')) {
+                $errores[] = ['tipo' => 'danger', 'mensaje' => 'La petición no es válida: vuelva a abrir la ficha y guarde de nuevo.'];
+                break;
+            }
             $resultado = $CTareasCron->guardar($_POST, $Usuario['id']);
             // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
             if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
@@ -74,5 +80,8 @@ $activadaPor = !empty($tarea['id_usuario_activa']) ? $CTareasCron->tareasCron->n
 $inicio = $tarea['inicio_ejecucion'] ? date_create($tarea['inicio_ejecucion']) : false;
 $valorInicio = $inicio ? $inicio->format('Y-m-d\TH:i') : date('Y-m-d') . 'T00:00';
 $proxima = !empty($tarea['id']) ? proximaVez(new TareasCron($URLCom), $tarea, date_create(date(FORMATO_FECHA_MYSQL))) : '';
+
+// El testigo de la ficha, para guardarla
+$testigoFicha = $soloVer ? '' : (new ClaseTestigo())->crear('tareas_ficha');
 
 include __DIR__ . '/template/view_tarea.php';

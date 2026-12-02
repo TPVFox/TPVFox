@@ -16,6 +16,7 @@
         <!-- Con la forma de la ficha de usuarios -->
         <form action="ConfiguracionTareas.php" method="POST" name="formConfiguracionTareas">
             <input type="hidden" name="accion" value="guardar" />
+            <input type="hidden" name="testigo" value="<?php echo escapar($testigoConfiguracion); ?>" />
             <div class="col-md-12">
                 <a class="text-right" href="./ListaTareasCron.php">Volver Atrás</a>
                 <input type="submit" value="Guardar">

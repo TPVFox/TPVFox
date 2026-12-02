@@ -6,9 +6,12 @@ function botonEjecutarCron(tareaid) {
 
   $.ajax({
     data: parametros,
+    // El testigo de la lista, en la cabecera X-Testigo: lo gasta tareas.php, que devuelve uno nuevo en la suya
+    headers: { "X-Testigo": $("#testigoLista").val() },
     url: "tareas.php",
     type: "post",
-    success: function (response) {
+    success: function (response, textStatus, request) {
+      guardarTestigo(request);
       if (response) {
         var resultado = typeof response === "string" ? $.parseJSON(response) : response;
 
@@ -18,12 +21,23 @@ function botonEjecutarCron(tareaid) {
       }
     },
     error: function (request, textStatus, error) {
+      guardarTestigo(request);
       // Sin permiso o con la petición fallida: el motivo, en la lista
       var errores = request.responseJSON;
       var mensaje = errores && errores.error ? errores.error : "AJAX error: " + textStatus + " : " + error;
       avisoEjecucion({ error: 1, mensaje: mensaje });
     },
   });
+}
+
+function guardarTestigo(request) {
+  // @ Objetivo:
+  //  Guardar en la lista el testigo nuevo que devuelve tareas.php, para la petición siguiente.
+  var nuevo = request.getResponseHeader("X-Testigo");
+  if (nuevo) {
+    console.log("Testigo nuevo de la lista");
+    $("#testigoLista").val(nuevo);
+  }
 }
 
 function avisoEjecucion(resultado) {
@@ -45,6 +59,7 @@ function eliminarTarea(tareaid, tareanombre) {
     var formulario = $("<form>", { method: "post", action: "ListaTareasCron.php" });
     formulario.append($("<input>", { type: "hidden", name: "accion", value: "eliminar" }));
     formulario.append($("<input>", { type: "hidden", name: "tareaid", value: tareaid }));
+    formulario.append($("<input>", { type: "hidden", name: "testigo", value: $("#testigoLista").val() }));
     $("body").append(formulario);
     formulario.submit();
   }

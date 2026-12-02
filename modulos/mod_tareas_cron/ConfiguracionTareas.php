@@ -15,12 +15,16 @@ if (!sesionCorrecta()
 }
 
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
+include_once $URLCom . '/clases/ClaseTestigo.php';
 
 $CConfiguracion = new ConfiguracionTareas();
 $avisos = array();
 
 // Guardar: las casillas que no se marcan no llegan, y son No
-if (isset($_POST['accion']) && $_POST['accion'] === 'guardar') {
+if (isset($_POST['accion']) && $_POST['accion'] === 'guardar' && !(new ClaseTestigo())->gastar('tareas_configuracion', isset($_POST['testigo']) ? (string) $_POST['testigo'] : '')) {
+    // Sin el testigo de la pantalla, el guardado no sale de ella: no se guarda nada
+    $avisos[] = $CConfiguracion->montarAdvertencia('danger', 'La petición no es válida: vuelva a abrir la configuración y guarde de nuevo.', 'OK');
+} elseif (isset($_POST['accion']) && $_POST['accion'] === 'guardar') {
     $nueva = array(
         'disparo_sesion' => isset($_POST['disparo_sesion']) ? 'Si' : 'No',
         'disparo_direccion' => isset($_POST['disparo_direccion']) ? 'Si' : 'No',
@@ -37,5 +41,8 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'guardar') {
 
 $configuracion = $CConfiguracion->leer();
 $usuarios = $CConfiguracion->usuariosActivos();
+
+// El testigo de la pantalla, para guardarla
+$testigoConfiguracion = (new ClaseTestigo())->crear('tareas_configuracion');
 
 include __DIR__ . '/template/view_configuracion.php';

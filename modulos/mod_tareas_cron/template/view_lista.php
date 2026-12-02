@@ -22,6 +22,7 @@
             </div>
             <div class="col-sm-3">
                 <h4> Opciones generales</h4>
+                <input type="hidden" id="testigoLista" value="<?php echo escapar($testigoLista); ?>" />
                 <?php if ($puede['Crear']) { ?>
                     <a class="btn btn-default" href="./TareaCron.php">Añadir</a>
                 <?php } ?>

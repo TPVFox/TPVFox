@@ -15,6 +15,7 @@ if ($ClasePermisos->getAccion('', array('modulo' => 'mod_tareas_cron', 'vista' =
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/DiarioCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/TareasCron.php';
+include_once $URLCom . '/clases/ClaseTestigo.php';
 
 $CTareasCron = new CTareasCron();
 
@@ -28,6 +29,12 @@ if ($ClasePermisos->getAccion('Ejecutar', array('modulo' => 'mod_tareas_cron', '
         http_response_code(403);
     }
     $respuesta = array('error' => 'Sin permiso');
+} elseif (!(new ClaseTestigo())->gastar('tareas_lista', isset($_SERVER['HTTP_X_TESTIGO']) ? (string) $_SERVER['HTTP_X_TESTIGO'] : '')) {
+    // Sin el testigo de la lista, la petición no sale de ella: no se lanza nada
+    if (!headers_sent()) {
+        http_response_code(403);
+    }
+    $respuesta = array('error' => 'Petición no válida');
 } elseif ($tarea) {
     $clase = (string) $tarea['nombre_clase'];
     $ruta = './tareas/' . $clase . '.php';
@@ -54,6 +61,13 @@ if ($ClasePermisos->getAccion('Ejecutar', array('modulo' => 'mod_tareas_cron', '
     DiarioCron::log('Ejecución manual pedida: ' . $respuesta['mensaje'], (int) $tarea['id'], $respuesta['error'] === 0 ? 'ok' : 'error');
 } else {
     $respuesta = ['data' => $tarea, 'error' => 2];
+}
+// Un testigo nuevo para la siguiente petición desde la misma lista, en su cabecera, como llega
+if (!isset($respuesta['error']) || !in_array($respuesta['error'], array('Sin permiso', 'Petición no válida'), true)) {
+    $testigoNuevo = (new ClaseTestigo())->crear('tareas_lista');
+    if (!headers_sent()) {
+        header('X-Testigo: ' . $testigoNuevo);
+    }
 }
 echo json_encode($respuesta);
 // Que pasa si no se devuelve nada ??
