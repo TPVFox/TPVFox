@@ -75,5 +75,10 @@ function metodoClick(pulsado, objeto) {
     case "btn-eliminar":
       eliminarTarea(objeto);
       break;
+    case "nueva-clave":
+      // La clave nueva la trae el botón; queda guardada al pulsar Guardar
+      console.log("Nueva clave de la dirección");
+      $("#clave").val($(objeto).data("clave"));
+      break;
   }
 }

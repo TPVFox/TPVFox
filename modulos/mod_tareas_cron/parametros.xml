@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<parametros>
+	<configuracion>
+		<tareas descripcion="disparo_sesion">Si</tareas>
+		<tareas descripcion="disparo_direccion">No</tareas>
+		<tareas descripcion="clave"></tareas>
+		<tareas descripcion="responsable">1</tareas>
+	</configuracion>
+</parametros>

@@ -80,6 +80,9 @@ function proximaVez($planificador, $tarea, $ahora)
                 <div data-offset-top="505">
                     <ul class="nav nav-pills nav-stacked">
                         <li><a href="TareaCron.php">Nueva</a></li>
+                        <?php if ($ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php')) == 1) { ?>
+                            <li><a href="ConfiguracionTareas.php">Configuración</a></li>
+                        <?php } ?>
                     </ul>
                 </div>
 
