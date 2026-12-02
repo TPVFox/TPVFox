@@ -15,11 +15,12 @@ class AvisosPorFechaTarea
 {
     const DESCRIPCION = 'Crea una incidencia, adjunta al documento, cuando llega su fecha más los días del aviso';
 
-    // Los documentos que guardan cuándo se crearon, con su origen y su vista en las incidencias
+    // Los documentos que guardan cuándo se crearon, con su origen y su vista en las incidencias, y cómo se nombran
+    // en el paso de la fecha que cambia
     const DOCUMENTOS = array(
-        'Pedido de cliente' => array('mod_ventas', 'pedido'),
-        'Pedido a proveedor' => array('mod_compras', 'pedido'),
-        'Factura de cliente' => array('mod_ventas', 'factura'),
+        'Pedido de cliente' => array('mod_ventas', 'pedido', 'del pedido'),
+        'Pedido a proveedor' => array('mod_compras', 'pedido', 'del pedido'),
+        'Factura de cliente' => array('mod_ventas', 'factura', 'de la factura'),
     );
 
     const CAMPOS = array(
@@ -32,6 +33,7 @@ class AvisosPorFechaTarea
 
     protected MTareasCron $tarea;
     protected MAvisosPorFecha $avisos;
+    protected string $delDocumento = 'del documento';
 
     public function __construct(int $tareaid = 0)
     {
@@ -54,6 +56,7 @@ class AvisosPorFechaTarea
             return;
         }
         [$origen, $vista] = self::DOCUMENTOS[$parametros['documento']];
+        $this->delDocumento = self::DOCUMENTOS[$parametros['documento']][2];
         $documento = ClaseIncidencia::DOCUMENTOS[$origen][$vista];
         $estados = isset($parametros['estados']) && is_array($parametros['estados']) ? $parametros['estados'] : array();
         $dias = isset($parametros['dias']) ? (int) $parametros['dias'] : 0;
@@ -98,14 +101,33 @@ class AvisosPorFechaTarea
     public function avisar($incidencia, $tarea, $origen, $vista, $fila, $texto, $nota, $responsable, $firma)
     {
         // @ Objetivo:
-        // La incidencia de un documento, si no tiene ya una de esta tarea: la nueva, para el responsable, y el
-        // paso que la adjunta al documento, con la tarea y la fecha avisada en sus datos.
+        // La incidencia de un documento: la nueva, para el responsable, y el paso que la adjunta al documento, con
+        // la tarea y la fecha avisada en sus datos. Si ya tiene una de esta tarea y su fecha cambió, un paso en
+        // ella que lo dice, sin cambiar su responsable ni su estado.
         $id = (int) $tarea['id'];
+        $avisado = null;
         foreach ($incidencia->incidenciasAdjuntas($fila['id'], $origen, $vista) as $paso) {
             $datos = json_decode((string) $paso['datos'], true);
             if (is_array($datos) && isset($datos['tarea']) && (int) $datos['tarea'] === $id) {
-                return;
+                // El último paso de la tarea tiene la fecha que se avisó la última vez
+                if ($avisado === null || (int) $paso['id'] > (int) $avisado['id']) {
+                    $avisado = $paso;
+                    $avisado['fechaDocumento'] = isset($datos['fechaDocumento']) ? (string) $datos['fechaDocumento'] : '';
+                }
             }
+        }
+        if ($avisado !== null) {
+            if ($avisado['fechaDocumento'] !== (string) $fila['fecha']) {
+                $mensaje = 'La fecha ' . $this->delDocumento . ' ha cambiado del ' . date('d-m-Y', strtotime($avisado['fechaDocumento']))
+                    . ' al ' . date('d-m-Y', strtotime($fila['fecha']));
+                $estado = (string) array_search($avisado['estadoActual'], ClaseIncidencia::ESTADOS, true);
+                $datos = json_encode(array('vista' => $vista, 'idReal' => (string) $fila['id'], 'tarea' => $id, 'fechaDocumento' => $fila['fecha']));
+                $cambio = $incidencia->addIncidencia($origen, $datos, $mensaje, $estado, (int) $avisado['num_incidencia'], false, $firma);
+                if (isset($cambio['error'])) {
+                    throw new \RuntimeException('no se anotó el cambio de fecha en la incidencia ' . $avisado['num_incidencia']);
+                }
+            }
+            return;
         }
         $mensaje = str_replace(
             array('{número}', '{cliente}', '{proveedor}', '{fecha}'),
