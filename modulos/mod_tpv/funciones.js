@@ -412,12 +412,10 @@ function metodoClick(pulsado) {
     case "pdfTicket":
       // El PDF, solo de un ticket marcado
       if (checkID.length > 1 || checkID.length === 0) {
-        alert(
-          "Que items tienes seleccionados? \n Solo puedes tener uno seleccionado",
-        );
-        return;
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
+      } else {
+        pdfTicketCerrado(checkID[0], "ListaTickets.php");
       }
-      pdfTicketCerrado(checkID[0], "ListaTickets.php");
       break;
 
     case "descontarStockWeb":
@@ -469,7 +467,7 @@ function pdfTicketCerrado(idTicketst, vista) {
     success: function (response) {
       var resultado = $.parseJSON(response);
       if (resultado.error) {
-        alert(resultado.error);
+        abrirModal("PDF del ticket", resultado.error);
       } else {
         window.open(resultado.ruta);
       }

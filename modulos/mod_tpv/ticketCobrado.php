@@ -108,7 +108,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                         ?>
 
                             <?php if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
-                                <li><a onclick="imprimirTicketCerrado(<?php echo $id; ?>);">Imprimir</a></li>
+                                <li><a onclick="imprimirTicketCerrado(<?php echo intval($id); ?>);">Imprimir</a></li>
                                 <li><a onclick="pdfTicketCerrado(<?php echo intval($id); ?>, 'ticketCobrado.php');">PDF</a></li>
                             <?php } ?>
                             <li><a id="cambioCliente" onclick="cambioCliente(<?php echo $id; ?>);" style="display:none;">Cambio Cliente</a></li>

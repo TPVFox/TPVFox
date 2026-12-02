@@ -16,9 +16,11 @@ require_once __DIR__ . '/../../../clases/DB.php';
  * */
 $rutaCompleta = $RutaServidor . $HostNombre;
 include_once($rutaCompleta . '/clases/ClaseSession.php');
+include_once($rutaCompleta . '/clases/traits/MontarAdvertenciaTrait.php');
 
 class ClaseTickets extends ClaseSession
 {
+    use MontarAdvertenciaTrait;
 
     public $Tienda;                // (array) Array con los datos de TiendaPrincipal
     public $numTicket;              // (int) Numero ticket que estamos ahora.

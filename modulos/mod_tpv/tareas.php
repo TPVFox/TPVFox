@@ -76,22 +76,22 @@ switch ($pulsado) {
         // Con el permiso de imprimir de la lista o del ticket cobrado, las dos pantallas que lo piden
         if ($ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ListaTickets.php')) != 1
             && $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ticketCobrado.php')) != 1) {
-            $respuesta = array('error' => 'No tiene permiso para imprimir tickets.');
-            break;
-        }
-        $id                 = $_POST['idTicketst'];
-        $ticket = $CTickets->obtenerUnTicket($id);
-
-        $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
-        $ruta_impresora = $configuracion['impresora_ticket'];
-        if (ComprobarImpresoraTickets($ruta_impresora) === true) {;
-            include 'tareas/impresoraTicket.php';
+            $respuesta = array('error' => $CTickets->montarAdvertencia('warning', 'No tiene permiso para imprimir tickets.', 'OK'));
         } else {
-            $respuesta['error_impresora'] = ' no existe la impresora asignada, hay un error';
+            $id                 = $_POST['idTicketst'];
+            $ticket = $CTickets->obtenerUnTicket($id);
+
+            $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
+            $ruta_impresora = $configuracion['impresora_ticket'];
+            if (ComprobarImpresoraTickets($ruta_impresora) === true) {;
+                include 'tareas/impresoraTicket.php';
+            } else {
+                $respuesta['error_impresora'] = ' no existe la impresora asignada, hay un error';
+            }
+            // Pendiente de realizar.
+            $respuesta['idTicketST'] = $id;
+            $respuesta['datosImpresion'] = $datosImpresion;
         }
-        // Pendiente de realizar.
-        $respuesta['idTicketST'] = $id;
-        $respuesta['datosImpresion'] = $datosImpresion;
         break;
 
     case 'pdfTicketCerrado':
@@ -101,19 +101,19 @@ switch ($pulsado) {
         $id = isset($_POST['idTicketst']) ? intval($_POST['idTicketst']) : 0;
         if (!in_array($vista, array('ListaTickets.php', 'ticketCobrado.php'), true)
             || $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => $vista)) != 1) {
-            $respuesta['error'] = 'No tiene permiso para imprimir tickets.';
-            break;
+            $respuesta['error'] = $CTickets->montarAdvertencia('warning', 'No tiene permiso para imprimir tickets.', 'OK');
+        } else {
+            $ticket = $CTickets->obtenerUnTicket($id);
+            if (isset($ticket['error']) || !isset($ticket['cabecera'])) {
+                $respuesta['error'] = $CTickets->montarAdvertencia('warning', 'No se encuentra el ticket.', 'OK');
+            } else {
+                $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
+                include_once $URLCom . '/lib/tcpdf/tcpdf.php';
+                $nombre = 'ticket' . $id . '.pdf';
+                pdfTicket($datosImpresion, $RutaServidor . $rutatmp . '/' . $nombre);
+                $respuesta['ruta'] = $rutatmp . '/' . $nombre;
+            }
         }
-        $ticket = $CTickets->obtenerUnTicket($id);
-        if (isset($ticket['error']) || !isset($ticket['cabecera'])) {
-            $respuesta['error'] = 'No se encuentra el ticket.';
-            break;
-        }
-        $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
-        include_once $URLCom . '/lib/tcpdf/tcpdf.php';
-        $nombre = 'ticket' . $id . '.pdf';
-        pdfTicket($datosImpresion, $RutaServidor . $rutatmp . '/' . $nombre);
-        $respuesta['ruta'] = $rutatmp . '/' . $nombre;
         break;
 
     case 'ObtenerRefTiendaWeb';
