@@ -185,9 +185,10 @@ class MTareasCron extends TFModelo
     public function colgadas(string $ahora)
     {
         // @ Objetivo:
-        // Las tareas que llevan en proceso más que su tiempo máximo.
-        $sql = 'SELECT id, nombre, tiempo_maximo FROM ' . $this->tabla . ' WHERE estado = ' . self::ESTADO_EN_PROCESO
-            . ' AND inicio_proceso IS NOT NULL AND inicio_proceso < DATE_SUB("' . $ahora . '", INTERVAL tiempo_maximo MINUTE)';
+        // Las tareas que llevan en proceso más que su tiempo máximo, y las que están en proceso sin hora de
+        // reserva: se quedaron así fuera del planificador y bloquearían su clase para siempre.
+        $sql = 'SELECT id, nombre, tiempo_maximo, inicio_proceso FROM ' . $this->tabla . ' WHERE estado = ' . self::ESTADO_EN_PROCESO
+            . ' AND (inicio_proceso IS NULL OR inicio_proceso < DATE_SUB("' . $ahora . '", INTERVAL tiempo_maximo MINUTE))';
         $resultado = $this->consulta($sql);
         return $resultado['datos'] ?? [];
     }

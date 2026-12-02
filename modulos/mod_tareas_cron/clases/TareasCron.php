@@ -89,7 +89,8 @@ class TareasCron
         // Las que llevan en proceso más que su tiempo máximo se dan por colgadas
         foreach ($tareaCron->colgadas($ahora->format(FORMATO_FECHA_MYSQL)) as $colgada) {
             $tareaCron->terminar((int) $colgada['id'], MTareasCron::ESTADO_ERROR_EN_PROCESO);
-            DiarioCron::log('Tarea ' . $colgada['nombre'] . ' colgada: lleva en proceso más de ' . $colgada['tiempo_maximo'] . ' minutos', (int) $colgada['id'], 'error');
+            $motivo = $colgada['inicio_proceso'] === null ? 'está en proceso sin hora de reserva' : 'lleva en proceso más de ' . $colgada['tiempo_maximo'] . ' minutos';
+            DiarioCron::log('Tarea ' . $colgada['nombre'] . ' colgada: ' . $motivo, (int) $colgada['id'], 'error');
         }
         $tareas = $tareaCron->getTareasActivas();
         if ($tareas) {
