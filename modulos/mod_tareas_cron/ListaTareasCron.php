@@ -10,6 +10,7 @@ if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_ta
 }
 
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/TareasCron.php';
 
 //include_once $URLCom . '/clases/CorreoElectronico.php';
 
@@ -30,6 +31,25 @@ if (isset($_POST['accion']) && $_POST['accion'] === 'eliminar' && isset($_POST['
     $resultado = $CTareasCron->eliminar($tareaid);
 }
 $tareasCron = $CTareasCron->list();
+$planificador = new TareasCron($URLCom);
+$ahora = date_create(date(FORMATO_FECHA_MYSQL));
+
+function proximaVez($planificador, $tarea, $ahora)
+{
+    // @ Objetivo:
+    // Cuándo le toca a la tarea, con la regla del planificador: solo para las activas.
+    if ((int) $tarea['estado'] !== MTareasCron::ESTADO_ACTIVO) {
+        return '—';
+    }
+    $toca = $planificador->horaQueToca($tarea, $ahora);
+    if ($toca['antesDeInicio']) {
+        return date_format(date_create($tarea['inicio_ejecucion']), 'd/m/Y H:i');
+    }
+    if ($toca['toca']) {
+        return 'En la próxima pasada';
+    }
+    return $toca['siguiente'] ? $toca['siguiente']->format('d/m/Y H:i') : '';
+}
 ?>
 
 <!DOCTYPE html>
@@ -74,6 +94,8 @@ $tareasCron = $CTareasCron->list();
                         <th>Inicio ejecución</th>
                         <th>Última ejecución</th>
                         <th>Estado</th>
+                        <th>Próxima</th>
+                        <th>Activada por</th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
@@ -88,6 +110,8 @@ $tareasCron = $CTareasCron->list();
                             <td><?php echo date_format(date_create($tareaCron['inicio_ejecucion']), 'd/m/Y') ?> </td>
                             <td><?php echo escapar($tareaCron['ultima_ejecucion']) ?> </td>
                             <td><?php echo escapar($CTareasCron->tareasCron()->textoEstado($tareaCron['estado'])) ?> </td>
+                            <td><?php echo escapar(proximaVez($planificador, $tareaCron, $ahora)) ?></td>
+                            <td><?php echo escapar($tareaCron['activada_por'] ?? '') ?></td>
                             <td>
 
                                 <a class="btn btn-primary" href="TareaCron.php?accion=modificar&tarea=<?php echo (int) $tareaCron['id'] ?>">Edit</a>

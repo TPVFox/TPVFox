@@ -65,6 +65,16 @@ class CTareasCron
             $errores['periodo'] = 'Sólo valores del rango válido, por favor';
         }
 
+        // El tiempo máximo, si llega, un entero mayor que cero
+        if (isset($datos['tiempo_maximo']) && (!preg_match('/^[0-9]+$/', (string) $datos['tiempo_maximo']) || (int) $datos['tiempo_maximo'] <= 0)) {
+            $errores['tiempo_maximo'] = 'Sólo minutos mayores que cero, por favor';
+        }
+
+        // La fecha de inicio, con hora (de la caja: aaaa-mm-ddThh:mm) o sin ella
+        if (!empty($datos['inicio_ejecucion']) && !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?$/', (string) $datos['inicio_ejecucion'])) {
+            $errores['inicio_ejecucion'] = 'Fecha y hora no válidas';
+        }
+
         if (mb_strlen((string) $datos['nombre']) > 50) {
             $errores['nombre.max'] = 'Longitud máxima 50';
         }
@@ -76,15 +86,34 @@ class CTareasCron
         return $errores;
     }
 
-    public function guardar($datos)
+    public function guardar($datos, $idUsuario = 0)
     {
+        // @ Objetivo:
+        // Dar de alta o modificar una tarea. Lo que la ficha no envía se conserva: el estado, si no se
+        // marca Activo ni Baja. Al quedar activa una tarea que no lo estaba, la activa quien la guarda.
         $tarea = [];
         $erroresValidacion = $this->validar($datos);
         if (count($erroresValidacion) == 0) {
+            $guardada = !empty($datos['id']) ? $this->tareasCron->leer((int) $datos['id']) : null;
+            if ($guardada) {
+                foreach (array('estado', 'tiempo_maximo') as $campo) {
+                    if (!isset($datos[$campo])) {
+                        $datos[$campo] = $guardada[$campo];
+                    }
+                }
+            }
+            if (!empty($datos['inicio_ejecucion'])) {
+                $datos['inicio_ejecucion'] = str_replace('T', ' ', (string) $datos['inicio_ejecucion']);
+            }
             foreach ($this->tareaCron as $indice => $valor) {
                 if (array_key_exists($indice, $datos)) {
                     $this->tareaCron[$indice] = $datos[$indice];
                 }
+            }
+            $estadoAntes = $guardada ? (int) $guardada['estado'] : null;
+            if ((int) $this->tareaCron['estado'] === MTareasCron::ESTADO_ACTIVO && $estadoAntes !== MTareasCron::ESTADO_ACTIVO) {
+                $this->tareaCron['id_usuario_activa'] = (int) $idUsuario > 0 ? (int) $idUsuario : null;
+                $this->tareaCron['fecha_activacion'] = date(FORMATO_FECHA_MYSQL);
             }
             if ($datos['id']) {
                 if ($this->tareasCron->existe($datos['id'])) {

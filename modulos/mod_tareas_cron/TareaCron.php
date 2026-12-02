@@ -27,7 +27,7 @@ if (isset($_GET['accion'])) {
             }
             break;
         case 'guardar':
-            $resultado = $CTareasCron->guardar($_POST);
+            $resultado = $CTareasCron->guardar($_POST, $Usuario['id']);
             // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
             if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
                 header('Location: ListaTareasCron.php');
@@ -90,13 +90,18 @@ if (isset($_GET['accion'])) {
                     <label for="select_tipo_periodo">Tipo de Período:</label>
                     <select name="tipo_periodo" id="select_tipo_periodo">
                         <?php foreach ($CTareasCron->tareasCron->getTipoPeriodos() as $indice => $tipo_periodo) { ?>
-                            <option value="<?php echo (int) $indice ?>"><?php echo escapar($tipo_periodo) ?></option>
+                            <option value="<?php echo (int) $indice ?>" <?php echo ((int) $indice === (int) $CTareasCron->tareaCron['tipo_periodo']) ? 'selected' : ''; ?>><?php echo escapar($tipo_periodo) ?></option>
                         <?php } ?>
                     </select>
                 </div>
                 <div class="col-3">
                     <label for="fecha_inicio">Inicio tarea:</label>
-                    <input type="date" name="inicio_ejecucion" id="fecha_inicio" value="<?php echo date(FORMATO_FECHA_INPUT); ?>" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" placeholder='dd-mm-yyyy' title=" Formato de entrada dd-mm-yyyy" />
+                    <?php
+                    // La fecha y hora guardadas; una tarea nueva, hoy a las 00:00
+                    $inicio = $CTareasCron->tareaCron['inicio_ejecucion'] ? date_create($CTareasCron->tareaCron['inicio_ejecucion']) : false;
+                    $valorInicio = $inicio ? $inicio->format('Y-m-d\TH:i') : date('Y-m-d') . 'T00:00';
+                    ?>
+                    <input type="datetime-local" name="inicio_ejecucion" id="fecha_inicio" value="<?php echo escapar($valorInicio); ?>" title="Fecha y hora a la que le toca por primera vez" />
                 </div>
 
             </div>
@@ -105,6 +110,10 @@ if (isset($_GET['accion'])) {
                     <label for="nombre_clase">Clase:</label>
                     <input type="text" name="nombre_clase" id="nombre_clase" value="<?php echo escapar($CTareasCron?->tareaCron['nombre_clase']) ?>" />
                 </div>
+                <div class="col-2">
+                    <label for="tiempo_maximo">Tiempo máximo (min):</label>
+                    <input name="tiempo_maximo" id="tiempo_maximo" size="4" value="<?php echo escapar($CTareasCron->tareaCron['tiempo_maximo']) ?>" />
+                </div>
                 <div class="col-4">
                     Activo <input type="radio" name="estado" id="estado-activo" value="1" <?php if ($CTareasCron->tareaCron['estado'] == MTareasCron::ESTADO_ACTIVO) {
                                                                                                 echo 'checked';
@@ -112,8 +121,23 @@ if (isset($_GET['accion'])) {
                     Baja <input type="radio" name="estado" id="estado-baja" value="0" <?php if ($CTareasCron->tareaCron['estado'] == MTareasCron::ESTADO_BAJA) {
                                                                                             echo 'checked';
                                                                                         } ?>>
+                    <?php
+                    // Un estado que no es Activo ni Baja se enseña y se conserva si no se marca otro
+                    $estadoActual = (int) $CTareasCron->tareaCron['estado'];
+                    if (!empty($CTareasCron->tareaCron['id']) && $estadoActual !== MTareasCron::ESTADO_ACTIVO && $estadoActual !== MTareasCron::ESTADO_BAJA) {
+                        echo '<br/><small>Estado actual: <strong>' . escapar($CTareasCron->tareasCron->textoEstado($estadoActual)) . '</strong>. Se conserva si no marca Activo ni Baja.</small>';
+                    }
+                    ?>
                 </div>
             </div>
+            <?php if (!empty($CTareasCron->tareaCron['id_usuario_activa'])) { ?>
+                <div class="row">
+                    <div class="col-6">
+                        Activada por <strong><?php echo escapar($CTareasCron->tareasCron->nombreUsuario($CTareasCron->tareaCron['id_usuario_activa'])) ?></strong>
+                        el <?php echo escapar(date_format(date_create($CTareasCron->tareaCron['fecha_activacion']), 'd-m-Y H:i')) ?>
+                    </div>
+                </div>
+            <?php } ?>
             <div class="row">
                 <div class="col-2">
                     <button type="submit" name="accion">Guardar</button>

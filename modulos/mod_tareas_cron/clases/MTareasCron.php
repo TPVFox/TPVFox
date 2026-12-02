@@ -65,6 +65,9 @@ class MTareasCron extends TFModelo
             'inicio_ejecucion' => date(FORMATO_FECHA_INPUT),
             'ultima_ejecucion' => null,
             'estado' => self::ESTADO_ACTIVO,
+            'tiempo_maximo' => 10,
+            'id_usuario_activa' => null,
+            'fecha_activacion' => null,
         ];
     }
 
@@ -90,7 +93,8 @@ class MTareasCron extends TFModelo
 
     public function getTareas($estado = '')
     {
-        $sql = 'SELECT * FROM ' . $this->tabla;
+        // Con el nombre de quien activó cada tarea
+        $sql = 'SELECT t.*, u.nombre AS activada_por FROM ' . $this->tabla . ' AS t LEFT JOIN usuarios AS u ON u.id = t.id_usuario_activa';
 
         return $this->consulta($sql)['datos'];
     }
@@ -186,6 +190,13 @@ class MTareasCron extends TFModelo
             . ' AND inicio_proceso IS NOT NULL AND inicio_proceso < DATE_SUB("' . $ahora . '", INTERVAL tiempo_maximo MINUTE)';
         $resultado = $this->consulta($sql);
         return $resultado['datos'] ?? [];
+    }
+
+    public function nombreUsuario($idUsuario)
+    {
+        // El nombre de un usuario, para enseñar quién activó la tarea
+        $resultado = $this->consulta('SELECT nombre FROM usuarios WHERE id = ?', array((int) $idUsuario));
+        return $resultado['datos'] ? $resultado['datos'][0]['nombre'] : '';
     }
 
     public function tieneEjecuciones(int $tareaId = 0)
