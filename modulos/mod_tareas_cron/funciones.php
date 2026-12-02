@@ -21,6 +21,23 @@ function proximaVez($planificador, $tarea, $ahora)
     return $respuesta;
 }
 
+function nombreDeLaTarea($clase)
+{
+    // @ Objetivo:
+    // El nombre de una tarea para enseñarlo, a partir de su clase: partido por mayúsculas, sin «Tarea» al final
+    // y en minúsculas desde la segunda palabra. AvisosPorFechaTarea → Avisos por fecha.
+    $base = preg_replace('/Tarea$/', '', (string) $clase);
+    $palabras = preg_split('/(?=[A-Z])/', $base, -1, PREG_SPLIT_NO_EMPTY);
+    $respuesta = (string) $clase;
+    if ($base !== '' && count($palabras) > 0) {
+        $respuesta = array_shift($palabras);
+        foreach ($palabras as $palabra) {
+            $respuesta .= ' ' . strtolower($palabra);
+        }
+    }
+    return $respuesta;
+}
+
 function htmlCampoTarea($clase, $campo, $valor, $usuarios)
 {
     // @ Objetivo:
@@ -41,7 +58,7 @@ function htmlCampoTarea($clase, $campo, $valor, $usuarios)
             $html = '<label><input type="checkbox" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="1" ' . (!empty($valor) ? 'checked' : '') . ' /> ' . escapar($campo['etiqueta']) . '</label>';
             break;
         case 'lista':
-            $html = $etiqueta . '<select id="' . escapar($id) . '" name="' . escapar($nombre) . '">';
+            $html = $etiqueta . '<select class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '">';
             foreach ($opciones as $opcion) {
                 $html .= '<option value="' . escapar($opcion) . '" ' . ((string) $opcion === (string) $valor ? 'selected' : '') . '>' . escapar($opcion) . '</option>';
             }
@@ -55,20 +72,20 @@ function htmlCampoTarea($clase, $campo, $valor, $usuarios)
             }
             break;
         case 'usuario':
-            $html = $etiqueta . '<select id="' . escapar($id) . '" name="' . escapar($nombre) . '">';
+            $html = $etiqueta . '<select class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '">';
             foreach ($usuarios as $usuario) {
                 $html .= '<option value="' . (int) $usuario['id'] . '" ' . ((string) $usuario['id'] === (string) $valor ? 'selected' : '') . '>' . escapar($usuario['nombre']) . '</option>';
             }
             $html .= '</select>';
             break;
         case 'numero':
-            $html = $etiqueta . '<input type="number" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
+            $html = $etiqueta . '<input type="number" class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
             break;
         case 'fecha':
-            $html = $etiqueta . '<input type="date" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
+            $html = $etiqueta . '<input type="date" class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
             break;
         default:
-            $html = $etiqueta . '<input type="text" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
+            $html = $etiqueta . '<input type="text" class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
     }
     return '<div class="form-group">' . $html . '</div>';
 }
@@ -87,7 +104,7 @@ function htmlTareaDeLaFicha($disponibles, $claseElegida, $valoresGuardados, $usu
     // (string) El HTML.
     $conValores = count($valoresGuardados) > 0 ? '1' : '0';
     $html = '<label for="nombre_clase">Tarea:</label> ';
-    $html .= '<select name="nombre_clase" id="nombre_clase" data-guardada="' . escapar($claseElegida) . '" data-con-valores="' . $conValores . '">';
+    $html .= '<select class="form-control" name="nombre_clase" id="nombre_clase" data-guardada="' . escapar($claseElegida) . '" data-con-valores="' . $conValores . '">';
     if ($claseElegida === '') {
         $html .= '<option value="" data-descripcion="">Elija una tarea</option>';
     } elseif (!isset($disponibles[$claseElegida])) {
@@ -95,7 +112,7 @@ function htmlTareaDeLaFicha($disponibles, $claseElegida, $valoresGuardados, $usu
         $html .= '<option value="' . escapar($claseElegida) . '" data-descripcion="Esta tarea ya no está en el programa." selected>' . escapar($claseElegida) . '</option>';
     }
     foreach ($disponibles as $clase => $tarea) {
-        $html .= '<option value="' . escapar($clase) . '" data-descripcion="' . escapar($tarea['descripcion']) . '" ' . ($clase === $claseElegida ? 'selected' : '') . '>' . escapar($clase) . '</option>';
+        $html .= '<option value="' . escapar($clase) . '" data-descripcion="' . escapar($tarea['descripcion']) . '" ' . ($clase === $claseElegida ? 'selected' : '') . '>' . escapar(nombreDeLaTarea($clase)) . '</option>';
     }
     $html .= '</select>';
     $descripcion = isset($disponibles[$claseElegida]) ? $disponibles[$claseElegida]['descripcion'] : ($claseElegida !== '' ? 'Esta tarea ya no está en el programa.' : '');
