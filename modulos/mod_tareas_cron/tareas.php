@@ -22,7 +22,13 @@ $tareaid = $_POST['tareaid'];
 
 $tarea = $CTareasCron->leer($tareaid);
 
-if ($tarea) {
+if ($ClasePermisos->getAccion('Ejecutar', array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php')) != 1) {
+    // Sin la acción Ejecutar no se lanza nada
+    if (!headers_sent()) {
+        http_response_code(403);
+    }
+    $respuesta = array('error' => 'Sin permiso');
+} elseif ($tarea) {
     $clase = (string) $tarea['nombre_clase'];
     $ruta = './tareas/' . $clase . '.php';
 

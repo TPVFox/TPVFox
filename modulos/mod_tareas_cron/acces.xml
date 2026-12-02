@@ -2,6 +2,10 @@
 <modulo nombre="mod_tareas_cron" descripcion="Tareas cron" permiso="0">
     <vista nombre="index.php" descripcion="Listado Usuario" permiso="0"></vista>
     <vista nombre="ListaTareasCron.php" descripcion="Listado de tareas programadas" permiso="0">
+        <accion nombre="Crear" descripcion="Dar de alta una tarea" permiso="0"></accion>
+        <accion nombre="Modificar" descripcion="Modificar una tarea" permiso="0"></accion>
+        <accion nombre="Eliminar" descripcion="Eliminar una tarea" permiso="0"></accion>
+        <accion nombre="Ejecutar" descripcion="Ejecutar una tarea a mano" permiso="0"></accion>
         <accion nombre="Configurar" descripcion="Configurar los disparos, la clave y el responsable de las tareas" permiso="0"></accion>
     </vista>
 </modulo>

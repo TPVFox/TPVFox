@@ -22,11 +22,19 @@
             </div>
             <div class="col-sm-3">
                 <h4> Opciones generales</h4>
-                <a class="btn btn-default" href="./TareaCron.php">Añadir</a>
+                <?php if ($puede['Crear']) { ?>
+                    <a class="btn btn-default" href="./TareaCron.php">Añadir</a>
+                <?php } ?>
                 <button class="btn btn-default" onclick="metodoClick('Ver')">Ver</button>
-                <button class="btn btn-default" onclick="metodoClick('Modificar')">Modificar</button>
-                <button class="btn btn-default" onclick="metodoClick('Ejecutar')">Ejecutar</button>
-                <button class="btn btn-default" onclick="metodoClick('Eliminar')">Eliminar</button>
+                <?php if ($puede['Modificar']) { ?>
+                    <button class="btn btn-default" onclick="metodoClick('Modificar')">Modificar</button>
+                <?php } ?>
+                <?php if ($puede['Ejecutar']) { ?>
+                    <button class="btn btn-default" onclick="metodoClick('Ejecutar')">Ejecutar</button>
+                <?php } ?>
+                <?php if ($puede['Eliminar']) { ?>
+                    <button class="btn btn-default" onclick="metodoClick('Eliminar')">Eliminar</button>
+                <?php } ?>
                 <?php if ($puedeConfigurar) { ?>
                     <a class="btn btn-default" href="./ConfiguracionTareas.php">Configuración</a>
                 <?php } ?>

@@ -17,10 +17,21 @@ include_once $URLCom . '/plugins/paginacion/ClasePaginacion.php';
 
 $CTareasCron = new CTareasCron($RutaDatos);
 
-// El borrado solo llega por POST desde «Eliminar»: una simple dirección no borra nada
+// Las acciones de la lista, cada una con su permiso
+$vistaLista = array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php');
+$puede = array();
+foreach (array('Crear', 'Modificar', 'Eliminar', 'Ejecutar', 'Configurar') as $accionLista) {
+    $puede[$accionLista] = $ClasePermisos->getAccion($accionLista, $vistaLista) == 1;
+}
+
+// El borrado solo llega por POST desde «Eliminar»: una simple dirección no borra nada; y solo con su permiso
 if (isset($_POST['accion']) && $_POST['accion'] === 'eliminar' && isset($_POST['tareaid'])) {
-    $tareaid = $_POST['tareaid'];
-    $resultado = $CTareasCron->eliminar($tareaid);
+    if ($puede['Eliminar']) {
+        $tareaid = $_POST['tareaid'];
+        $resultado = $CTareasCron->eliminar($tareaid);
+    } else {
+        $resultado = array(array('No tiene permiso para eliminar tareas.'), false);
+    }
 }
 
 // ===========    Paginación y buscador  ====================== //
@@ -39,6 +50,6 @@ $tareasAtencion = $CTareasCron->tareasCron()->getTareasQueRequierenAtencion();
 $disponibles = $CTareasCron->tareasDisponibles();
 $planificador = new TareasCron($URLCom);
 $ahora = date_create(date(FORMATO_FECHA_MYSQL));
-$puedeConfigurar = $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php')) == 1;
+$puedeConfigurar = $puede['Configurar'];
 
 include __DIR__ . '/template/view_lista.php';

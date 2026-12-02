@@ -11,6 +11,22 @@ if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_ta
     exit;
 }
 
+// Crear una tarea y modificarla, cada una con su permiso; «Ver», con el del módulo
+$vistaLista = array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php');
+$accionPedida = isset($_GET['accion']) ? (string) $_GET['accion'] : '';
+$permisoPedido = '';
+if ($accionPedida === '') {
+    $permisoPedido = 'Crear';
+} elseif ($accionPedida === 'modificar') {
+    $permisoPedido = 'Modificar';
+} elseif ($accionPedida === 'guardar') {
+    $permisoPedido = empty($_POST['id']) ? 'Crear' : 'Modificar';
+}
+if ($permisoPedido !== '' && $ClasePermisos->getAccion($permisoPedido, $vistaLista) != 1) {
+    header('Location: ListaTareasCron.php');
+    exit;
+}
+
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/TareasCron.php';
