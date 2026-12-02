@@ -27,7 +27,7 @@ class EscrituraPorLotes extends TFModelo
         // @ Devolvemos:
         // (bool) Si se escribieron todas.
         $db = self::getDbo();
-        $dentro = (int) $db->query('SELECT @@in_transaction')->fetch_row()[0] === 1;
+        $dentro = (int) (new DB($db))->pquery('SELECT @@in_transaction')->fetch_row()[0] === 1;
         $enElLote = 0;
         $lotes = 0;
         foreach ($filas as $fila) {
@@ -74,7 +74,7 @@ class EscrituraPorLotes extends TFModelo
         if ($dentro && $confirmar) {
             $db->release_savepoint('lote_tareas');
         } elseif ($dentro) {
-            $db->query('ROLLBACK TO SAVEPOINT lote_tareas');
+            (new DB($db))->execute('ROLLBACK TO SAVEPOINT lote_tareas');
         } elseif ($confirmar) {
             $db->commit();
         } else {
