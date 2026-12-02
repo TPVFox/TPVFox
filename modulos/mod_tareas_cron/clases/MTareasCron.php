@@ -135,6 +135,59 @@ class MTareasCron extends TFModelo
         return $this->update($datos, ['id =' . $tareaId], false, true);
     }
 
+    public function reservar(int $tareaId, string $ahora, bool $soloActiva = true, ?string $antesDe = null)
+    {
+        // @ Objetivo:
+        // Pasar la tarea a en proceso con una sola sentencia, solo si nadie la ha lanzado ya y no corre otra
+        // de su clase. El planificador la pide activa y que todavía le toque ($antesDe: su última ejecución,
+        // anterior a esa hora); la ejecución manual, en cualquier estado salvo en proceso.
+        // @ Devolvemos:
+        // (bool) true si la reservó.
+        $sql = 'UPDATE ' . $this->tabla . ' AS t SET t.estado = ' . self::ESTADO_EN_PROCESO . ', t.inicio_proceso = ?'
+            . ' WHERE t.id = ?'
+            . ($soloActiva ? ' AND t.estado = ' . self::ESTADO_ACTIVO : ' AND t.estado <> ' . self::ESTADO_EN_PROCESO)
+            . ' AND NOT EXISTS (SELECT 1 FROM (SELECT nombre_clase FROM ' . $this->tabla . ' WHERE estado = ' . self::ESTADO_EN_PROCESO . ') AS enProceso'
+            . ' WHERE enProceso.nombre_clase = t.nombre_clase)';
+        $params = array($ahora, $tareaId);
+        if ($antesDe !== null) {
+            $sql .= ' AND (t.ultima_ejecucion IS NULL OR t.ultima_ejecucion < ?)';
+            $params[] = $antesDe;
+        }
+        $resultado = $this->consultaDML($sql, $params);
+        return $resultado !== false && (int) $resultado['affected_rows'] === 1;
+    }
+
+    public function terminar(int $tareaId, int $estado, ?string $ejecutada = null)
+    {
+        // @ Objetivo:
+        // Soltar la reserva con el estado en que queda la tarea y, si terminó bien, su última ejecución.
+        $sql = 'UPDATE ' . $this->tabla . ' SET estado = ?, inicio_proceso = NULL';
+        $params = array($estado);
+        if ($ejecutada !== null) {
+            $sql .= ', ultima_ejecucion = ?';
+            $params[] = $ejecutada;
+        }
+        $sql .= ' WHERE id = ?';
+        $params[] = $tareaId;
+        return $this->consultaDML($sql, $params);
+    }
+
+    public function leerEstado(int $tareaId)
+    {
+        $tarea = $this->leer($tareaId);
+        return $tarea ? (int) $tarea['estado'] : null;
+    }
+
+    public function colgadas(string $ahora)
+    {
+        // @ Objetivo:
+        // Las tareas que llevan en proceso más que su tiempo máximo.
+        $sql = 'SELECT id, nombre, tiempo_maximo FROM ' . $this->tabla . ' WHERE estado = ' . self::ESTADO_EN_PROCESO
+            . ' AND inicio_proceso IS NOT NULL AND inicio_proceso < DATE_SUB("' . $ahora . '", INTERVAL tiempo_maximo MINUTE)';
+        $resultado = $this->consulta($sql);
+        return $resultado['datos'] ?? [];
+    }
+
     public function tieneEjecuciones(int $tareaId = 0)
     {
         $sql = 'SELECT count(id) AS contador FROM diario_cron WHERE tarea_id= ' . $tareaId;
