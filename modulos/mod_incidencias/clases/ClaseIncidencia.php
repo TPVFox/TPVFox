@@ -372,7 +372,7 @@ class ClaseIncidencia
 		return $respuesta;
 	}
 
-	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, $responsablePorDefecto = false)
+	public function addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, $responsablePorDefecto = false, $idAutor = null)
 	{
 		// @ Objetivo:
 		// Añadir una incidencia nueva, con su cabecera, o una anotación a una que existe.
@@ -383,10 +383,15 @@ class ClaseIncidencia
 		// $estado -> (string) El valor del estado en la ventana: '0', '1' o '2'; otro, abierta.
 		// $numIncidencia -> (int) El número al que responde, o 0 si es nueva.
 		// $responsablePorDefecto -> (bool) Si una nueva sin usuario elegido la tiene quien la crea.
+		// $idAutor -> (int|null) Quien firma, cuando no hay sesión (una tarea programada); sin él, el de la sesión.
 		// @ Devolvemos:
 		// array con el 'id' de la anotación, o con 'error' si no se guarda.
 		$db = $this->db;
-		$this->obtenerUsuarioActual();
+		if ($idAutor !== null) {
+			$this->id_usuario = (int) $idAutor;
+		} else {
+			$this->obtenerUsuarioActual();
+		}
 		$usuario = $this->id_usuario;
 		$nombreEstado = self::ESTADOS[0];
 		if (in_array((string) $estado, array('0', '1', '2'), true)) {
