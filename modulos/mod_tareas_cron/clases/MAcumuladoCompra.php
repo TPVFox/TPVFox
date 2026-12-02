@@ -40,7 +40,15 @@ class MAcumuladoCompra extends TFModelo
         $datosKey = $this->desglosaDatosPorNombre($acumulado, ['year', 'month', 'idarticulo']);
         $datos = $this->desglosaNoDatosPorNombre($acumulado, ['year', 'month', 'idarticulo']);
         $datos['update_at'] = date(FORMATO_FECHA_MYSQL);
-        return $this->insertOrUpdate($datosKey, $datos);
+        // Como insertOrUpdate(), pero devolviendo lo que hizo la escritura: false si falló
+        $existe = $this->consulta('SELECT count(id) as contador FROM ' . $this->tabla . ' WHERE ' . $this->arrayToStringCondicion($datosKey));
+        if (isset($existe['error']) || !$existe['datos']) {
+            return false;
+        }
+        if ($existe['datos'][0]['contador'] > 0) {
+            return $this->update($datos, $datosKey, false, true, true);
+        }
+        return $this->insert($datosKey + $datos);
     }
 
     // public function updateFechaEjecucion($tareaId, $withEstadoActivo = true)
