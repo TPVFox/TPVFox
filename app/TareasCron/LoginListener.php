@@ -14,27 +14,23 @@ class LoginListener
         //
     }
 
-    /**
-     * Al iniciar sesión: deja en la sesión una pasada de las tareas pendiente, que pedirá la primera
-     * página (head.php) si el disparo al iniciar sesión está activo.
-     *
-     * @return void
-     */
     public function execute()
     {
+        // @ Objetivo:
+        // Al iniciar sesión, dejar en la sesión una pasada de las tareas pendiente, que pedirá la primera página
+        // (head.php) si el disparo al iniciar sesión está activo.
         $_SESSION['tareasAlIniciarSesion'] = true;
     }
 
-    /**
-     * Para la primera página tras iniciar sesión: consume la marca y, si el disparo al iniciar sesión
-     * está activo en la configuración, devuelve el script que pide la pasada en segundo plano, sin
-     * esperarla. Si no, devuelve ''.
-     *
-     * @param string $HostNombre La dirección de TPVFox.
-     * @return string
-     */
     public static function scriptPendiente($HostNombre)
     {
+        // @ Objetivo:
+        // Para la primera página tras iniciar sesión: consumir la marca y, si el disparo al iniciar sesión está
+        // activo en la configuración, dar el script que pide la pasada en segundo plano, sin esperarla.
+        // @ Parametros:
+        // $HostNombre -> (string) La dirección de TPVFox.
+        // @ Devolvemos:
+        // (string) El script, o vacío.
         $script = '';
         if (!empty($_SESSION['tareasAlIniciarSesion'])) {
             unset($_SESSION['tareasAlIniciarSesion']);

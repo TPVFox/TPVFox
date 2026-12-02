@@ -11,6 +11,8 @@ class ClaseTestigo
     {
         // @ Objetivo:
         // Un testigo nuevo para el formulario, guardado en la sesión.
+        // @ Parametros:
+        // $formulario -> (string) El formulario al que pertenece.
         // @ Devolvemos:
         // (string) El testigo, 32 caracteres hexadecimales.
         $testigo = bin2hex(random_bytes(16));
@@ -18,7 +20,6 @@ class ClaseTestigo
             $_SESSION['testigos'][$formulario] = array();
         }
         $_SESSION['testigos'][$formulario][] = $testigo;
-        // Los más antiguos se descartan
         while (count($_SESSION['testigos'][$formulario]) > self::MAXIMO) {
             array_shift($_SESSION['testigos'][$formulario]);
         }
@@ -29,6 +30,9 @@ class ClaseTestigo
     {
         // @ Objetivo:
         // Comprobar que el testigo es uno de los del formulario y borrarlo: vale una sola vez.
+        // @ Parametros:
+        // $formulario -> (string) El formulario.
+        // $testigo -> (string) El testigo recibido.
         // @ Devolvemos:
         // (bool) Si valía.
         $respuesta = false;

@@ -22,12 +22,17 @@ if ($configuracionTareas['disparo_direccion'] !== 'Si' || $claveGuardada === '' 
     if (!headers_sent()) {
         http_response_code(403);
     }
-    echo json_encode(array('error' => 'No autorizado'));
+    echo json_encode(array('error' => (new ConfiguracionTareas())->montarAdvertencia('danger', 'No autorizado', 'OK')));
 } else {
     // Si quien llama corta, las tareas terminan igual
     ignore_user_abort(true);
     DiarioCron::log('Disparo por dirección');
     // Las tareas corren aparte; la petición no espera
     $lanzamiento = (new TareasCron($URLCom))->lanzarAparte();
-    echo json_encode($lanzamiento['lanzada'] ? array('ok' => true) : array('ok' => false, 'mensaje' => $lanzamiento['mensaje']));
+    if ($lanzamiento['lanzada']) {
+        $respuesta = array('datos' => array('lanzada' => true));
+    } else {
+        $respuesta = array('error' => (new ConfiguracionTareas())->montarAdvertencia('danger', $lanzamiento['mensaje'], 'OK'));
+    }
+    echo json_encode($respuesta);
 }
