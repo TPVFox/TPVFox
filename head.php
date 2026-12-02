@@ -31,5 +31,11 @@ if ($_SESSION['estadoTpv'] != "Correcto") {
 	echo '</html>';
 	exit;
 }
+// Tras iniciar sesión, la primera página pide la pasada de las tareas programadas, si está activa
+if (!empty($_SESSION['tareasAlIniciarSesion'])) {
+	include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
+	include_once $URLCom . '/app/TareasCron/LoginListener.php';
+	echo LoginListener::scriptPendiente($HostNombre);
+}
 
 ?>
