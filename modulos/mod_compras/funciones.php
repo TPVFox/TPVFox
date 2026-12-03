@@ -1114,6 +1114,71 @@ function estadosPedidoCompras()
     return array('Guardado', 'Sin Guardar', 'Facturado');
 }
 
+function pedidosConTemporal($CPed, $ids)
+{
+    // @ Objetivo:
+    // Los pedidos marcados que se están editando (tienen un temporal abierto), para preguntar antes de cambiar su estado.
+    // @ Parametros:
+    // $CPed -> La clase de pedidos de compras.
+    // $ids -> (array) Los pedidos marcados.
+    // @ Devolvemos:
+    // (array) 'temporales' con los pedidos que tienen temporal, o 'error' con el aviso si no se pudo comprobar.
+    $respuesta = array('temporales' => array());
+    foreach ($ids as $id) {
+        if (!isset($respuesta['error'])) {
+            $temporales = $CPed->TodosTemporal($id);
+            if (isset($temporales['error'])) {
+                // El detalle de la base, al registro; al usuario, el aviso
+                error_log('mod_compras pedidosConTemporal: ' . json_encode($temporales['error']));
+                $respuesta = array('error' => $CPed->montarAdvertencia('danger', 'No se pudo comprobar si el pedido ' . $id . ' se está editando. No se ha cambiado nada.', 'OK'));
+            } elseif (count($temporales) > 0) {
+                $respuesta['temporales'][] = $id;
+            }
+        }
+    }
+    return $respuesta;
+}
+
+function cambiarEstadoPedidos($CPed, $ids, $estado)
+{
+    // @ Objetivo:
+    // Cambiar el estado de los pedidos marcados, todos o ninguno: dentro de una transacción (un punto de guardado
+    // si ya hay una abierta); si uno falla, se deshace el lote.
+    // @ Parametros:
+    // $CPed -> La clase de pedidos de compras.
+    // $ids -> (array) Los pedidos marcados.
+    // $estado -> (string) El estado que se pone.
+    // @ Devolvemos:
+    // (array) Vacío, o 'error' con el aviso del pedido que falló.
+    $respuesta = array();
+    $dentro = (int) (new DB($CPed->db))->pquery('SELECT @@in_transaction')->fetch_row()[0] === 1;
+    if ($dentro) {
+        $CPed->db->savepoint('estado_pedidos');
+    } else {
+        $CPed->db->begin_transaction();
+    }
+    foreach ($ids as $id) {
+        if (!isset($respuesta['error'])) {
+            $modEstado = $CPed->modEstadoPedido($id, $estado);
+            if (isset($modEstado['error'])) {
+                // El detalle de la base, al registro; al usuario, el aviso
+                error_log('mod_compras cambiarEstadoPedidos: ' . json_encode($modEstado['error']));
+                $respuesta['error'] = $CPed->montarAdvertencia('danger', 'No se pudo cambiar el estado del pedido ' . $id . '. No se ha cambiado ninguno.', 'OK');
+            }
+        }
+    }
+    if ($dentro && !isset($respuesta['error'])) {
+        $CPed->db->release_savepoint('estado_pedidos');
+    } elseif ($dentro) {
+        (new DB($CPed->db))->execute('ROLLBACK TO SAVEPOINT estado_pedidos');
+    } elseif (!isset($respuesta['error'])) {
+        $CPed->db->commit();
+    } else {
+        $CPed->db->rollback();
+    }
+    return $respuesta;
+}
+
 function htmlPreguntaTemporales($ClaseCompras, $temporales)
 {
     // @ Objetivo:
