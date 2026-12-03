@@ -107,7 +107,7 @@ switch ($pulsado) {
         } else {
             $ticket = $CTickets->obtenerUnTicket($id);
             if (isset($ticket['error']) || !isset($ticket['cabecera'])) {
-                $respuesta['error'] = $CTickets->montarAdvertencia('warning', 'No se encuentra el ticket.', 'OK');
+                $respuesta['error'] = $CTickets->montarAdvertencia('warning', motivoTicketNoLeido($ticket), 'OK');
             } else {
                 $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
                 include_once $URLCom . '/lib/tcpdf/tcpdf.php';

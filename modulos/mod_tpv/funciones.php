@@ -1452,3 +1452,27 @@ function pdfTicketTexto($pdf, $texto, $base, $ancho, $alto, $alineacion, $porPal
         }
     }
 }
+
+function motivoTicketNoLeido($ticket)
+{
+    // @ Objetivo:
+    // Decir por qué no se puede usar un ticket leído con obtenerUnTicket(): el que no existe, sin cabecera, no se
+    // encuentra; el que existe y se leyó con error, con los mensajes de la lectura.
+    // @ Parametros:
+    //     $ticket -> (array) Lo que devuelve obtenerUnTicket().
+    // @ Devolvemos:
+    //     (string) El motivo.
+    $respuesta = 'No se encuentra el ticket.';
+    if (isset($ticket['cabecera'])) {
+        $mensajes = array();
+        foreach ($ticket['error'] ?? array() as $error) {
+            if (isset($error['mensaje'])) {
+                $mensajes[] = $error['mensaje'];
+            } elseif (isset($error['error']['mensaje'])) {
+                $mensajes[] = $error['error']['mensaje'];
+            }
+        }
+        $respuesta = 'El ticket no se pudo leer: ' . implode(' ', $mensajes);
+    }
+    return $respuesta;
+}
