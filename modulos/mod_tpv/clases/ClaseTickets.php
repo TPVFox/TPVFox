@@ -294,7 +294,7 @@ class ClaseTickets extends ClaseSession
         } else {
             $resultado['error'] = array(
                 'tipo'     => 'warning',
-                'mensaje'   => 'Error a la hora obtner bases y ivas, registros: ' . $resp['NItems'],
+                'mensaje'   => 'El ticket ' . $idticketst . ' no tiene desglose de bases e IVA.',
                 'dato'     => $resp
             );
         }
