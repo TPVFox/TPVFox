@@ -142,13 +142,14 @@ class TareasCron
     {
         // @ Objetivo:
         // Crear la incidencia de una tarea que pasa a error: para el responsable de las tareas, firmada por quien
-        // la activó. Si alguno ya no está activo, el administrador (usuario 1). Si no se puede crear, se anota en
-        // el diario y la pasada sigue.
+        // la activó. Con las tareas «Sin asignar» (0), o el responsable de baja, queda sin asignar; si quien la
+        // activó ya no está activo, firma el administrador (usuario 1). Si no se puede crear, se anota en el diario
+        // y la pasada sigue.
         try {
             $configuracion = (new ConfiguracionTareas())->leer();
             $responsable = (int) $configuracion['responsable'];
             if (!$tareaCron->usuarioActivo($responsable)) {
-                $responsable = 1;
+                $responsable = 0;
             }
             $tarea = $tareaCron->leer($idTarea);
             $firma = $tarea && !empty($tarea['id_usuario_activa']) ? (int) $tarea['id_usuario_activa'] : 1;

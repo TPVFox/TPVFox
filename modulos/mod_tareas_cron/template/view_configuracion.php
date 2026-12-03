@@ -42,6 +42,7 @@
                 <div class="col-md-6 form-group">
                     <label for="responsable">Responsable de las tareas:</label>
                     <select class="form-control" name="responsable" id="responsable">
+                        <option value="0" <?php echo $configuracion['responsable'] === '0' ? 'selected' : ''; ?>>Sin asignar: la ven todos</option>
                         <?php foreach ($usuarios as $usuario) { ?>
                             <option value="<?php echo (int) $usuario['id']; ?>" <?php echo (string) $usuario['id'] === $configuracion['responsable'] ? 'selected' : ''; ?>><?php echo escapar($usuario['nombre']); ?></option>
                         <?php } ?>

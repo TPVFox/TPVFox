@@ -79,7 +79,8 @@ class AvisosPorFechaTarea
     public function avisarDocumentos($tarea, $parametros, $origen, $vista, $documentos)
     {
         // @ Objetivo:
-        // Avisar de cada documento. El responsable, si sigue activo; si no, el de las tareas, y el texto lo dice.
+        // Avisar de cada documento. El responsable, si sigue activo; si no, el de las tareas, y el texto lo dice; sin
+        // ninguno activo, o con las tareas «Sin asignar», queda sin asignar.
         // Firma quien la activó. Un documento que falla se anota en el diario y se sigue con los demás.
         // @ Parametros:
         // $tarea -> (array) La fila de la tarea.
@@ -91,7 +92,7 @@ class AvisosPorFechaTarea
         $responsable = isset($parametros['responsable']) ? (int) $parametros['responsable'] : 0;
         if (!$this->tarea->usuarioActivo($responsable)) {
             $configuracion = (new ConfiguracionTareas())->leer();
-            $responsable = 1;
+            $responsable = 0;
             if ($this->tarea->usuarioActivo((int) $configuracion['responsable'])) {
                 $responsable = (int) $configuracion['responsable'];
             }
