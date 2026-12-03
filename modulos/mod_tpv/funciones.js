@@ -443,9 +443,14 @@ function imprimirTicketCerrado(idTicketst) {
       // console.log('******** Imprimiento ticket cerrado . Idticketst '+ idTicketst +'  ****************');
     },
     success: function (response) {
-      // console.log(' Respuesta de imprimit ticketst cerrados');
       var resultado = $.parseJSON(response);
-      // console.log(resultado);
+      console.log("Respuesta de reimprimir el ticket " + idTicketst);
+      // El rechazo de la petición o el aviso de la impresora, en la ventana de avisos
+      if (resultado.error) {
+        abrirModal("Imprimir ticket", resultado.error);
+      } else if (resultado.aviso) {
+        abrirModal("Imprimir ticket", resultado.aviso);
+      }
     },
   });
 }

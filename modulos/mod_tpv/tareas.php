@@ -87,6 +87,8 @@ switch ($pulsado) {
                 include 'tareas/impresoraTicket.php';
             } else {
                 $respuesta['error_impresora'] = ' no existe la impresora asignada, hay un error';
+                // El aviso para la ventana de avisos de la pantalla
+                $respuesta['aviso'] = $CTickets->montarAdvertencia('danger', 'No existe la impresora asignada.', 'OK');
             }
             // Pendiente de realizar.
             $respuesta['idTicketST'] = $id;
