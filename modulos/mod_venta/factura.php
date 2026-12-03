@@ -125,6 +125,21 @@ if ($idTemporal == 0 && $idFactura == 0) {
 if ($idTemporal > 0 && $accion == '') {
     // Temporal
     $datosFactura = $CFac->buscarDatosTemporal($idTemporal);
+    if (!isset($datosFactura['id'])) {
+        // El temporal ya no existe (se canceló o lo borró otro): se avisa y la pantalla queda vacía y para ver.
+        $errores[] = $CFac->montarAdvertencia(
+            'warning',
+            'El temporal ' . intval($idTemporal) . ' ya no existe. <a href="facturasListado.php">Volver al listado</a>'
+        );
+        unset($datosFactura);
+        $idTemporal = 0;
+        $datosCliente = array(
+            'idClientes' => '',
+            'Nombre'     => '',
+            'formasVenci' => '{"vencimiento":"0"}'
+        );
+        $productos = array();
+    }
     if (isset($datosFactura['Numfaccli'])) {
         $idFactura = $datosFactura['Numfaccli'];
     }
