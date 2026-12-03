@@ -441,48 +441,58 @@ class ClaseIncidencia
 			$idAsignado = (int) $usuario;
 		}
 		$respuesta = array();
-		// Todo o nada: la cabecera y la anotación juntas
-		$dentro = $this->empezarTransaccion();
-		try {
-			// La hora de la base, la misma para la cabecera y la anotación
-			$ahora = (new DB($db))->pquery('SELECT NOW()')->fetch_row()[0];
-			if ($numIncidencia > 0) {
-				// Una respuesta, solo a una incidencia que existe
-				$cabecera = (new DB($db))->pquery('SELECT id FROM modulo_incidenciat WHERE id = ?', array((int) $numIncidencia));
-				if (!$cabecera->fetch_assoc()) {
-					throw new \RuntimeException('No existe la incidencia nº ' . (int) $numIncidencia . '.');
+		// Solo se asigna a un usuario que existe y está activo, lo pida quien lo pida
+		$responsableActivo = true;
+		if ($idAsignado !== null) {
+			$smt = $this->consulta('SELECT 1 FROM usuarios WHERE id = ? AND estado = "activo"', array($idAsignado));
+			$responsableActivo = gettype($smt) !== 'array' && $smt->fetch_row() !== null;
+		}
+		if (!$responsableActivo) {
+			$respuesta = array('error' => $this->montarAdvertencia('warning', 'El responsable elegido no existe o no está activo. No se ha guardado la incidencia.'));
+		} else {
+			// Todo o nada: la cabecera y la anotación juntas
+			$dentro = $this->empezarTransaccion();
+			try {
+				// La hora de la base, la misma para la cabecera y la anotación
+				$ahora = (new DB($db))->pquery('SELECT NOW()')->fetch_row()[0];
+				if ($numIncidencia > 0) {
+					// Una respuesta, solo a una incidencia que existe
+					$cabecera = (new DB($db))->pquery('SELECT id FROM modulo_incidenciat WHERE id = ?', array((int) $numIncidencia));
+					if (!$cabecera->fetch_assoc()) {
+						throw new \RuntimeException('No existe la incidencia nº ' . (int) $numIncidencia . '.');
+					}
+					$num = (int) $numIncidencia;
+				} else {
+					// Una nueva, con el número siguiente al mayor: la clave primaria rechaza la segunda de dos altas que
+					// lo repitan
+					$num = (int) (new DB($db))->pquery('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
+					(new DB($db))->insert('modulo_incidenciat', array(
+						'id' => $num, 'estado' => $nombreEstado, 'id_responsable' => $idAsignado, 'id_usuario' => $usuario,
+						'fecha_creacion' => $ahora, 'origen' => $dedonde, 'fecha_actividad' => $ahora,
+					));
 				}
-				$num = (int) $numIncidencia;
-			} else {
-				// Una nueva, con el número siguiente al mayor: la clave primaria rechaza la segunda de dos altas que
-				// lo repitan
-				$num = (int) (new DB($db))->pquery('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
-				(new DB($db))->insert('modulo_incidenciat', array(
-					'id' => $num, 'estado' => $nombreEstado, 'id_responsable' => $idAsignado, 'id_usuario' => $usuario,
-					'fecha_creacion' => $ahora, 'origen' => $dedonde, 'fecha_actividad' => $ahora,
+				$respuesta['id'] = (new DB($db))->insert('modulo_incidencia', array(
+					'num_incidencia' => $num, 'fecha_creacion' => $ahora, 'id_usuario' => $usuario, 'dedonde' => $dedonde,
+					'mensaje' => $mensaje, 'datos' => $datos, 'estado' => $nombreEstado,
+					'id_asignado' => $idAsignado, 'vista' => $vista, 'id_documento' => $idDocumento,
 				));
+				// La cabecera toma el estado y la fecha de la anotación, y su responsable si lo fija
+				$cambios = array('estado' => $nombreEstado, 'fecha_actividad' => $ahora);
+				if ($idAsignado !== null) {
+					$cambios['id_responsable'] = $idAsignado;
+				}
+				(new DB($db))->update('modulo_incidenciat', $cambios, array('id' => $num));
+				if ($sinAsignar) {
+					// La capa de datos escribe un null como texto: el responsable se quita aparte
+					(new DB($db))->execute('UPDATE modulo_incidenciat SET id_responsable = NULL WHERE id = ?', array($num));
+				}
+				$this->terminarTransaccion($dentro, true);
+			} catch (\Throwable $e) {
+				$this->terminarTransaccion($dentro, false);
+				error_log('ClaseIncidencia: ' . $e->getMessage());
+				// La sentencia no va en la respuesta: llega al navegador
+				$respuesta = array('error' => $this->montarAdvertencia('danger', 'Error al insertar la incidencia: ' . $e->getMessage()));
 			}
-			$respuesta['id'] = (new DB($db))->insert('modulo_incidencia', array(
-				'num_incidencia' => $num, 'fecha_creacion' => $ahora, 'id_usuario' => $usuario, 'dedonde' => $dedonde,
-				'mensaje' => $mensaje, 'datos' => $datos, 'estado' => $nombreEstado,
-				'id_asignado' => $idAsignado, 'vista' => $vista, 'id_documento' => $idDocumento,
-			));
-			// La cabecera toma el estado y la fecha de la anotación, y su responsable si lo fija
-			$cambios = array('estado' => $nombreEstado, 'fecha_actividad' => $ahora);
-			if ($idAsignado !== null) {
-				$cambios['id_responsable'] = $idAsignado;
-			}
-			(new DB($db))->update('modulo_incidenciat', $cambios, array('id' => $num));
-			if ($sinAsignar) {
-				// La capa de datos escribe un null como texto: el responsable se quita aparte
-				(new DB($db))->execute('UPDATE modulo_incidenciat SET id_responsable = NULL WHERE id = ?', array($num));
-			}
-			$this->terminarTransaccion($dentro, true);
-		} catch (\Throwable $e) {
-			$this->terminarTransaccion($dentro, false);
-			error_log('ClaseIncidencia: ' . $e->getMessage());
-			// La sentencia no va en la respuesta: llega al navegador
-			$respuesta = array('error' => $this->montarAdvertencia('danger', 'Error al insertar la incidencia: ' . $e->getMessage()));
 		}
 		return $respuesta;
 	}
