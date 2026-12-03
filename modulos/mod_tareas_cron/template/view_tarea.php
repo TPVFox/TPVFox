@@ -22,7 +22,9 @@
             <!-- «Ver»: la tarea como texto, sin formulario -->
             <div class="col-md-12">
                 <a href="./ListaTareasCron.php">Volver Atrás</a>
-                <a class="btn btn-default" href="./TareaCron.php?accion=modificar&tarea=<?php echo (int) $tarea['id']; ?>">Modificar</a>
+                <?php if ($ClasePermisos->getAccion('Modificar', $vistaLista) == 1) { ?>
+                    <a class="btn btn-default" href="./TareaCron.php?accion=modificar&tarea=<?php echo (int) $tarea['id']; ?>">Modificar</a>
+                <?php } ?>
             </div>
             <div class="col-md-12" id="verTarea">
                 <div class="col-md-6"><strong>Nombre:</strong> <?php echo escapar($tarea['nombre']); ?></div>
