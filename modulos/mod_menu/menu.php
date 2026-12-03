@@ -8,6 +8,11 @@ include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 $puedeVerIncidencias = $ClasePermisos->comprobarPermisos($Permisos, 'mod_incidencias', 'ListadoIncidencias.php')['permiso'] == 'Ok';
 $avisoIncidencias = ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinResolverDe($Usuario['id']) : 0;
 $htmlAvisoIncidencias = $avisoIncidencias > 0 ? ' <span class="badge">' . $avisoIncidencias . '</span>' : '';
+// Las sin asignar, aparte: son de todos hasta que alguien las coge
+$sinAsignarIncidencias = ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinAsignar() : 0;
+if ($sinAsignarIncidencias > 0) {
+    $htmlAvisoIncidencias .= ' <span class="badge" title="Sin asignar">' . $sinAsignarIncidencias . ' sin asignar</span>';
+}
 include_once $URLCom . '/modulos/mod_menu/clases/ClaseMenu.php';
 $Cmenu = new ClaseMenu;
 $xml = $Cmenu->items;

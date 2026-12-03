@@ -32,8 +32,9 @@ if (!$puedeVer) {
 } elseif (isset($_GET['id'])) {
 	// El número, como entero: lo que llega por la dirección no se escribe tal cual en la página
 	$id = (int) $_GET['id'];
-	// Sin ver todas, solo una suya; y escribe en ella su responsable, quien la creó o quien ve todas
-	$esSuya = $CIncidencia->puedeVerTodas($ClasePermisos) || $CIncidencia->esSuya($id, $Usuario['id']);
+	// Sin ver todas, solo una suya o sin asignar; y escribe en ella su responsable, quien la creó, quien ve todas o,
+	// si está sin asignar, cualquiera
+	$esSuya = $CIncidencia->puedeVerTodas($ClasePermisos) || $CIncidencia->esSuya($id, $Usuario['id']) || $CIncidencia->sinAsignar($id);
 	$puedeResponder = $esSuya && $CIncidencia->puedeEscribir($id, $Usuario['id'], $ClasePermisos);
 	if (!$esSuya) {
 		$avisos[] = array('tipo' => 'warning', 'mensaje' => 'No puede ver esta incidencia.');

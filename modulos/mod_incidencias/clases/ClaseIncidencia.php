@@ -274,8 +274,9 @@ class ClaseIncidencia
 			if ($mensaje !== '') {
 				$datos = isset($post['datos']) ? $post['datos'] : '{}';
 				$usuarioSelect = isset($post['usuarioSelec']) ? (int) $post['usuarioSelec'] : 0;
-				if ($usuarioSelect > 0) {
-					// El usuario elegido en la ventana va en los datos, como texto
+				$sinAsignar = isset($post['usuarioSelec']) && (string) $post['usuarioSelec'] === '0';
+				if ($usuarioSelect > 0 || $sinAsignar) {
+					// El usuario elegido en la ventana va en los datos, como texto; «Sin asignar», como 0
 					$objeto = json_decode($datos);
 					if (is_object($objeto)) {
 						$objeto->usuarioSelec = (string) $post['usuarioSelec'];
@@ -287,7 +288,7 @@ class ClaseIncidencia
 					$dedonde = isset($post['dedonde']) ? $post['dedonde'] : '';
 				}
 				$estado = isset($post['estado']) ? $post['estado'] : '0';
-				// Toda incidencia tiene responsable: sin usuario elegido, quien la crea
+				// Sin usuario elegido, la tiene quien la crea; con «Sin asignar», nadie
 				$respuesta = $this->addIncidencia($dedonde, $datos, $mensaje, $estado, $numIncidencia, true);
 			}
 		}
@@ -328,6 +329,25 @@ class ClaseIncidencia
 		return is_object($ClasePermisos) && $ClasePermisos->getAccion('VerTodas', array('modulo' => 'mod_incidencias', 'vista' => 'ListadoIncidencias.php')) == 1;
 	}
 
+	public function sinAsignar($numero)
+	{
+		// @ Objetivo:
+		// Si una incidencia está sin asignar: sin responsable, o con uno que ya no está activo. La ven y la responden
+		// todos los que pueden ver incidencias, hasta que alguien se la asigna.
+		// @ Parametros:
+		// $numero -> (int) El número de la incidencia.
+		// @ Devolvemos:
+		// (bool)
+		$respuesta = false;
+		$sql = 'SELECT 1 FROM modulo_incidenciat c LEFT JOIN usuarios r ON r.id = c.id_responsable'
+			. ' WHERE c.id = ? AND (c.id_responsable IS NULL OR COALESCE(r.estado, \'\') <> \'activo\')';
+		$smt = $this->consulta($sql, array((int) $numero));
+		if (gettype($smt) !== 'array') {
+			$respuesta = $smt->fetch_row() !== null;
+		}
+		return $respuesta;
+	}
+
 	public function esSuya($numero, $idUsuario)
 	{
 		// @ Objetivo:
@@ -351,7 +371,7 @@ class ClaseIncidencia
 	{
 		// @ Objetivo:
 		// Si el usuario puede escribir en una incidencia —responder, pasarla, resolverla, añadirle un documento—: con
-		// el permiso de responder, y siendo su responsable, quien la creó o quien puede ver todas.
+		// el permiso de responder, y siendo su responsable, quien la creó o quien puede ver todas; una sin asignar, cualquiera.
 		// @ Parametros:
 		// $numero -> (int) El número de la incidencia.
 		// $idUsuario -> (int) El usuario.
@@ -365,7 +385,8 @@ class ClaseIncidencia
 			} else {
 				$cabecera = $this->cabecera($numero);
 				if (!empty($cabecera)) {
-					$respuesta = (int) $cabecera['id_responsable'] === (int) $idUsuario || (int) $cabecera['id_usuario'] === (int) $idUsuario;
+					$respuesta = (int) $cabecera['id_responsable'] === (int) $idUsuario || (int) $cabecera['id_usuario'] === (int) $idUsuario
+						|| $this->sinAsignar($numero);
 				}
 			}
 		}
@@ -402,6 +423,7 @@ class ClaseIncidencia
 		$vista = null;
 		$idDocumento = null;
 		$idAsignado = null;
+		$sinAsignar = false;
 		if (is_array($objeto)) {
 			if (isset($objeto['idReal'], $objeto['vista']) && preg_match('/^[0-9]+$/', (string) $objeto['idReal']) && (int) $objeto['idReal'] > 0) {
 				$vista = (string) $objeto['vista'];
@@ -410,8 +432,12 @@ class ClaseIncidencia
 			if (isset($objeto['usuarioSelec']) && preg_match('/^[0-9]+$/', (string) $objeto['usuarioSelec']) && (int) $objeto['usuarioSelec'] > 0) {
 				$idAsignado = (int) $objeto['usuarioSelec'];
 			}
+			// «Sin asignar», elegido: sin responsable, también al responder
+			if (isset($objeto['usuarioSelec']) && (string) $objeto['usuarioSelec'] === '0') {
+				$sinAsignar = true;
+			}
 		}
-		if ($responsablePorDefecto && $idAsignado === null && (int) $numIncidencia <= 0) {
+		if ($responsablePorDefecto && !$sinAsignar && $idAsignado === null && (int) $numIncidencia <= 0) {
 			$idAsignado = (int) $usuario;
 		}
 		$respuesta = array();
@@ -447,6 +473,10 @@ class ClaseIncidencia
 				$cambios['id_responsable'] = $idAsignado;
 			}
 			(new DB($db))->update('modulo_incidenciat', $cambios, array('id' => $num));
+			if ($sinAsignar) {
+				// La capa de datos escribe un null como texto: el responsable se quita aparte
+				(new DB($db))->execute('UPDATE modulo_incidenciat SET id_responsable = NULL WHERE id = ?', array($num));
+			}
 			$this->terminarTransaccion($dentro, true);
 		} catch (\Throwable $e) {
 			$this->terminarTransaccion($dentro, false);
@@ -537,6 +567,10 @@ class ClaseIncidencia
 			if (!empty($cabecera['id_responsable'])) {
 				$usuDeft = (int) $cabecera['id_responsable'];
 			}
+			// Una sin asignar sigue así si quien responde no elige a nadie
+			if ($this->sinAsignar($numIncidencia)) {
+				$usuDeft = 0;
+			}
 			if (!empty($cabecera['estado'])) {
 				$estado = $cabecera['estado'];
 			}
@@ -621,6 +655,11 @@ class ClaseIncidencia
 		if ($select == "Si") {
 			$html .= '<label>Responsable:</label>'
 				. '<select name="usuarioSelec" id="usuarioSelec">';
+			if ((int) $usuDeft === 0) {
+				$html .= '<option value=0 selected>Sin asignar</option>';
+			} else {
+				$html .= '<option value=0>Sin asignar</option>';
+			}
 			foreach ($usuariosSelect as $usu) {
 				if ($usu['id'] == $usuDeft) {
 					$html .= '<option value=' . $usu['id'] . ' selected>' . htmlspecialchars((string) $usu['username'], ENT_QUOTES) . '</option>';
@@ -712,6 +751,21 @@ class ClaseIncidencia
 		// (int) Cuántas; 0 si la consulta falla: el menú sale igual.
 		$respuesta = 0;
 		$smt = $this->consulta('SELECT COUNT(*) FROM modulo_incidenciat WHERE id_responsable = ? AND estado <> ?', array((int) $idUsuario, self::ESTADOS[1]));
+		if (gettype($smt) !== 'array') {
+			$respuesta = (int) $smt->fetch_row()[0];
+		}
+		return $respuesta;
+	}
+
+	public function cuantasSinAsignar()
+	{
+		// @ Objetivo:
+		// Cuántas incidencias hay sin asignar y sin resolver, para el aviso del menú.
+		// @ Devolvemos:
+		// (int) Cuántas; 0 si la consulta falla: el menú sale igual.
+		$respuesta = 0;
+		$smt = $this->consulta('SELECT COUNT(*) FROM modulo_incidenciat c LEFT JOIN usuarios r ON r.id = c.id_responsable'
+			. ' WHERE (c.id_responsable IS NULL OR COALESCE(r.estado, \'\') <> \'activo\') AND c.estado <> ?', array(self::ESTADOS[1]));
 		if (gettype($smt) !== 'array') {
 			$respuesta = (int) $smt->fetch_row()[0];
 		}
@@ -971,7 +1025,8 @@ class ClaseIncidencia
 		// Las incidencias abiertas o en espera, para añadirles un documento. Las más recientes primero; las pedidas,
 		// antes, aunque sean antiguas, para que no se queden fuera del límite.
 		// @ Parametros:
-		// $idUsuario -> (int) Con usuario, solo aquellas en las que puede escribir: es su responsable o la creó.
+		// $idUsuario -> (int) Con usuario, solo aquellas en las que puede escribir: es su responsable, la creó o está
+		// sin asignar.
 		// $primeras -> (array) Los números que van primero.
 		// @ Devolvemos:
 		// array con el número, de qué va (asunto) y el valor de su estado en la ventana (valorEstado); vacío si la
@@ -980,7 +1035,8 @@ class ClaseIncidencia
 			. ' FROM modulo_incidenciat c WHERE c.estado <> ?';
 		$params = array(self::ESTADOS[1]);
 		if ((int) $idUsuario > 0) {
-			$sql .= ' AND (c.id_responsable = ? OR c.id_usuario = ?)';
+			$sql .= ' AND (c.id_responsable = ? OR c.id_usuario = ? OR c.id_responsable IS NULL'
+				. ' OR NOT EXISTS (SELECT 1 FROM usuarios r WHERE r.id = c.id_responsable AND r.estado = \'activo\'))';
 			$params[] = (int) $idUsuario;
 			$params[] = (int) $idUsuario;
 		}
@@ -1033,7 +1089,8 @@ class ClaseIncidencia
 		// La consulta del listado, como tabla derivada para que el buscador y el filtro se le apliquen por fuera: una
 		// fila por número —también las que no tienen cabecera—, con de qué va, el responsable, el estado y los días.
 		// @ Parametros:
-		// $vista -> (string) mias (sin resolver), sinasignar (sin resolver), creadas, suyas (todas las mías), o
+		// $vista -> (string) mias (sin resolver, también las sin asignar), sinasignar (sin resolver), creadas, suyas
+		// (todas las mías), o
 		// cualquier otra: todas.
 		// $idUsuario -> (int) El usuario.
 		// $params -> (array) Recibe los valores de la consulta.
@@ -1042,7 +1099,8 @@ class ClaseIncidencia
 		$condicion = '';
 		$params = array();
 		if ($vista === 'mias') {
-			$condicion = ' WHERE c.id_responsable = ? AND c.estado <> ?';
+			// Las suyas y las sin asignar: sin responsable, o con uno que ya no está activo
+			$condicion = ' WHERE c.id IS NOT NULL AND (c.id_responsable = ? OR c.id_responsable IS NULL OR COALESCE(r.estado, \'\') <> \'activo\') AND c.estado <> ?';
 			$params = array((int) $idUsuario, self::ESTADOS[1]);
 		} elseif ($vista === 'sinasignar') {
 			$condicion = ' WHERE c.id IS NOT NULL AND (c.id_responsable IS NULL OR r.estado <> \'activo\') AND c.estado <> ?';
