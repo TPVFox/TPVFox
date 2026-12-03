@@ -108,6 +108,8 @@ class TareasCron
                 if (!file_exists($ruta)) {
                     $tareaCron->updateEstado(MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $id);
                     error_log('fichero no encontrado-->' . $ruta);
+                    DiarioCron::log('No ejecuta tarea ' . $tarea['nombre'] . ': no se encuentra su fichero', $id, 'error');
+                    $this->avisarFallo($tareaCron, $id, 'La tarea ' . $tarea['nombre'] . ' no se puede lanzar: no se encuentra su fichero');
                     continue;
                 }
                 $toca = $this->horaQueToca($tarea, $ahora);
@@ -203,6 +205,10 @@ class TareasCron
             }
             // Cómo acabó la ejecución manual, en el diario de la tarea
             DiarioCron::log('Ejecución manual: ' . $respuesta['mensaje'], $id, $respuesta['error'] === 0 ? 'ok' : 'error');
+            // Si falta el fichero, no carga o falla, el responsable se entera como en el planificador
+            if ($respuesta['error'] === 3 || $respuesta['error'] === 4 || ($respuesta['error'] === 1 && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $clase))) {
+                $this->avisarFallo($tareaCron, $id, 'La tarea ' . $tarea['nombre'] . ' ejecutada a mano no se pudo ejecutar: ' . $respuesta['mensaje']);
+            }
         }
         return $respuesta;
     }
