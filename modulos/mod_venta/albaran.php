@@ -8,6 +8,7 @@ include_once $URLCom . '/modulos/mod_cliente/clases/ClaseCliente.php';
 include_once $URLCom . '/modulos/mod_venta/clases/albaranesVentas.php';
 include_once $URLCom . '/modulos/mod_venta/clases/pedidosVentas.php';
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 
 $ClasesParametros = new ClaseParametros('parametros.xml');
 $Ccliente = new ClaseCliente();
@@ -303,6 +304,8 @@ if (isset($_POST['Guardar'])) {
                 );
             }
             if (count($errores) == 0) {
+                // Si lleva productos con un aplicado abierto, se avisa en el listado para que se anule a la vez
+                (new ClaseHojasConteo())->avisarAplicadosAbiertos(json_decode($datosAlbaran['Productos']), $Tienda['idTienda']);
                 //  Redireccionamos a listado facturas una vez guardado correctamente.
                 header('Location: albaranesListado.php');
             } elseif (!$guardadoDeshecho) {
@@ -531,6 +534,13 @@ $html_accion = '<span>' . $a . '</span>';
             echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
                 . $botones
                 . '</div></div>';
+        }
+        ?>
+        <?php
+        // Un albarán con incidencias: si documenta aplicados de conteo, su corrección desaparecería al modificarlo
+        $incidenciasAlbaran = ($idAlbaran > 0 && $accion !== 'ver') ? (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento($idAlbaran, 'mod_venta', 'albaran') : array();
+        if (!isset($incidenciasAlbaran['error']) && count($incidenciasAlbaran) > 0) {
+            echo '<div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>';
         }
         ?>
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">

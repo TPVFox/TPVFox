@@ -468,6 +468,35 @@ class ClaseHojasConteo extends TFModelo
         return $escrito === false ? false : (int) $escrito['insert_id'];
     }
 
+    public function avisarAplicadosAbiertos($productos, $idTienda)
+    {
+        // @ Objetivo
+        // Al guardar un albarán de compras o de ventas: si lleva productos con un aplicado abierto, el aviso para que
+        // se anule a la vez; entre que se guarda el documento y se anula el aplicado, la diferencia cuenta dos veces.
+        // El aviso espera en la sesión hasta que lo enseña el listado de albaranes.
+        // @ Parametros
+        //      $productos -> las líneas del albarán, ya decodificadas (arrays u objetos).
+        $ids = array();
+        foreach ((array) $productos as $linea) {
+            $linea = (array) $linea;
+            $activa = isset($linea['estado']) ? $linea['estado'] : (isset($linea['estadoLinea']) ? $linea['estadoLinea'] : 'Activo');
+            if (isset($linea['idArticulo']) && strtolower($activa) === 'activo') {
+                $ids[(int) $linea['idArticulo']] = true;
+            }
+        }
+        if (count($ids) === 0) {
+            return;
+        }
+        $filas = $this->consulta(
+            'SELECT DISTINCT a.articulo_name FROM stocksRegularizacion r JOIN articulos a ON a.idArticulo = r.idArticulo'
+            . ' WHERE r.idArticulo IN (' . implode(',', array_keys($ids)) . ') AND r.idTienda = ? AND r.estado = ? AND r.idstocksRegularizaciont IS NULL ORDER BY a.articulo_name',
+            array((int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        if (!empty($filas['datos'])) {
+            $_SESSION['avisoAplicados'] = implode(', ', array_column($filas['datos'], 'articulo_name'));
+        }
+    }
+
     public function hayAplicadosEnTemporal($tipo, $idTemporal)
     {
         // @ Objetivo

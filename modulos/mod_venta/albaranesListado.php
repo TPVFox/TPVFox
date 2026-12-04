@@ -83,6 +83,12 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
 <body>
     <?php
     include_once $URLCom . '/modulos/mod_menu/menu.php';
+    if (isset($_SESSION['avisoAplicados'])) {
+        // Un albarán guardado lleva productos con un aplicado abierto: se anula a la vez, o la diferencia cuenta dos veces
+        echo '<div class="alert alert-warning"><strong>Aplicados abiertos: </strong>Ha guardado un albarán con productos que tienen un aplicado abierto ('
+            . htmlspecialchars($_SESSION['avisoAplicados']) . '). Anule el aplicado a la vez: entre tanto, la diferencia cuenta dos veces.</div>';
+        unset($_SESSION['avisoAplicados']);
+    }
     if (isset($errores)) {
         foreach ($errores as $error) {
             echo '<div class="' . $error['class'] . '">'

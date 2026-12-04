@@ -3,6 +3,7 @@
 include_once('../mod_compras/clases/ClaseCompras.php');
 include_once '../mod_producto/clases/ClaseArticulosStocks.php';
 include_once $URLCom . '/modulos/mod_compras/clases/pedidosCompras.php';
+include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 class AlbaranesCompras extends ClaseCompras
 {
 
@@ -687,7 +688,6 @@ class AlbaranesCompras extends ClaseCompras
         // Guardar el albarán. Sin aplicados de conteo, en pasos sueltos como siempre; con ellos, todo o nada: en una
         // transacción que se completa entera o se deshace entera, con el stock y la incidencia de cada aplicado.
         $idTemporal = isset($_POST['idTemporal']) ? (int) $_POST['idTemporal'] : 0;
-        include_once dirname(__DIR__, 2) . '/mod_producto/clases/ClaseHojasConteo.php';
         $anterior = ModeloP::usarConexion($this->db);
         try {
             $hojas = new ClaseHojasConteo();
@@ -695,18 +695,24 @@ class AlbaranesCompras extends ClaseCompras
             if (!$this->documentaAplicados) {
                 return $this->guardarAlbaranEnPasos();
             }
-            $this->db->begin_transaction();
+            // Si la conexión ya está dentro de una transacción, con un punto de guardado, para no confirmar la de quien llama
+            $dentro = (int) $this->db->query('SELECT @@in_transaction')->fetch_row()[0] === 1;
+            if ($dentro) {
+                $this->db->savepoint('albaran_aplicados');
+            } else {
+                $this->db->begin_transaction();
+            }
             try {
                 $errores = $this->guardarAlbaranEnPasos();
                 if (count($errores) === 0) {
-                    $this->db->commit();
+                    $dentro ? $this->db->release_savepoint('albaran_aplicados') : $this->db->commit();
                 } else {
-                    $this->db->rollback();
+                    $dentro ? $this->db->query('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
                 }
             } catch (\Throwable $e) {
                 error_log('Guardado de albaran con aplicados deshecho (' . date('Y-m-d H:i:s') . '): ' . $e);
                 try {
-                    $this->db->rollback();
+                    $dentro ? $this->db->query('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
                 } catch (\Throwable $alDeshacer) {
                     error_log('No se pudo deshacer el guardado: ' . $alDeshacer->getMessage());
                 }
@@ -917,6 +923,10 @@ class AlbaranesCompras extends ClaseCompras
                     );
                 }
             }
+        }
+        if (count($errores) === 0 && isset($datosAlbaran['Productos'])) {
+            // Si lleva productos con un aplicado abierto, se avisa en el listado para que se anule a la vez
+            (new ClaseHojasConteo())->avisarAplicadosAbiertos(json_decode($datosAlbaran['Productos']), $Tienda['idTienda']);
         }
         return $errores;
     }

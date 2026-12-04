@@ -453,6 +453,9 @@ if ($idDocumentoTemporal === 0) {
             }
             ?>
 
+            <?php if ($accion !== 'ver' && isset($incidencias['datos']) && count($incidencias['datos']) > 0) { ?>
+                <div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>
+            <?php } ?>
             <div class="col-md-12">
                 <div class="col-md-8">
                     <?php echo $Controler->getHtmlLinkVolver('Volver');
