@@ -13,6 +13,7 @@ $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
+$puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
@@ -179,6 +180,10 @@ if ($verAjustes) {
                                     <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
                                     <td><?php echo (int) $producto['dias']; ?></td>
                                     <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button>
+                                        <?php if ($puedeAnularAplicado && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
+                                            <button type="button" class="btn btn-sm btn-warning"
+                                                onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
+                                        <?php } ?>
                                         <?php if ($puedeBorrarAjuste) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Borrar el ajuste"
                                                 onclick="borrarAjusteAntiguo(<?php echo (int) $producto['id']; ?>)"></a>

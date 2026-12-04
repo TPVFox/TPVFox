@@ -24,6 +24,8 @@ define('K_STOCKARTICULO_RESTA', -1);
 // «Sin contar» y «Contado» son de los productos de una hoja de conteo, que no cambian el stock.
 define('K_STOCKREGULARIZACION_ESTADO_ACTIVO', 'Activo');
 define('K_STOCKREGULARIZACION_ESTADO_BORRADO', 'Borrado');
+// Un aplicado anulado: se deshizo su diferencia en el stock
+define('K_STOCKREGULARIZACION_ESTADO_ANULADO', 'Anulado');
 define('K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR', 'Sin contar');
 define('K_STOCKREGULARIZACION_ESTADO_CONTADO', 'Contado');
 

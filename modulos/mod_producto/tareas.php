@@ -519,7 +519,19 @@ switch ($pulsado) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para borrar ajustes antiguos.');
             break;
         }
-        $respuesta = (new ClaseHojasConteo())->borrarAjusteAntiguo(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0);
+        $respuesta = (new ClaseHojasConteo())->borrarAjusteAntiguo(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0,
+            isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id']);
+        break;
+
+    case 'anularAplicado':
+        // Anular un aplicado abierto, entero o en parte, con lo que pasó; la acción Anular de las hojas de conteo.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para anular aplicados.');
+            break;
+        }
+        $respuesta = (new ClaseHojasConteo())->anularAplicado(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0,
+            isset($_POST['unidades']) ? $_POST['unidades'] : '', isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id']);
         break;
 
     case 'modalEstadoProductos':

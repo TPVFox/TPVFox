@@ -82,3 +82,11 @@ ALTER TABLE `stocksRegularizaciont`
 
 ALTER TABLE `stocksRegularizacion`
   ADD COLUMN IF NOT EXISTS `idIncidencia` int(11) DEFAULT NULL AFTER `idConteo`;
+
+-- Anular un aplicado: lo anulado en parte, lo escrito al resolverlo y el estado «Anulado». Los ajustes antiguos que se
+-- dejaron «Borrado» no deshicieron su efecto; quedan como anulados.
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `anulado` decimal(17,6) NOT NULL DEFAULT 0 AFTER `idIncidencia`,
+  ADD COLUMN IF NOT EXISTS `resolucion` text DEFAULT NULL AFTER `anulado`;
+
+UPDATE `stocksRegularizacion` SET `estado` = 'Anulado' WHERE `estado` = 'Borrado' AND `idstocksRegularizaciont` IS NULL;

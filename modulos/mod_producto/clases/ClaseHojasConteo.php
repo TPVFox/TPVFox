@@ -82,20 +82,81 @@ class ClaseHojasConteo extends TFModelo
         return empty($filas['datos']) ? 0 : (int) $filas['datos'][0]['total'];
     }
 
-    public function borrarAjusteAntiguo($idLinea)
+    public function borrarAjusteAntiguo($idLinea, $texto = '', $idUsuario = 0)
     {
         // @ Objetivo
-        // Dejar «Borrado» un ajuste antiguo: una regularización activa que no es de ninguna hoja.
-        // La fila no se borra.
-        $linea = $this->consultaDML(
-            'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW()'
-            . ' WHERE id = ? AND estado = ? AND idstocksRegularizaciont IS NULL',
-            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
-        );
-        if ($linea === false || $linea['affected_rows'] !== 1) {
-            return $this->rechazo('Solo se borra un ajuste antiguo activo.');
+        // «Borrar ajuste antiguo» es anular el aplicado entero: deshace su efecto en el stock y guarda lo escrito.
+        return $this->anularAplicado($idLinea, '', $texto, $idUsuario);
+    }
+
+    public function anularAplicado($idLinea, $unidades, $texto, $idUsuario)
+    {
+        // @ Objetivo
+        // Anular un aplicado abierto, entero o en parte: se deshace la diferencia, no el valor —al stock de hoy se
+        // le resta lo anulado—. Entero, el aplicado pasa a «Anulado» y su incidencia se resuelve con lo escrito;
+        // en parte, sigue abierto con lo que queda y su incidencia recibe un paso.
+        // @ Parametros
+        //      $unidades -> unidades a anular con el signo del aplicado; vacío, todas las que quedan.
+        //      $texto -> qué pasó; obligatorio.
+        $texto = trim((string) $texto);
+        if ($texto === '') {
+            return $this->rechazo('Hay que escribir qué pasó.');
         }
-        return array('ok' => true);
+        if (!is_numeric($idLinea) || (int) $idLinea <= 0) {
+            return $this->rechazo('No existe ese aplicado.');
+        }
+        return $this->enTransaccion(function () use ($idLinea, $unidades, $texto, $idUsuario) {
+            // Se bloquea la fila: dos personas a la vez no anulan dos veces
+            $filas = $this->consulta(
+                'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
+                array((int) $idLinea)
+            );
+            if (empty($filas['datos'])) {
+                return $this->rechazo('No existe ese aplicado.');
+            }
+            $aplicado = $filas['datos'][0];
+            if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
+                return $this->rechazo('Solo se anula un aplicado abierto.');
+            }
+            $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
+            if (trim((string) $unidades) === '') {
+                $anular = $resto;
+            } elseif (!is_numeric($unidades)) {
+                return $this->rechazo('Las unidades a anular no son un número.');
+            } else {
+                $anular = (float) $unidades;
+            }
+            if ($anular * $resto <= 0) {
+                return $this->rechazo('Las unidades a anular tienen que ser del mismo signo que el aplicado.');
+            }
+            if (abs($anular) > abs($resto) + 0.0005) {
+                return $this->rechazo('No se anula más de lo que queda del aplicado.');
+            }
+            $entero = abs($anular - $resto) < 0.0005;
+            $anulado = (float) $aplicado['anulado'] + $anular;
+            $resolucion = trim((string) $aplicado['resolucion'] . "\n" . $texto);
+            $estado = $entero ? K_STOCKREGULARIZACION_ESTADO_ANULADO : K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+            $escrito = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET anulado = ?, estado = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
+                array($anulado, $estado, $resolucion, (int) $idLinea)
+            );
+            $stock = $this->consultaDML(
+                'UPDATE articulosStocks SET stockOn = stockOn - ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
+                array($anular, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
+            );
+            if ($escrito === false || $stock === false) {
+                return false;
+            }
+            if (!empty($aplicado['idIncidencia'])) {
+                $mensaje = $entero ? 'Anulado el aplicado: ' . $texto : 'Anuladas ' . $anular . ' unidades del aplicado: ' . $texto;
+                $incidencias = new ClaseIncidencia(parent::getDbo());
+                $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $entero ? '1' : '0', (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                if (isset($paso['error'])) {
+                    return false;
+                }
+            }
+            return array('ok' => true);
+        });
     }
 
     public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false, $tipo = 'A mano', $porQue = array())
@@ -330,7 +391,7 @@ class ClaseHojasConteo extends TFModelo
         // Los aplicados abiertos de un producto en una tienda: las regularizaciones activas sin hoja, que
         // corrigieron el stock y todavía no se han resuelto. También los ajustes de antes, sin motivo.
         $filas = $this->consulta(
-            'SELECT id, fechaRegularizacion, stockModif, origen, idConteo FROM stocksRegularizacion'
+            'SELECT id, fechaRegularizacion, stockModif - anulado AS stockModif, origen, idConteo FROM stocksRegularizacion'
             . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL ORDER BY fechaRegularizacion',
             array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
         );
@@ -343,7 +404,7 @@ class ClaseHojasConteo extends TFModelo
         // Lo que suman los aplicados abiertos de un producto en una tienda: la regeneración del stock lo añade a
         // lo que dan los documentos, para no perderlos.
         $filas = $this->consulta(
-            'SELECT COALESCE(SUM(stockModif), 0) AS suma FROM stocksRegularizacion'
+            'SELECT COALESCE(SUM(stockModif - anulado), 0) AS suma FROM stocksRegularizacion'
             . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL',
             array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
         );

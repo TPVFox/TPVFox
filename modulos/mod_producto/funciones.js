@@ -1498,11 +1498,29 @@ function escribirProductoSeleccionado(campo, cref, cdetalle, ctipoIva, ccodebar,
 }
 
 function borrarAjusteAntiguo(idLinea) {
-	// @ Objetivo: dejar «Borrado» un ajuste antiguo de la lista de hojas de conteo, tras confirmarlo
-	if (!confirm('¿Borrar este ajuste antiguo?')) {
+	// @ Objetivo: borrar un ajuste antiguo de la lista de hojas de conteo es anularlo: se deshace su efecto en
+	// el stock, y se pide qué pasó
+	var texto = prompt('Se deshace el ajuste en el stock. ¿Qué pasó?');
+	if (texto === null) {
 		return;
 	}
-	peticionHojaConteo({ pulsado: 'borrarAjusteAntiguo', idLinea: idLinea }, function () {
+	peticionHojaConteo({ pulsado: 'borrarAjusteAntiguo', idLinea: idLinea, texto: texto }, function () {
+		location.reload();
+	});
+}
+
+function anularAplicado(idLinea, resto) {
+	// @ Objetivo: anular un aplicado abierto, entero o en parte; se piden las unidades (todas por defecto) y qué pasó
+	var unidades = prompt('¿Cuántas unidades se anulan? (quedan ' + resto + ')', resto);
+	if (unidades === null) {
+		return;
+	}
+	var texto = prompt('¿Qué pasó?');
+	if (texto === null) {
+		return;
+	}
+	console.log('anularAplicado', idLinea, unidades);
+	peticionHojaConteo({ pulsado: 'anularAplicado', idLinea: idLinea, unidades: unidades, texto: texto }, function () {
 		location.reload();
 	});
 }
