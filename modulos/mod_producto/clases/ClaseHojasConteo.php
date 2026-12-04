@@ -1,7 +1,7 @@
 <?php
 
-include_once $URLCom . '/clases/ClaseTFModelo.php';
-include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+include_once dirname(__DIR__, 3) . '/clases/ClaseTFModelo.php';
+include_once dirname(__DIR__, 2) . '/mod_incidencias/clases/ClaseIncidencia.php';
 
 // @ Objetivo
 // La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
@@ -108,7 +108,7 @@ class ClaseHojasConteo extends TFModelo
         return $this->enTransaccion(function () use ($idLinea, $unidades, $texto, $idUsuario) {
             // Se bloquea la fila: dos personas a la vez no anulan dos veces
             $filas = $this->consulta(
-                'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
+                'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
                 array((int) $idLinea)
             );
             if (empty($filas['datos'])) {
@@ -117,6 +117,9 @@ class ClaseHojasConteo extends TFModelo
             $aplicado = $filas['datos'][0];
             if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
                 return $this->rechazo('Solo se anula un aplicado abierto.');
+            }
+            if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
+                return $this->rechazo('El aplicado está en un albarán temporal: se documenta o se quita de él antes de anularlo.');
             }
             $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
             if (trim((string) $unidades) === '') {
@@ -157,6 +160,373 @@ class ClaseHojasConteo extends TFModelo
             }
             return array('ok' => true);
         });
+    }
+
+    const TEMPORAL_COMPRAS = 'C';
+    const TEMPORAL_VENTAS = 'V';
+
+    public function consumoInterno()
+    {
+        // @ Objetivo
+        // El cliente del consumo interno: el de `parametros.xml` de este módulo. 0 si no se ha definido.
+        $fichero = dirname(__DIR__) . '/parametros.xml';
+        $xml = is_file($fichero) ? simplexml_load_file($fichero) : false;
+        if ($xml === false || !isset($xml->configuracion->consumo_interno)) {
+            return 0;
+        }
+        return (int) $xml->configuracion->consumo_interno;
+    }
+
+    public function causasParaDocumentar()
+    {
+        // @ Objetivo
+        // Las causas con las que se documenta: los proveedores y clientes en estado Especial, y el consumo interno si
+        // su cliente está definido.
+        $causas = array();
+        $proveedores = $this->consulta('SELECT idProveedor, nombrecomercial FROM proveedores WHERE estado = ? ORDER BY nombrecomercial', array('Especial'));
+        foreach (empty($proveedores['datos']) ? array() : $proveedores['datos'] as $fila) {
+            $causas[] = array('valor' => 'proveedor:' . $fila['idProveedor'], 'texto' => 'Proveedor ' . $fila['nombrecomercial']);
+        }
+        $clientes = $this->consulta('SELECT idClientes, Nombre FROM clientes WHERE estado = ? ORDER BY Nombre', array('Especial'));
+        foreach (empty($clientes['datos']) ? array() : $clientes['datos'] as $fila) {
+            $causas[] = array('valor' => 'cliente:' . $fila['idClientes'], 'texto' => 'Cliente ' . $fila['Nombre']);
+        }
+        if ($this->consumoInterno() > 0) {
+            $causas[] = array('valor' => 'consumo:0', 'texto' => 'Consumo interno');
+        }
+        return $causas;
+    }
+
+    private function enTemporal($idTemporal, $tipo, $idArticulo)
+    {
+        // @ Objetivo
+        // Si un aplicado sigue en su albarán temporal: el temporal existe y todavía lleva la línea del producto.
+        // Quitar la línea o eliminar el temporal lo deja abierto, como estaba.
+        if (empty($idTemporal) || ($tipo !== self::TEMPORAL_COMPRAS && $tipo !== self::TEMPORAL_VENTAS)) {
+            return false;
+        }
+        $tabla = $tipo === self::TEMPORAL_COMPRAS ? 'albproltemporales' : 'albcliltemporales';
+        $filas = $this->consulta('SELECT Productos FROM ' . $tabla . ' WHERE id = ?', array((int) $idTemporal));
+        if (empty($filas['datos'])) {
+            return false;
+        }
+        foreach ((array) json_decode((string) $filas['datos'][0]['Productos'], true) as $linea) {
+            $activa = isset($linea['estado']) ? $linea['estado'] : (isset($linea['estadoLinea']) ? $linea['estadoLinea'] : 'Activo');
+            if ((int) $linea['idArticulo'] === (int) $idArticulo && strtolower($activa) === 'activo' && !empty($linea['deConteo'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function fechaDelConteo($aplicado)
+    {
+        // @ Objetivo
+        // La fecha del conteo de un aplicado: el día en que se dio por terminada su hoja; un ajuste antiguo, el día en
+        // que se hizo.
+        if (!empty($aplicado['idConteo'])) {
+            $fila = $this->consulta(
+                'SELECT DATE(COALESCE(h.fechaFinal, h.Fecha)) AS dia FROM stocksRegularizacion l JOIN stocksRegularizaciont h ON h.id = l.idstocksRegularizaciont WHERE l.id = ?',
+                array((int) $aplicado['idConteo'])
+            );
+            if (!empty($fila['datos']) && $fila['datos'][0]['dia'] !== null) {
+                return $fila['datos'][0]['dia'];
+            }
+        }
+        return date('Y-m-d', strtotime($aplicado['fechaRegularizacion']));
+    }
+
+    private function costeAnteriorA($idArticulo, $dia)
+    {
+        // @ Objetivo
+        // El coste de la última entrada del producto anterior a la fecha del conteo; sin entradas, su último coste.
+        $fila = $this->consulta(
+            'SELECT l.costeSiva FROM albprolinea l JOIN albprot t ON t.id = l.idalbpro WHERE l.idArticulo = ? AND t.Fecha < ? AND l.estadoLinea = ? ORDER BY t.Fecha DESC, t.id DESC LIMIT 1',
+            array((int) $idArticulo, $dia . ' 00:00:00', 'Activo')
+        );
+        if (!empty($fila['datos'])) {
+            return (float) $fila['datos'][0]['costeSiva'];
+        }
+        $fila = $this->consulta('SELECT ultimoCoste FROM articulos WHERE idArticulo = ?', array((int) $idArticulo));
+        return empty($fila['datos']) ? 0.0 : (float) $fila['datos'][0]['ultimoCoste'];
+    }
+
+    private function lineaDeAplicado($aplicado, $tipo, $dia, $consumo)
+    {
+        // @ Objetivo
+        // La línea de un aplicado en su albarán: lo que queda del aplicado, con el signo que le toca en ese albarán
+        // —en uno de proveedor, lo que sobra suma; en uno de cliente, lo que sobra resta—, al coste anterior al
+        // conteo, o a 0 en el consumo interno.
+        $articulo = $this->consulta(
+            'SELECT a.articulo_name, a.iva, t.crefTienda FROM articulos a LEFT JOIN articulosTiendas t ON t.idArticulo = a.idArticulo WHERE a.idArticulo = ? LIMIT 1',
+            array((int) $aplicado['idArticulo'])
+        );
+        if (empty($articulo['datos'])) {
+            return false;
+        }
+        $datos = $articulo['datos'][0];
+        $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
+        $coste = $consumo ? 0.0 : $this->costeAnteriorA($aplicado['idArticulo'], $dia);
+        $comun = array('idArticulo' => (int) $aplicado['idArticulo'], 'cref' => (string) $datos['crefTienda'], 'ccodbar' => '',
+            'cdetalle' => mb_substr((string) $datos['articulo_name'], 0, 100), 'iva' => (float) $datos['iva'], 'deConteo' => (int) $aplicado['id']);
+        if ($tipo === self::TEMPORAL_COMPRAS) {
+            return $comun + array('ncant' => $resto, 'nunidades' => $resto, 'ultimoCoste' => $coste, 'importe' => round($resto * $coste, 2),
+                'estado' => 'Activo', 'ref_prov' => '', 'idpedpro' => 0);
+        }
+        $cantidad = -$resto;
+        return $comun + array('ncant' => $cantidad, 'nunidades' => $cantidad, 'pvpSiva' => $coste,
+            'precioCiva' => round($coste * (1 + (float) $datos['iva'] / 100), 2), 'importe' => round($cantidad * $coste, 2),
+            'estadoLinea' => 'Activo', 'estado' => 'Activo', 'NumpedCli' => 0);
+    }
+
+    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda)
+    {
+        // @ Objetivo
+        // Llevar aplicados abiertos al albarán temporal de su causa: una causa —un proveedor o un cliente en estado
+        // Especial, o el consumo interno— y un albarán por causa y día de conteo. Si ya existe el albarán de ese día,
+        // se abre su temporal y se le añaden las líneas; si no, se crea uno nuevo. El stock no cambia: lo que documenta
+        // es guardar el albarán (`documentarPorTemporal`).
+        // @ Parametros
+        //      $causa -> 'proveedor', 'cliente' o 'consumo'; $idCausa el proveedor o el cliente (el consumo, el de parametros.xml).
+        $texto = trim((string) $texto);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsAplicados))));
+        if ($texto === '') {
+            return $this->rechazo('Hay que escribir qué pasó.');
+        }
+        if (count($ids) === 0) {
+            return $this->rechazo('No hay aplicados que documentar.');
+        }
+        $consumo = $causa === 'consumo';
+        if ($consumo) {
+            $idCausa = $this->consumoInterno();
+            if ($idCausa <= 0) {
+                return $this->rechazo('El consumo interno no está definido: falta su cliente en la configuración.');
+            }
+        }
+        $tipo = $causa === 'proveedor' ? self::TEMPORAL_COMPRAS : self::TEMPORAL_VENTAS;
+        if (!in_array($causa, array('proveedor', 'cliente', 'consumo'), true) || (int) $idCausa <= 0) {
+            return $this->rechazo('Falta la causa.');
+        }
+        if ($tipo === self::TEMPORAL_COMPRAS) {
+            $fila = $this->consulta('SELECT estado FROM proveedores WHERE idProveedor = ?', array((int) $idCausa));
+            $especial = !empty($fila['datos']) && $fila['datos'][0]['estado'] === 'Especial';
+        } else {
+            $fila = $this->consulta('SELECT estado FROM clientes WHERE idClientes = ?', array((int) $idCausa));
+            // El consumo interno es un cliente que no es Especial; el resto de clientes, solo un Especial
+            $especial = !empty($fila['datos']) && ($consumo ? $fila['datos'][0]['estado'] !== 'Especial' : $fila['datos'][0]['estado'] === 'Especial');
+        }
+        if (!$especial) {
+            return $this->rechazo($consumo ? 'El cliente del consumo interno no existe o es Especial.' : 'La causa tiene que ser un proveedor o un cliente en estado Especial.');
+        }
+        return $this->enTransaccion(function () use ($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo) {
+            $porDia = array();
+            foreach ($ids as $id) {
+                $filas = $this->consulta('SELECT * FROM stocksRegularizacion WHERE id = ? FOR UPDATE', array($id));
+                if (empty($filas['datos'])) {
+                    return $this->rechazo('No existe ese aplicado.');
+                }
+                $aplicado = $filas['datos'][0];
+                if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
+                    return $this->rechazo('Solo se documenta un aplicado abierto.');
+                }
+                if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
+                    return $this->rechazo('Ese aplicado ya está en un albarán temporal.');
+                }
+                if (abs((float) $aplicado['stockModif'] - (float) $aplicado['anulado']) < 0.0005) {
+                    return $this->rechazo('No queda nada del aplicado que documentar.');
+                }
+                $porDia[$this->fechaDelConteo($aplicado)][] = $aplicado;
+            }
+            foreach ($porDia as $dia => $aplicados) {
+                $lineas = array();
+                foreach ($aplicados as $aplicado) {
+                    $linea = $this->lineaDeAplicado($aplicado, $tipo, $dia, $consumo);
+                    if ($linea === false) {
+                        return $this->rechazo('No existe el producto de un aplicado.');
+                    }
+                    $lineas[] = $linea;
+                }
+                $idTemporal = $this->temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda);
+                if ($idTemporal === false) {
+                    return false;
+                }
+                foreach ($aplicados as $aplicado) {
+                    $marcado = $this->consultaDML(
+                        'UPDATE stocksRegularizacion SET idTemporal = ?, tipoTemporal = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
+                        array($idTemporal, $tipo, trim((string) $aplicado['resolucion'] . "\n" . $texto), (int) $aplicado['id'])
+                    );
+                    if ($marcado === false) {
+                        return false;
+                    }
+                }
+            }
+            return array('ok' => true);
+        });
+    }
+
+    private function temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda)
+    {
+        // @ Objetivo
+        // El temporal donde van las líneas: el del albarán guardado de esa causa y ese día, o el de uno nuevo.
+        // Se reutiliza el temporal que ya tiene aplicados de esa causa y día. Un albarán guardado y facturado no se
+        // toca: se crea otro del mismo día.
+        // @ Devolvemos
+        //      el id del temporal, o false si falla.
+        $compras = $tipo === self::TEMPORAL_COMPRAS;
+        $temporales = $compras ? 'albproltemporales' : 'albcliltemporales';
+        $columnaCausa = $compras ? 'idProveedor' : 'idCliente';
+        $columnaNumero = $compras ? 'Numalbpro' : 'Numalbcli';
+        // 1. El temporal que ya está abierto para esa causa y día con líneas de conteo
+        $abierto = $this->consulta(
+            'SELECT t.id, t.Productos FROM ' . $temporales . ' t WHERE t.' . $columnaCausa . ' = ? AND DATE(t.Fecha) = ? ORDER BY t.id',
+            array((int) $idCausa, $dia)
+        );
+        $elegido = null;
+        foreach (empty($abierto['datos']) ? array() : $abierto['datos'] as $temporal) {
+            foreach ((array) json_decode((string) $temporal['Productos'], true) as $linea) {
+                if (!empty($linea['deConteo'])) {
+                    $elegido = $temporal;
+                    break 2;
+                }
+            }
+        }
+        // 2. El albarán guardado de ese día, con su temporal si ya lo abrieron
+        if ($elegido === null) {
+            $guardado = $compras
+                ? $this->consulta('SELECT id FROM albprot WHERE idProveedor = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1', array((int) $idCausa, $dia, 'Guardado'))
+                : $this->consulta('SELECT id FROM albclit WHERE idCliente = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1', array((int) $idCausa, $dia, 'Guardado'));
+            if (!empty($guardado['datos'])) {
+                $idAlbaran = (int) $guardado['datos'][0]['id'];
+                $existente = $this->consulta('SELECT id, Productos FROM ' . $temporales . ' WHERE ' . $columnaNumero . ' = ? LIMIT 1', array($idAlbaran));
+                if (!empty($existente['datos'])) {
+                    $elegido = $existente['datos'][0];
+                } else {
+                    $propias = $this->lineasDeUnAlbaran($tipo, $idAlbaran);
+                    $nuevo = $this->crearTemporal($tipo, $idCausa, $dia, $propias, $idUsuario, $idTienda, $idAlbaran);
+                    if ($nuevo === false) {
+                        return false;
+                    }
+                    $elegido = array('id' => $nuevo, 'Productos' => json_encode($propias));
+                }
+            }
+        }
+        if ($elegido === null) {
+            return $this->crearTemporal($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda, 0);
+        }
+        $todas = array_merge((array) json_decode((string) $elegido['Productos'], true), $lineas);
+        $escrito = $this->consultaDML('UPDATE ' . $temporales . ' SET Productos = ? WHERE id = ?', array(json_encode($todas), (int) $elegido['id']));
+        return $escrito === false ? false : (int) $elegido['id'];
+    }
+
+    private function lineasDeUnAlbaran($tipo, $idAlbaran)
+    {
+        // @ Objetivo
+        // Las líneas activas de un albarán guardado, con la forma que tienen en su temporal.
+        if ($tipo === self::TEMPORAL_COMPRAS) {
+            $filas = $this->consulta('SELECT * FROM albprolinea WHERE idalbpro = ? AND estadoLinea = ? ORDER BY nfila', array((int) $idAlbaran, 'Activo'));
+        } else {
+            $filas = $this->consulta('SELECT * FROM albclilinea WHERE idalbcli = ? AND estadoLinea = ? ORDER BY nfila', array((int) $idAlbaran, 'Activo'));
+        }
+        $lineas = array();
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
+            $comun = array('idArticulo' => (int) $fila['idArticulo'], 'cref' => $fila['cref'], 'ccodbar' => $fila['ccodbar'], 'cdetalle' => $fila['cdetalle'],
+                'ncant' => (float) $fila['ncant'], 'nunidades' => (float) $fila['nunidades'], 'iva' => (float) $fila['iva']);
+            if ($tipo === self::TEMPORAL_COMPRAS) {
+                $lineas[] = $comun + array('ultimoCoste' => (float) $fila['costeSiva'], 'importe' => round((float) $fila['ncant'] * (float) $fila['costeSiva'], 2),
+                    'estado' => 'Activo', 'ref_prov' => $fila['ref_prov'], 'idpedpro' => (int) $fila['idpedpro']);
+            } else {
+                $lineas[] = $comun + array('pvpSiva' => (float) $fila['pvpSiva'], 'precioCiva' => (float) $fila['precioCiva'],
+                    'importe' => round((float) $fila['ncant'] * (float) $fila['pvpSiva'], 2), 'estadoLinea' => 'Activo', 'estado' => 'Activo', 'NumpedCli' => (int) $fila['NumpedCli']);
+            }
+        }
+        return $lineas;
+    }
+
+    private function crearTemporal($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda, $idAlbaran)
+    {
+        // @ Objetivo
+        // Un temporal nuevo, para un albarán nuevo (`$idAlbaran` 0) o para modificar uno guardado, con la fecha del conteo.
+        $fecha = $dia . ' 00:00:00';
+        // Sin número de albarán, la columna se deja sin escribir: un albarán nuevo no lo tiene todavía
+        if ($tipo === self::TEMPORAL_COMPRAS) {
+            $columnas = 'Su_numero, estadoAlbPro, idTienda, idUsuario, Fecha, idProveedor, Productos, Pedidos';
+            $valores = array('', $idAlbaran > 0 ? 'Sin Guardar' : 'Nuevo', (int) $idTienda, (int) $idUsuario, $fecha, (int) $idCausa, json_encode($lineas), '[]');
+            if ($idAlbaran > 0) {
+                $columnas = 'Numalbpro, ' . $columnas;
+                array_unshift($valores, $idAlbaran);
+            }
+            $escrito = $this->consultaDML('INSERT INTO albproltemporales (' . $columnas . ') VALUES (' . implode(', ', array_fill(0, count($valores), '?')) . ')', $valores);
+        } else {
+            $columnas = 'idTienda, idUsuario, fechaInicio, Fecha, idCliente, Productos, Pedidos';
+            $valores = array((int) $idTienda, (int) $idUsuario, date('Y-m-d H:i:s'), $fecha, (int) $idCausa, json_encode($lineas), '[]');
+            if ($idAlbaran > 0) {
+                $columnas = 'Numalbcli, ' . $columnas;
+                array_unshift($valores, $idAlbaran);
+            }
+            $escrito = $this->consultaDML('INSERT INTO albcliltemporales (' . $columnas . ') VALUES (' . implode(', ', array_fill(0, count($valores), '?')) . ')', $valores);
+        }
+        return $escrito === false ? false : (int) $escrito['insert_id'];
+    }
+
+    public function hayAplicadosEnTemporal($tipo, $idTemporal)
+    {
+        // @ Objetivo
+        // Si el temporal lleva líneas de aplicados de conteo: entonces su guardado es todo o nada.
+        $filas = $this->consulta(
+            'SELECT COUNT(*) AS total FROM stocksRegularizacion WHERE idTemporal = ? AND tipoTemporal = ? AND estado = ?',
+            array((int) $idTemporal, $tipo, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        return !empty($filas['datos']) && (int) $filas['datos'][0]['total'] > 0;
+    }
+
+    public function documentarPorTemporal($tipo, $idTemporal, $idAlbaran, $idUsuario)
+    {
+        // @ Objetivo
+        // Al guardar un albarán, dentro de su transacción: cada aplicado que estaba en su temporal y sigue llevando su
+        // línea pasa a «Documentado», su ajuste se quita del stock —el albarán ya pone la diferencia, así que el
+        // stock no se mueve— y su incidencia de la diferencia se resuelve con el albarán y lo escrito.
+        // @ Devolvemos
+        //      true, o false si algo falla y hay que deshacer el guardado.
+        $filas = $this->consulta(
+            'SELECT * FROM stocksRegularizacion WHERE idTemporal = ? AND tipoTemporal = ? AND estado = ? AND idstocksRegularizaciont IS NULL FOR UPDATE',
+            array((int) $idTemporal, $tipo, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        if ($filas === false || isset($filas['error'])) {
+            return false;
+        }
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $aplicado) {
+            if (!$this->enTemporal($aplicado['idTemporal'], $tipo, $aplicado['idArticulo'])) {
+                // Quitaron su línea del temporal: sigue abierto, sin marca
+                if ($this->consultaDML('UPDATE stocksRegularizacion SET idTemporal = NULL, tipoTemporal = NULL WHERE id = ?', array((int) $aplicado['id'])) === false) {
+                    return false;
+                }
+                continue;
+            }
+            $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
+            $estado = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET estado = ?, idTemporal = NULL, tipoTemporal = NULL, actualizado_en = NOW() WHERE id = ?',
+                array(K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO, (int) $aplicado['id'])
+            );
+            $stock = $this->consultaDML(
+                'UPDATE articulosStocks SET stockOn = stockOn - ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
+                array($resto, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
+            );
+            if ($estado === false || $stock === false) {
+                return false;
+            }
+            if (!empty($aplicado['idIncidencia'])) {
+                $incidencias = new ClaseIncidencia(parent::getDbo());
+                $origen = $tipo === self::TEMPORAL_COMPRAS ? 'mod_compras' : 'mod_venta';
+                $vista = 'albaran';
+                $datos = json_encode(array('vista' => $vista, 'idReal' => (string) (int) $idAlbaran));
+                $texto = 'Documentado en el albarán nº ' . (int) $idAlbaran . ': ' . trim((string) $aplicado['resolucion']);
+                $anotada = $incidencias->addIncidencia($origen, $datos, $texto, '1', (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                if (isset($anotada['error'])) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false, $tipo = 'A mano', $porQue = array())

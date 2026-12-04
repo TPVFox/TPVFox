@@ -678,7 +678,48 @@ class AlbaranesCompras extends ClaseCompras
         return $fecha;
     }
 
+    // Verdadero mientras se guarda un albarán que lleva aplicados de conteo: lo que documenta es guardarlo
+    private $documentaAplicados = false;
+
     public function guardarAlbaran()
+    {
+        // @ Objetivo:
+        // Guardar el albarán. Sin aplicados de conteo, en pasos sueltos como siempre; con ellos, todo o nada: en una
+        // transacción que se completa entera o se deshace entera, con el stock y la incidencia de cada aplicado.
+        $idTemporal = isset($_POST['idTemporal']) ? (int) $_POST['idTemporal'] : 0;
+        include_once dirname(__DIR__, 2) . '/mod_producto/clases/ClaseHojasConteo.php';
+        $anterior = ModeloP::usarConexion($this->db);
+        try {
+            $hojas = new ClaseHojasConteo();
+            $this->documentaAplicados = $idTemporal > 0 && $hojas->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idTemporal);
+            if (!$this->documentaAplicados) {
+                return $this->guardarAlbaranEnPasos();
+            }
+            $this->db->begin_transaction();
+            try {
+                $errores = $this->guardarAlbaranEnPasos();
+                if (count($errores) === 0) {
+                    $this->db->commit();
+                } else {
+                    $this->db->rollback();
+                }
+            } catch (\Throwable $e) {
+                error_log('Guardado de albaran con aplicados deshecho (' . date('Y-m-d H:i:s') . '): ' . $e);
+                try {
+                    $this->db->rollback();
+                } catch (\Throwable $alDeshacer) {
+                    error_log('No se pudo deshacer el guardado: ' . $alDeshacer->getMessage());
+                }
+                $errores = array($this->montarAdvertencia('danger', 'No se ha podido guardar el albarán. No se ha cambiado nada y tu trabajo sigue en esta pantalla.<br/>Vuelve a pulsar Guardar.'));
+            }
+            return $errores;
+        } finally {
+            $this->documentaAplicados = false;
+            ModeloP::usarConexion($anterior);
+        }
+    }
+
+    private function guardarAlbaranEnPasos()
     {
         //@ Objetivo:
         // Se comprueba si no hay errroes, se Guardar un albarán, eliminar el temporal y comprobar cambio de precios
@@ -845,6 +886,13 @@ class AlbaranesCompras extends ClaseCompras
                             )
                         );
                     } else {
+                        if ($this->documentaAplicados) {
+                            // Lo que documenta es guardar: los aplicados de este temporal pasan a documentados
+                            $documentados = (new ClaseHojasConteo())->documentarPorTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idAlbaranTemporal, $addNuevo['id'], $Usuario['id']);
+                            if (!$documentados) {
+                                array_push($errores, $this->montarAdvertencia('danger', 'Error al documentar los aplicados del albarán.'));
+                            }
+                        }
                         $eliminarTemporal = $this->EliminarRegistroTemporal($idAlbaranTemporal, $idAlbaran);
                         if (isset($eliminarTemporal['error'])) {
                             array_push(

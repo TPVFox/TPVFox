@@ -16,6 +16,8 @@ de la tabla modulos_configuracion los registros de este modulo
         <mostrar_lista nombre="t.idVirtuemart" descripcion="Id de la web">No</mostrar_lista>
         <iva_predeterminado>21.00</iva_predeterminado>
         <filtro nombre="seleccion_productos">No</filtro>
+        <!-- Identificador del cliente (que no es Especial) al que se documenta el consumo interno; 0, sin definir -->
+        <consumo_interno>0</consumo_interno>
 	</configuracion>
 
 

@@ -7,6 +7,7 @@ include_once($URLCom . '/controllers/parametros.php');
 include_once $URLCom . '/modulos/mod_cliente/clases/ClaseCliente.php';
 include_once $URLCom . '/modulos/mod_venta/clases/albaranesVentas.php';
 include_once $URLCom . '/modulos/mod_venta/clases/pedidosVentas.php';
+include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 
 $ClasesParametros = new ClaseParametros('parametros.xml');
 $Ccliente = new ClaseCliente();
@@ -259,6 +260,16 @@ if (isset($_POST['Guardar'])) {
                             );
                         }
                     } else {
+                        // Lo que documenta es guardar: los aplicados de conteo de este temporal pasan a documentados
+                        $idGuardado = $idAlbaran > 0 ? $idAlbaran : (isset($addNuevo['id']) ? $addNuevo['id'] : 0);
+                        $anteriorConexion = ModeloP::usarConexion($BDTpv);
+                        try {
+                            if (!(new ClaseHojasConteo())->documentarPorTemporal(ClaseHojasConteo::TEMPORAL_VENTAS, $idTemporal, $idGuardado, $Usuario['id'])) {
+                                $errores[] = $CalbAl->montarAdvertencia('danger', 'Error al documentar los aplicados del albarán.');
+                            }
+                        } finally {
+                            ModeloP::usarConexion($anteriorConexion);
+                        }
                         $eliminarTemporal = $CalbAl->EliminarRegistroTemporal($idTemporal, $idAlbaran);
                         if (isset($eliminarTemporal['error'])) {
                             $errores[] = $CalbAl->montarAdvertencia(

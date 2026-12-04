@@ -29,7 +29,8 @@
     <vista nombre="hojaConteo.php" descripcion="Hoja de conteo" permiso="1">
         <accion nombre="Crear" descripcion="Crear hojas de conteo y quitar sus productos" permiso="0"></accion>
         <accion nombre="Contar" descripcion="Empezar, rellenar y terminar el conteo de una hoja" permiso="0"></accion>
-        <accion nombre="Anular" descripcion="Anular una hoja de conteo" permiso="0"></accion>
+        <accion nombre="Anular" descripcion="Anular una hoja de conteo o un aplicado abierto" permiso="0"></accion>
+        <accion nombre="Documentar" descripcion="Documentar aplicados abiertos con un albarán Especial" permiso="0"></accion>
     </vista>
     <vista nombre="ListaArticulosRegularizacion.php" descripcion="Hojas de conteo" permiso="1">
         <accion nombre="Borrar" descripcion="Borrar ajustes antiguos" permiso="0"></accion>

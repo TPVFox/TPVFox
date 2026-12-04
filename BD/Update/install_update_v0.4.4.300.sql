@@ -90,3 +90,8 @@ ALTER TABLE `stocksRegularizacion`
   ADD COLUMN IF NOT EXISTS `resolucion` text DEFAULT NULL AFTER `anulado`;
 
 UPDATE `stocksRegularizacion` SET `estado` = 'Anulado' WHERE `estado` = 'Borrado' AND `idstocksRegularizaciont` IS NULL;
+
+-- Documentar un aplicado: el albarán temporal donde está, sin clave ajena porque el temporal se borra al guardar el albarán.
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `idTemporal` int(11) DEFAULT NULL AFTER `resolucion`,
+  ADD COLUMN IF NOT EXISTS `tipoTemporal` char(1) DEFAULT NULL AFTER `idTemporal`;

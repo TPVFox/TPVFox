@@ -523,6 +523,18 @@ switch ($pulsado) {
             isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id']);
         break;
 
+    case 'documentarAplicados':
+        // Llevar aplicados abiertos al albarán Especial de su causa y del día del conteo; la acción Documentar de las hojas.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para documentar aplicados.');
+            break;
+        }
+        $partesCausa = explode(':', isset($_POST['causa']) ? (string) $_POST['causa'] : '');
+        $respuesta = (new ClaseHojasConteo())->documentar(isset($_POST['ids']) ? explode(',', (string) $_POST['ids']) : array(), $partesCausa[0],
+            isset($partesCausa[1]) ? (int) $partesCausa[1] : 0, isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id'], $_SESSION['tiendaTpv']['idTienda']);
+        break;
+
     case 'anularAplicado':
         // Anular un aplicado abierto, entero o en parte, con lo que pasó; la acción Anular de las hojas de conteo.
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';

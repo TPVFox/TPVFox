@@ -1509,6 +1509,25 @@ function borrarAjusteAntiguo(idLinea) {
 	});
 }
 
+function documentarAplicados() {
+	// @ Objetivo: llevar los aplicados marcados al albarán Especial de la causa elegida y del día del conteo
+	var marcados = leerChecked('check_aplicado');
+	if (marcados.length === 0) {
+		alert('Marca algún aplicado.');
+		return;
+	}
+	var ids = [];
+	for (var i = 0; i < marcados.length; i++) {
+		ids.push(marcados[i].value);
+	}
+	var causa = $('#causaDocumentar').val();
+	var texto = $('#textoDocumentar').val();
+	console.log('documentarAplicados', ids.join(','), causa);
+	peticionHojaConteo({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto }, function () {
+		location.reload();
+	});
+}
+
 function anularAplicado(idLinea, resto) {
 	// @ Objetivo: anular un aplicado abierto, entero o en parte; se piden las unidades (todas por defecto) y qué pasó
 	var unidades = prompt('¿Cuántas unidades se anulan? (quedan ' + resto + ')', resto);

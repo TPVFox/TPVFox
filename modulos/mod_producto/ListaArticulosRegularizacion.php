@@ -14,6 +14,7 @@ $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $v
 $puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
 $puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+$puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
@@ -144,6 +145,18 @@ if ($verAjustes) {
                 <div>
                     <form action="ordenar">
                     </form>
+                    <?php if ($puedeDocumentarAplicado) { ?>
+                        <!-- Documentar los marcados: el albarán Especial de la causa, con la fecha del conteo -->
+                        <div class="form-inline" style="margin-bottom:8px">
+                            <select id="causaDocumentar" class="form-control" title="Causa">
+                                <?php foreach ((new ClaseHojasConteo())->causasParaDocumentar() as $causa) { ?>
+                                    <option value="<?php echo htmlspecialchars($causa['valor']); ?>"><?php echo htmlspecialchars($causa['texto']); ?></option>
+                                <?php } ?>
+                            </select>
+                            <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="Qué pasó">
+                            <button type="button" class="btn btn-primary" onclick="documentarAplicados()">Documentar los marcados</button>
+                        </div>
+                    <?php } ?>
                     <table class="table table-bordered table-hover">
                         <thead>
                             <tr>
@@ -167,7 +180,9 @@ if ($verAjustes) {
                             foreach ($Productos as $producto) {
                         ?>
                                 <tr>
-                                    <td></td>
+                                    <td><?php if ($puedeDocumentarAplicado && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
+                                        <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
+                                    <?php } ?></td>
                                     <td><?php echo $producto['id']; ?></td>
                                     <td><?php echo $producto['articulo_name']; ?></td>
                                     <td><?php echo $producto['fechaRegularizacion']; ?></td>

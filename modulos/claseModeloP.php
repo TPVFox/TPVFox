@@ -26,6 +26,8 @@ define('K_STOCKREGULARIZACION_ESTADO_ACTIVO', 'Activo');
 define('K_STOCKREGULARIZACION_ESTADO_BORRADO', 'Borrado');
 // Un aplicado anulado: se deshizo su diferencia en el stock
 define('K_STOCKREGULARIZACION_ESTADO_ANULADO', 'Anulado');
+// Un aplicado documentado: un albarán Especial pone ya su diferencia
+define('K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO', 'Documentado');
 define('K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR', 'Sin contar');
 define('K_STOCKREGULARIZACION_ESTADO_CONTADO', 'Contado');
 
