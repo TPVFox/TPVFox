@@ -100,6 +100,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
                     <?php } ?>
+                    <?php if (($enCreacion || $enConteo) && $puedeContar) { ?>
+                        <a class="btn btn-default" href="hojaConteoMovil.php?id=<?php echo (int) $hoja['id']; ?>">Contar con tarjetas</a>
+                    <?php } ?>
                     <?php if ($anadir && $puedeContar) { ?>
                         <button type="button" class="btn btn-primary" onclick="empezarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Empezar conteo</button>
                     <?php } ?>

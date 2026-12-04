@@ -1659,3 +1659,139 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja) {
 		}
 	}, 'json');
 }
+
+// ---- Contar desde el móvil, producto a producto: una tarjeta por producto ----
+// La tarjeta guarda lo contado en cuanto se pulsa «Guardar y siguiente»; el stock y la hora los pone el servidor.
+// Deslizar a la izquierda salta el producto y a la derecha vuelve al anterior; ningún gesto guarda.
+
+var conteoMovil = { idHoja: 0, linea: null, vistos: [] };
+
+function peticionConteoMovil(parametros, alTerminar) {
+	// @ Objetivo: enviar una orden de la tarjeta y entregar la respuesta; si no se puede comunicar, avisar
+	console.log('Conteo móvil: ' + parametros.pulsado);
+	$.ajax({
+		data: parametros,
+		url: 'tareas.php',
+		type: 'post',
+		success: function (response) {
+			alTerminar($.parseJSON(response));
+		},
+		error: function () {
+			alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
+		}
+	});
+}
+
+function siguienteConteoMovil(idHoja, despuesDe) {
+	// @ Objetivo: pedir el siguiente producto sin contar de la hoja, en el orden de la hoja impresa, y enseñarlo
+	conteoMovil.idHoja = idHoja;
+	var parametros = { pulsado: 'siguienteConteoMovil', id: idHoja };
+	if (despuesDe) {
+		parametros.despuesDe = despuesDe;
+	}
+	peticionConteoMovil(parametros, function (respuesta) {
+		if (!respuesta.ok) {
+			alert(respuesta.motivo);
+			return;
+		}
+		if (respuesta.linea === null) {
+			conteoMovil.linea = null;
+			$('#tarjetaMovil').html('<div class="alert alert-success">No quedan productos por contar. Puedes dar la hoja por terminada desde el ordenador.</div>');
+			return;
+		}
+		if (conteoMovil.linea !== null) {
+			conteoMovil.vistos.push(conteoMovil.linea);
+		}
+		pintarTarjetaConteoMovil(respuesta.linea);
+		pedirImagenConteoMovil(respuesta.linea);
+	});
+}
+
+function pintarTarjetaConteoMovil(linea) {
+	// @ Objetivo: enseñar la tarjeta del producto: su nombre y su código de barras, sin el stock del programa
+	conteoMovil.linea = linea;
+	$('#tarjetaMovil').html('<div id="imagenMovilCaja"><img id="imagenMovil" alt="" style="display:none"></div>'
+		+ '<h3 id="nombreMovil"></h3><p id="eanMovil" class="text-muted"></p>'
+		+ '<input type="number" inputmode="decimal" min="0" step="any" id="cantidadMovil" class="form-control input-lg" placeholder="Cantidad contada">'
+		+ '<button type="button" class="btn btn-default btn-lg btn-block" onclick="noQuedaConteoMovil()">No queda</button>'
+		+ '<button type="button" class="btn btn-primary btn-lg btn-block" onclick="guardarConteoMovil(false)">Guardar y siguiente</button>'
+		+ '<button type="button" class="btn btn-link" onclick="saltarConteoMovil()">Saltar</button>'
+		+ '<button type="button" class="btn btn-link" onclick="volverConteoMovil()">Volver</button>');
+	$('#nombreMovil').text(linea.articulo_name);
+	$('#eanMovil').text(linea.codBarras);
+	$('#cantidadMovil').val(linea.contado !== undefined ? linea.contado : '');
+}
+
+function pedirImagenConteoMovil(linea) {
+	// @ Objetivo: pedir aparte la imagen del producto; es una ayuda, y si no llega la tarjeta funciona igual
+	peticionConteoMovil({ pulsado: 'imagenConteoMovil', idArticulo: linea.idArticulo }, function (respuesta) {
+		if (respuesta.ok && respuesta.imagen && conteoMovil.linea !== null && conteoMovil.linea.idArticulo === linea.idArticulo) {
+			$('#imagenMovil').attr('src', respuesta.imagen);
+			$('#imagenMovil').show();
+		}
+	});
+}
+
+function guardarConteoMovil(confirmar) {
+	// @ Objetivo: guardar lo contado de la tarjeta. Solo se guarda lo que la persona anotó: con el campo vacío no se
+	// guarda ni se avanza; el 0 se digita o se pulsa «No queda». Si el producto ya constaba, se pregunta antes de pisarlo.
+	var cantidad = $('#cantidadMovil').val();
+	if (conteoMovil.linea === null || String(cantidad).trim() === '') {
+		alert('Anota lo contado antes de guardar. Si no queda nada, pulsa «No queda».');
+		return;
+	}
+	var linea = conteoMovil.linea;
+	peticionConteoMovil({ pulsado: 'guardarConteoMovil', id: conteoMovil.idHoja, idLinea: linea.id, cantidad: cantidad, confirmar: confirmar ? 1 : 0 }, function (respuesta) {
+		if (respuesta.ok) {
+			linea.contado = cantidad;
+			siguienteConteoMovil(conteoMovil.idHoja, linea.id);
+			return;
+		}
+		if (respuesta.yaConstaba) {
+			var aviso = respuesta.yaConstaba;
+			if (confirm('Ese producto ya lo contó ' + aviso.quien + ' el ' + aviso.cuando + ': ' + aviso.cantidad + '. ¿Guardas el tuyo y conservas el anterior?')) {
+				guardarConteoMovil(true);
+			}
+			return;
+		}
+		alert(respuesta.motivo);
+	});
+}
+
+function noQuedaConteoMovil() {
+	// @ Objetivo: «No queda» es un 0 que la persona pulsa a propósito
+	$('#cantidadMovil').val('0');
+	guardarConteoMovil(false);
+}
+
+function saltarConteoMovil() {
+	// @ Objetivo: saltar el producto: se libera y queda sin contar; se ofrecerá al terminar la vuelta
+	if (conteoMovil.linea === null) {
+		return;
+	}
+	var linea = conteoMovil.linea;
+	peticionConteoMovil({ pulsado: 'saltarConteoMovil', id: conteoMovil.idHoja, idLinea: linea.id }, function (respuesta) {
+		if (!respuesta.ok) {
+			alert(respuesta.motivo);
+			return;
+		}
+		siguienteConteoMovil(conteoMovil.idHoja, linea.id);
+	});
+}
+
+function volverConteoMovil() {
+	// @ Objetivo: volver a la tarjeta anterior, sin pedir nada al servidor; si ya estaba guardada, guardarla de nuevo avisa
+	if (conteoMovil.vistos.length === 0) {
+		return;
+	}
+	pintarTarjetaConteoMovil(conteoMovil.vistos.pop());
+}
+
+function deslizarConteoMovil(desplazamiento) {
+	// @ Objetivo: el gesto de la tarjeta; a la izquierda salta, a la derecha vuelve; uno corto no hace nada y ninguno guarda
+	if (desplazamiento <= -60) {
+		saltarConteoMovil();
+	} else if (desplazamiento >= 60) {
+		volverConteoMovil();
+	}
+}

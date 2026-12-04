@@ -100,3 +100,11 @@ ALTER TABLE `stocksRegularizacion`
 -- por la incidencia; al guardar el pedido se vacía, sin clave ajena porque el temporal se borra al guardar.
 ALTER TABLE `stocksRegularizaciont`
   ADD COLUMN IF NOT EXISTS `idPedidoTemporal` int(11) DEFAULT NULL;
+
+-- Contar desde el móvil, producto a producto: la hora de cada conteo, quién cuenta ahora cada producto y desde cuándo,
+-- y el conteo anterior de un producto que se vuelve a contar.
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `fechaConteo` datetime DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `idUsuarioCuenta` int(11) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `cuentaDesde` datetime DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `conteoAnterior` text DEFAULT NULL;

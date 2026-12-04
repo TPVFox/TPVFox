@@ -18,6 +18,14 @@ de la tabla modulos_configuracion los registros de este modulo
         <filtro nombre="seleccion_productos">No</filtro>
         <!-- Identificador del cliente (que no es Especial) al que se documenta el consumo interno; 0, sin definir -->
         <consumo_interno>0</consumo_interno>
+        <!-- Minutos que un producto queda reservado a quien lo cuenta desde el móvil -->
+        <reserva_conteo_minutos>10</reserva_conteo_minutos>
+        <!-- La web de la tienda de la que sale la imagen del producto, por su EAN: dirección y token de esta instalación.
+             Vacío, no se piden imágenes. No subir el token al repositorio. -->
+        <imagenes_web>
+            <url></url>
+            <token></token>
+        </imagenes_web>
 	</configuracion>
 
 

@@ -407,6 +407,10 @@ switch ($pulsado) {
     case 'empezarHojaConteo':
     case 'guardarHojaConteo':
     case 'terminarHojaConteo':
+    case 'siguienteConteoMovil':
+    case 'guardarConteoMovil':
+    case 'saltarConteoMovil':
+    case 'imagenConteoMovil':
     case 'anularHojaConteo':
     case 'guardarMotivoHojaConteo':
     case 'crearHojaConteoDesdeInforme':
@@ -420,6 +424,10 @@ switch ($pulsado) {
             'empezarHojaConteo' => 'Contar',
             'guardarHojaConteo' => 'Contar',
             'terminarHojaConteo' => 'Contar',
+            'siguienteConteoMovil' => 'Contar',
+            'guardarConteoMovil' => 'Contar',
+            'saltarConteoMovil' => 'Contar',
+            'imagenConteoMovil' => 'Contar',
             'anularHojaConteo' => 'Anular',
             'guardarMotivoHojaConteo' => 'Crear',
             'crearHojaConteoDesdeInforme' => 'Crear',
@@ -490,6 +498,19 @@ switch ($pulsado) {
                 break;
             case 'terminarHojaConteo':
                 $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
+                break;
+            // Contar desde el móvil, producto a producto: el stock y la hora los pone el servidor.
+            case 'siguienteConteoMovil':
+                $respuesta = $CHojas->siguienteParaContar($idHoja, $idUsuarioHoja, isset($_POST['despuesDe']) ? (int) $_POST['despuesDe'] : 0);
+                break;
+            case 'guardarConteoMovil':
+                $respuesta = $CHojas->guardarConteo($idHoja, (int) $_POST['idLinea'], isset($_POST['cantidad']) ? $_POST['cantidad'] : '', $idUsuarioHoja, $idTiendaHoja, !empty($_POST['confirmar']));
+                break;
+            case 'saltarConteoMovil':
+                $respuesta = $CHojas->saltarConteo($idHoja, (int) $_POST['idLinea'], $idUsuarioHoja);
+                break;
+            case 'imagenConteoMovil':
+                $respuesta = array('ok' => true, 'imagen' => $CHojas->imagenDelProducto((int) $_POST['idArticulo']));
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);

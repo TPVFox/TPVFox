@@ -2,6 +2,7 @@
 
 include_once dirname(__DIR__, 3) . '/clases/ClaseTFModelo.php';
 include_once dirname(__DIR__, 2) . '/mod_incidencias/clases/ClaseIncidencia.php';
+include_once dirname(__DIR__, 2) . '/mod_informes/funciones.php';
 
 // @ Objetivo
 // La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
@@ -168,12 +169,22 @@ class ClaseHojasConteo extends TFModelo
     const TEMPORAL_COMPRAS = 'C';
     const TEMPORAL_VENTAS = 'V';
 
+    // La respuesta de la web de las imágenes; vacía, se pide de verdad. Las pruebas ponen la suya.
+    public $respuestaWeb = null;
+
+    private function parametros()
+    {
+        // @ Objetivo
+        // La configuración de este módulo: su parametros.xml, o el fichero que pongan las pruebas. false si no se lee.
+        $fichero = $this->ficheroParametros !== '' ? $this->ficheroParametros : dirname(__DIR__) . '/parametros.xml';
+        return is_file($fichero) ? simplexml_load_file($fichero) : false;
+    }
+
     public function consumoInterno()
     {
         // @ Objetivo
         // El cliente del consumo interno: el de `parametros.xml` de este módulo. 0 si no se ha definido.
-        $fichero = $this->ficheroParametros !== '' ? $this->ficheroParametros : dirname(__DIR__) . '/parametros.xml';
-        $xml = is_file($fichero) ? simplexml_load_file($fichero) : false;
+        $xml = $this->parametros();
         if ($xml === false || !isset($xml->configuracion->consumo_interno)) {
             return 0;
         }
@@ -639,6 +650,9 @@ class ClaseHojasConteo extends TFModelo
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             return $this->rechazo('Solo se quitan productos de una hoja en creación.');
         }
+        if ($this->reservadaPorOtro($idLinea, $idUsuario)) {
+            return $this->rechazo('Otra persona está contando ese producto.');
+        }
         return $this->enTransaccion(function () use ($id, $idLinea, $idUsuario) {
             $linea = $this->consultaDML(
                 'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
@@ -698,6 +712,7 @@ class ClaseHojasConteo extends TFModelo
             }
             $fin = $fecha->format('Y-m-d H:i:00');
         }
+        $idTiendaHoja = (int) $hoja['idTienda'];
         $valores = array();
         foreach ((array) $contados as $idLinea => $valor) {
             $valor = str_replace(',', '.', trim((string) $valor));
@@ -709,17 +724,21 @@ class ClaseHojasConteo extends TFModelo
                 return $this->rechazo('Lo contado tiene que ser un número, cero o más.');
             }
         }
-        return $this->enTransaccion(function () use ($id, $fin, $valores, $idUsuario) {
+        return $this->enTransaccion(function () use ($id, $fin, $valores, $idUsuario, $idTiendaHoja) {
             // El ayudante de la base envía un null como texto vacío: el vacío va escrito en la sentencia.
             foreach ($valores as $idLinea => $valor) {
-                $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR);
-                $stockFinal = 'NULL';
+                // Un producto que otra persona está contando desde el móvil no se pisa. Si la hoja no se empezó con
+                // «Empezar conteo», la línea toma el stock de este momento.
+                $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario);
+                $stockFinal = 'stockFinal = NULL';
                 if ($valor !== null) {
-                    $stockFinal = '?';
+                    $stockFinal = 'stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
+                    array_unshift($parametros, (int) $idTiendaHoja);
                     array_unshift($parametros, $valor);
                 }
                 $linea = $this->consultaDML(
-                    'UPDATE stocksRegularizacion SET stockFinal = ' . $stockFinal . ', actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ? AND estado = ?',
+                    'UPDATE stocksRegularizacion SET ' . $stockFinal . ', actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ? AND estado = ?'
+                    . ' AND ' . $this->condicionLibrePara(),
                     $parametros
                 );
                 if ($linea === false) {
@@ -772,7 +791,7 @@ class ClaseHojasConteo extends TFModelo
         }
         return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
             $lineas = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = ?, idUsuario = ?, estado = ?, actualizado_en = NOW()'
+                'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = IFNULL(fechaConteo, ?), idUsuario = ?, estado = ?, actualizado_en = NOW()'
                 . ' WHERE idstocksRegularizaciont = ? AND estado = ? AND stockFinal IS NOT NULL',
                 array($hoja['fechaFinal'], (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
             );
@@ -1395,6 +1414,243 @@ class ClaseHojasConteo extends TFModelo
     }
 
     private $anidadas = 0;
+
+    private function minutosDeReserva()
+    {
+        // @ Objetivo
+        // Los minutos que un producto queda reservado a quien lo cuenta: los de los parámetros, 10 si no hay.
+        $xml = $this->parametros();
+        $minutos = ($xml !== false && isset($xml->configuracion->reserva_conteo_minutos)) ? (int) $xml->configuracion->reserva_conteo_minutos : 0;
+        return $minutos > 0 ? $minutos : 10;
+    }
+
+    private function condicionLibrePara()
+    {
+        // @ Objetivo
+        // La condición de una línea que una persona puede tocar: nadie la cuenta, la cuenta ella —el último parámetro— o la
+        // reserva de otra caducó. Solo vale para productos sin conteo: lo contado no está reservado.
+        return '(stockFinal IS NOT NULL OR idUsuarioCuenta IS NULL OR idUsuarioCuenta = ? OR cuentaDesde IS NULL'
+            . ' OR cuentaDesde < DATE_SUB(NOW(), INTERVAL ' . (int) $this->minutosDeReserva() . ' MINUTE))';
+    }
+
+    private function reservadaPorOtro($idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Si otra persona está contando ese producto desde el móvil, con su reserva sin caducar.
+        $fila = $this->consulta(
+            'SELECT id FROM stocksRegularizacion WHERE id = ? AND NOT ' . $this->condicionLibrePara(),
+            array((int) $idLinea, (int) $idUsuario)
+        );
+        return !empty($fila['datos']);
+    }
+
+    private function productosEnElOrdenDeLaHoja($idHoja)
+    {
+        // @ Objetivo
+        // Los productos sin contar de la hoja en el orden de la hoja impresa: por familia, la más concreta de cada
+        // producto, y por nombre dentro de ella; los sin familia, al final.
+        $sinContar = array();
+        foreach ($this->productos($idHoja) as $producto) {
+            if ($producto['stockFinal'] === null) {
+                $sinContar[(int) $producto['idArticulo']] = $producto;
+            }
+        }
+        if (count($sinContar) === 0) {
+            return array();
+        }
+        $familias = $this->consulta('SELECT idFamilia, familiaNombre, familiaPadre FROM familias');
+        $arbol = arbolFamiliasConteo(empty($familias['datos']) ? array() : $familias['datos']);
+        $ids = array_keys($sinContar);
+        $deCada = $this->consulta(
+            'SELECT idArticulo, idFamilia FROM articulosFamilias WHERE idArticulo IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+            $ids
+        );
+        $familiasDe = array();
+        foreach (empty($deCada['datos']) ? array() : $deCada['datos'] as $fila) {
+            $familiasDe[(int) $fila['idArticulo']][] = (int) $fila['idFamilia'];
+        }
+        $articulos = array();
+        foreach ($sinContar as $idArticulo => $producto) {
+            $articulos[] = array('idArticulo' => $idArticulo, 'articulo_name' => $producto['articulo_name'], 'familias' => isset($familiasDe[$idArticulo]) ? $familiasDe[$idArticulo] : array());
+        }
+        $orden = array();
+        foreach (agruparProductosConteo($articulos, $arbol) as $grupo) {
+            foreach ($grupo['productos'] as $articulo) {
+                $orden[] = $sinContar[$articulo['idArticulo']];
+            }
+        }
+        return $orden;
+    }
+
+    public function siguienteParaContar($idHoja, $idUsuario, $despuesDe = 0)
+    {
+        // @ Objetivo
+        // El siguiente producto que una persona cuenta desde el móvil: el primero sin contar, en el orden de la hoja
+        // impresa, que nadie más esté contando. Lo reserva a su nombre, de una vez. Empieza por los que van después de
+        // $despuesDe y, al acabar, vuelve a los anteriores: lo saltado se ofrece al terminar la vuelta.
+        // @ Devolvemos
+        //      array ok, y linea: la fila del producto con su nombre y su código de barras, o null si no queda ninguno libre.
+        $hoja = $this->hoja($idHoja);
+        if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
+            return $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
+        }
+        $orden = $this->productosEnElOrdenDeLaHoja($idHoja);
+        $posicion = 0;
+        foreach ($orden as $n => $producto) {
+            if ((int) $producto['id'] === (int) $despuesDe) {
+                $posicion = $n + 1;
+            }
+        }
+        $candidatos = array_merge(array_slice($orden, $posicion), array_slice($orden, 0, $posicion));
+        return $this->enTransaccion(function () use ($candidatos, $idUsuario) {
+            foreach ($candidatos as $candidato) {
+                // Con la fila bloqueada: si otro móvil la cogió entre medias, la lee ya reservada y pasa a la siguiente.
+                $libre = $this->consulta(
+                    'SELECT id FROM stocksRegularizacion WHERE id = ? AND estado = ? AND stockFinal IS NULL AND ' . $this->condicionLibrePara() . ' FOR UPDATE',
+                    array((int) $candidato['id'], K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario)
+                );
+                if (empty($libre['datos'])) {
+                    continue;
+                }
+                $reservada = $this->consultaDML(
+                    'UPDATE stocksRegularizacion SET idUsuarioCuenta = ?, cuentaDesde = NOW() WHERE id = ?',
+                    array((int) $idUsuario, (int) $candidato['id'])
+                );
+                if ($reservada === false) {
+                    return false;
+                }
+                $codigo = $this->consulta('SELECT codBarras FROM articulosCodigoBarras WHERE idArticulo = ? ORDER BY idArticulo LIMIT 1', array((int) $candidato['idArticulo']));
+                $candidato['codBarras'] = empty($codigo['datos']) ? '' : $codigo['datos'][0]['codBarras'];
+                return array('ok' => true, 'linea' => $candidato);
+            }
+            return array('ok' => true, 'linea' => null);
+        });
+    }
+
+    public function saltarConteo($idHoja, $idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Saltar un producto: se libera su reserva y queda sin contar. Lo que otra persona está contando no se toca.
+        $hoja = $this->hoja($idHoja);
+        if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
+            return $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
+        }
+        $liberada = $this->consultaDML(
+            'UPDATE stocksRegularizacion SET idUsuarioCuenta = NULL, cuentaDesde = NULL WHERE id = ? AND idstocksRegularizaciont = ? AND stockFinal IS NULL AND ' . $this->condicionLibrePara(),
+            array((int) $idLinea, (int) $idHoja, (int) $idUsuario)
+        );
+        return $liberada === false ? $this->rechazo('No se pudo saltar el producto.') : array('ok' => true);
+    }
+
+    public function guardarConteo($idHoja, $idLinea, $cantidad, $idUsuario, $idTienda, $confirmado)
+    {
+        // @ Objetivo
+        // Guardar lo contado de un producto desde el móvil, en el momento: la cantidad que la persona anotó, el stock que lee
+        // el servidor ahora y la hora. Sin cantidad no se guarda nada: un campo vacío no es un 0. Si el producto ya tenía
+        // conteo no se pisa: se avisa, y si se confirma se guarda el nuevo y se conserva el anterior.
+        // @ Devolvemos
+        //      array ok; si ya constaba, ok false con yaConstaba: quien, cuando y cantidad.
+        $hoja = $this->hoja($idHoja);
+        if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
+            return $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
+        }
+        $valor = str_replace(',', '.', trim((string) $cantidad));
+        if ($valor === '' || !is_numeric($valor) || (float) $valor < 0) {
+            return $this->rechazo('Anota lo contado: un número, cero o más.');
+        }
+        return $this->enTransaccion(function () use ($hoja, $idHoja, $idLinea, $valor, $idUsuario, $idTienda, $confirmado) {
+            $filas = $this->consulta(
+                'SELECT r.*, u.nombre AS quien FROM stocksRegularizacion r LEFT JOIN usuarios u ON u.id = r.idUsuarioCuenta'
+                . ' WHERE r.id = ? AND r.idstocksRegularizaciont = ? AND r.estado = ? FOR UPDATE',
+                array((int) $idLinea, (int) $idHoja, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+            );
+            if (empty($filas['datos'])) {
+                return $this->rechazo('Ese producto no está entre los que se cuentan en la hoja.');
+            }
+            $linea = $filas['datos'][0];
+            if ($linea['stockFinal'] === null && $this->reservadaPorOtro($idLinea, $idUsuario)) {
+                return $this->rechazo('Otra persona está contando ese producto.');
+            }
+            $anterior = $linea['conteoAnterior'];
+            if ($linea['stockFinal'] !== null) {
+                if (!$confirmado) {
+                    return array(
+                        'ok' => false,
+                        'motivo' => 'Ese producto ya estaba contado.',
+                        'yaConstaba' => array(
+                            'quien' => $linea['quien'] !== null ? $linea['quien'] : 'otra persona',
+                            'cuando' => $linea['fechaConteo'],
+                            'cantidad' => (float) $linea['stockFinal'],
+                        ),
+                    );
+                }
+                $anterior = trim((string) $linea['conteoAnterior'] . "\n" . $linea['fechaConteo'] . ' | ' . ($linea['quien'] !== null ? $linea['quien'] : 'otra persona')
+                    . ' | contado ' . (float) $linea['stockFinal'] . ' | stock ' . (float) $linea['stockActual']);
+            }
+            $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
+            $stockAhora = empty($stock['datos']) ? 0 : (float) $stock['datos'][0]['stockOn'];
+            $guardada = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?, cuentaDesde = NULL,'
+                . ' conteoAnterior = ?, actualizado_en = NOW() WHERE id = ?',
+                array($stockAhora, (float) $valor, (int) $idUsuario, (string) $anterior, (int) $idLinea)
+            );
+            if ($guardada === false) {
+                return false;
+            }
+            // El primer conteo pasa la hoja a «En conteo»; la hora de fin es la del último conteo.
+            $estado = $hoja['estado'] === self::HOJA_EN_CREACION
+                ? $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja))
+                : $this->consultaDML('UPDATE stocksRegularizaciont SET fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array((int) $idUsuario, (int) $idHoja));
+            return $estado === false ? false : array('ok' => true);
+        });
+    }
+
+    public function imagenDelProducto($idArticulo)
+    {
+        // @ Objetivo
+        // La imagen del producto, que pide el servidor a la web de la tienda por su código de barras: es una ayuda y puede
+        // faltar. Solo vale si la búsqueda da un único producto. Sin configuración, sin imagen o ante cualquier fallo, vacía.
+        // El token no sale de aquí.
+        $xml = $this->parametros();
+        if ($xml === false || !isset($xml->configuracion->imagenes_web)) {
+            return '';
+        }
+        $url = trim((string) $xml->configuracion->imagenes_web->url);
+        $token = trim((string) $xml->configuracion->imagenes_web->token);
+        if ($url === '' || $token === '') {
+            return '';
+        }
+        $codigo = $this->consulta('SELECT codBarras FROM articulosCodigoBarras WHERE idArticulo = ? ORDER BY idArticulo LIMIT 1', array((int) $idArticulo));
+        if (empty($codigo['datos'])) {
+            return '';
+        }
+        $ean = $codigo['datos'][0]['codBarras'];
+        $parametros = array(substr(md5(date('Y-m-d')), 0, 16) => $token, 'section' => $ean, 'keyword' => $ean);
+        $respuesta = $this->pedirALaWeb(rtrim($url, '/') . '/results,1-4?' . http_build_query($parametros));
+        $datos = is_string($respuesta) ? json_decode($respuesta, true) : null;
+        if (!is_array($datos) || !isset($datos['products']) || !is_array($datos['products']) || count($datos['products']) !== 1) {
+            return '';
+        }
+        $imagen = isset($datos['products'][0]['image']) ? $datos['products'][0]['image'] : '';
+        return is_string($imagen) ? $imagen : '';
+    }
+
+    private function pedirALaWeb($url)
+    {
+        // @ Objetivo
+        // Pedir la dirección a la web, con tres segundos de tiempo máximo. false si no responde.
+        if (is_callable($this->respuestaWeb)) {
+            return call_user_func($this->respuestaWeb, $url);
+        }
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_USERAGENT, 'TPVFox');
+        $respuesta = curl_exec($ch);
+        $codigo = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return ($respuesta !== false && $codigo === 200) ? $respuesta : false;
+    }
 
     private function enTransaccion($trabajo)
     {
