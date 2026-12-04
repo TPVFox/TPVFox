@@ -162,6 +162,9 @@ class ClaseHojasConteo extends TFModelo
         });
     }
 
+    // El fichero de parámetros; vacío, el del módulo. Las pruebas ponen el suyo.
+    public $ficheroParametros = '';
+
     const TEMPORAL_COMPRAS = 'C';
     const TEMPORAL_VENTAS = 'V';
 
@@ -169,7 +172,7 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // El cliente del consumo interno: el de `parametros.xml` de este módulo. 0 si no se ha definido.
-        $fichero = dirname(__DIR__) . '/parametros.xml';
+        $fichero = $this->ficheroParametros !== '' ? $this->ficheroParametros : dirname(__DIR__) . '/parametros.xml';
         $xml = is_file($fichero) ? simplexml_load_file($fichero) : false;
         if ($xml === false || !isset($xml->configuracion->consumo_interno)) {
             return 0;
