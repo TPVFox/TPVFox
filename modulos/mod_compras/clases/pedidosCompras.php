@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../../clases/DB.php';
 include_once $URLCom . '/modulos/mod_compras/clases/ClaseCompras.php';
+include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 
 class PedidosCompras extends ClaseCompras
 {
@@ -732,6 +733,8 @@ class PedidosCompras extends ClaseCompras
                         // Deberíamos recibir el numero de pedido creado
                         if (isset($addNuevo['id'])) {
                             $respuesta['id_guardo'] = $addNuevo['id'];
+                            // Si se contó desde este pedido en preparación, su hoja pasa a llevar el pedido guardado
+                            $this->enlazarHojaDeConteo($_POST['idTemporal'], $addNuevo['id'], $Usuario['id']);
                             // Eliminamos pedido temporal, si envio idPedido y mayor de 0, elimina
                             // todos los temporales que tenga idPedido.
                             $eliminarTemporal = $this->eliminarTemporal($_POST['idTemporal'], $idPedido);
@@ -814,8 +817,36 @@ class PedidosCompras extends ClaseCompras
         }
         if (count($errores) > 0) {
             $respuesta['errores'] = $errores;
+        } else {
+            $this->apuntarPreguntaDeCeros(isset($respuesta['id_guardo']) ? $respuesta['id_guardo'] : $pedidoTemporal['idPedpro'], $Tienda['idTienda']);
         }
         return $respuesta;
+    }
+
+    private function enlazarHojaDeConteo($idTemporal, $idPedido, $idUsuario)
+    {
+        // @ Objetivo
+        // Enlazar la hoja de conteo del pedido en preparación con el pedido guardado. El pedido ya está guardado: si
+        // el enlace falla, se sigue sin él.
+        try {
+            (new ClaseHojasConteo())->enlazarConPedido($idTemporal, $idPedido, $idUsuario);
+        } catch (Exception $e) {
+            error_log('No se enlazó la hoja de conteo con el pedido ' . $idPedido . ': ' . $e->getMessage());
+        }
+    }
+
+    private function apuntarPreguntaDeCeros($idPedido, $idTienda)
+    {
+        // @ Objetivo
+        // Si el pedido guardado tiene productos de peso que se pueden dar por llegados a 0, se apunta para
+        // preguntarlo en el listado. No crea nada: preguntar no condiciona el pedido.
+        try {
+            if (count((new ClaseHojasConteo())->productosDePesoDelPedido($idPedido, $idTienda)) > 0) {
+                $_SESSION['preguntaCeros'] = (int) $idPedido;
+            }
+        } catch (Exception $e) {
+            error_log('No se preguntó por los productos a 0 del pedido ' . $idPedido . ': ' . $e->getMessage());
+        }
     }
 
     public function comprobarTemporalIdPedpro($idPedido, $numPedidoTemp = 0)

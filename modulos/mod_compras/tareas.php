@@ -49,6 +49,22 @@ switch ($pulsado) {
         include_once  $URLCom . '/modulos/mod_compras/tareas/addPedidoTemporal.php';
         break;
 
+    case 'contarPedido':
+        include $URLCom . '/modulos/mod_compras/tareas/contarPedido.php';
+        break;
+
+    case 'actualizarConteoPedido':
+        include $URLCom . '/modulos/mod_compras/tareas/actualizarConteoPedido.php';
+        break;
+
+    case 'productosA0':
+        include $URLCom . '/modulos/mod_compras/tareas/productosA0.php';
+        break;
+
+    case 'hojaDeCeros':
+        include $URLCom . '/modulos/mod_compras/tareas/hojaDeCeros.php';
+        break;
+
     case 'repetirPedido':
         include $URLCom . '/modulos/mod_compras/tareas/repetirPedido.php';
         break;

@@ -257,6 +257,14 @@ function metodoClick(pulsado,adonde=''){
             }
             repetirPedido(checkID[0]);
         break;
+        case 'Contar':
+            // La hoja de conteo del pedido marcado
+            if (checkID.length >1 || checkID.length=== 0) {
+                alert ('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
+                return
+            }
+            contarPedido(checkID[0], 0);
+        break;
         case 'cambiarEstado':
             if (checkID.length=== 0) {
                 alert ('No tienes items seleccionados');
@@ -999,6 +1007,133 @@ function repetirPedido(idPedido){
                 abrirModal('Repetir pedido', resultado.avisoBajas);
             } else {
                 window.location.href = './pedido.php?tActual=' + resultado.id;
+            }
+        }
+    });
+}
+
+function contarPedido(idPedido, idTemporal){
+    // @ Objetivo:
+    // Contar desde un pedido de compras, guardado o en preparación: crea la hoja de conteo del pedido y la abre. Si ya
+    // hay una hoja abierta y el pedido ha cambiado, pregunta si se actualiza.
+    var parametros = {
+        "pulsado"   : 'contarPedido',
+        "idPedido"  : idPedido,
+        "idTemporal": idTemporal
+    };
+    console.log('Contamos el pedido ' + idPedido + ' (temporal ' + idTemporal + ')');
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Contar el pedido', resultado.error);
+            } else if (resultado.creada === false && (resultado.anadidos > 0 || resultado.quitados > 0)) {
+                // La hoja ya existe y el pedido cambió: a mano, antes de tocarla se dice lo que hará
+                if (confirm('Ya hay una hoja de conteo de este pedido. Añade ' + resultado.anadidos + ' productos y quita ' + resultado.quitados + ' sin contar. ¿Actualizar el conteo?')) {
+                    actualizarConteoPedido(idPedido, idTemporal, resultado.id);
+                } else {
+                    window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id;
+                }
+            } else {
+                window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id;
+            }
+        }
+    });
+}
+
+function actualizarConteoPedido(idPedido, idTemporal, idHoja){
+    // @ Objetivo:
+    // Actualizar a mano la hoja abierta del pedido y abrirla.
+    var parametros = {
+        "pulsado"   : 'actualizarConteoPedido',
+        "idPedido"  : idPedido,
+        "idTemporal": idTemporal
+    };
+    console.log('Actualizamos el conteo de la hoja ' + idHoja);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Actualizar el conteo', resultado.error);
+            } else {
+                window.location.href = '../mod_producto/hojaConteo.php?id=' + idHoja;
+            }
+        }
+    });
+}
+
+function preguntaCeros(idPedido){
+    // @ Objetivo:
+    // Después de guardar un pedido con productos de peso: preguntar cuáles han llegado a 0, con su stock del programa.
+    // Sin productos que ofrecer, no pregunta.
+    var parametros = {
+        "pulsado"   : 'productosA0',
+        "idPedido"  : idPedido
+    };
+    console.log('Preguntamos por los productos de peso a 0 del pedido ' + idPedido);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (!resultado.productos || resultado.productos.length === 0) {
+                return;
+            }
+            var html = '<p>¿Algún producto de peso ha llegado a 0? Se cuenta sin contar.</p>'
+                + '<table class="table table-condensed"><thead><tr><th></th><th>Producto</th><th>Stock del programa</th></tr></thead><tbody>';
+            for (var i = 0; i < resultado.productos.length; i++) {
+                var producto = resultado.productos[i];
+                html += '<tr><td><input type="checkbox" class="productoA0" value="' + producto.idArticulo + '"></td>'
+                    + '<td>' + producto.nombre + '</td><td>' + producto.stock + '</td></tr>';
+            }
+            html += '</tbody></table>'
+                + '<button class="btn btn-primary" onclick="crearHojaDeCeros(' + idPedido + ')">Crear la hoja</button> '
+                + '<button class="btn btn-default" onclick="cerrarPopUp()">Ninguno</button>';
+            abrirModal('Productos de peso a 0', html);
+        }
+    });
+}
+
+function VerProductosA0(){
+    // @ Objetivo:
+    // Cargar en productosA0 los identificadores de los productos marcados en la pregunta de los productos a 0.
+    productosA0 = [];
+    $('.productoA0:checked').each(function(){
+        productosA0.push(this.value);
+    });
+}
+
+function crearHojaDeCeros(idPedido){
+    // @ Objetivo:
+    // Crear la hoja de los productos marcados como llegados a 0. Sin marcar ninguno, se cierra y no se crea nada.
+    VerProductosA0();
+    if (productosA0.length === 0) {
+        cerrarPopUp();
+        return;
+    }
+    var parametros = {
+        "pulsado"   : 'hojaDeCeros',
+        "idPedido"  : idPedido,
+        "productos" : productosA0
+    };
+    console.log('Creamos la hoja de los productos a 0 del pedido ' + idPedido);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Productos de peso a 0', resultado.error);
+            } else {
+                cerrarPopUp();
             }
         }
     });

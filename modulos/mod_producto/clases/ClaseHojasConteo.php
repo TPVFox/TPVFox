@@ -1026,6 +1026,294 @@ class ClaseHojasConteo extends TFModelo
         return $this->resolverIncidencia($hoja['idIncidencia'], $mensaje, $idUsuario);
     }
 
+    const TIPO_DE_UN_PEDIDO = 'De un pedido';
+    const MOTIVO_CEROS = 'Productos de peso a 0';
+
+    public function contarPedido($idPedido, $idTemporal, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Contar desde un pedido de compras, guardado o en preparación: una hoja «De un pedido» con todos sus productos
+        // y su incidencia del conteo con el pedido como documento. Con una hoja abierta de ese pedido no se crea otra.
+        // Si el pedido está en preparación, aún no tiene número: la hoja queda marcada con su temporal hasta que se
+        // guarde (enlazarConPedido).
+        // @ Devolvemos
+        //      array ['ok' => true, 'id' => hoja, 'creada' => true/false] o ['ok' => false, 'motivo' => ..].
+        $ids = $this->productosDelPedido($idPedido, $idTemporal);
+        if ($ids === false) {
+            return $this->rechazo('No existe el pedido.');
+        }
+        if (count($ids) === 0) {
+            return $this->rechazo('El pedido no tiene productos que contar.');
+        }
+        return $this->enTransaccion(function () use ($idPedido, $idTemporal, $idTienda, $idUsuario, $ids) {
+            // El pedido se bloquea: dos pulsaciones a la vez esperan y la segunda encuentra la hoja ya creada
+            $this->bloquearPedido($idPedido, $idTemporal);
+            $abierta = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
+            if ($abierta !== null) {
+                return array('ok' => true, 'id' => (int) $abierta['id'], 'creada' => false);
+            }
+            $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO);
+            if (empty($hoja['ok'])) {
+                return false;
+            }
+            $hojaCreada = $this->hoja($hoja['id']);
+            if ((int) $idPedido > 0) {
+                if (!$this->anadirPedidoALaIncidencia($hojaCreada['idIncidencia'], $idPedido, $idUsuario)) {
+                    return false;
+                }
+            } else {
+                $marcada = $this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = ? WHERE id = ?', array((int) $idTemporal, (int) $hoja['id']));
+                if ($marcada === false) {
+                    return false;
+                }
+            }
+            return array('ok' => true, 'id' => (int) $hoja['id'], 'creada' => true);
+        });
+    }
+
+    public function diferenciaConElPedido($idPedido, $idTemporal, $idTienda)
+    {
+        // @ Objetivo
+        // Lo que haría «Actualizar conteo», sin hacerlo: cuántos productos añade y cuántos quita.
+        $hoja = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
+        $ids = $this->productosDelPedido($idPedido, $idTemporal);
+        if ($hoja === null || $ids === false) {
+            return $this->rechazo('No hay una hoja abierta de este pedido.');
+        }
+        $enLaHoja = array();
+        $sinContar = array();
+        foreach ($this->productos($hoja['id']) as $linea) {
+            $enLaHoja[] = (int) $linea['idArticulo'];
+            if ($linea['stockFinal'] === null && $linea['estado'] === K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR) {
+                $sinContar[(int) $linea['idArticulo']] = (int) $linea['id'];
+            }
+        }
+        $quitar = array_diff(array_keys($sinContar), $ids);
+        return array('ok' => true, 'idHoja' => (int) $hoja['id'], 'anadidos' => count(array_diff($ids, $enLaHoja)), 'quitados' => count($quitar),
+            'productosAnadir' => array_values(array_diff($ids, $enLaHoja)), 'lineasQuitar' => array_values(array_intersect_key($sinContar, array_flip($quitar))));
+    }
+
+    public function actualizarConteoPedido($idPedido, $idTemporal, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // A mano, con la hoja abierta del pedido: añadir los productos que el pedido tiene de más y quitar los que ya
+        // no tiene si todavía no se han contado. Lo contado no se toca.
+        $diferencia = $this->diferenciaConElPedido($idPedido, $idTemporal, $idTienda);
+        if (empty($diferencia['ok'])) {
+            return $diferencia;
+        }
+        return $this->enTransaccion(function () use ($diferencia, $idPedido, $idTemporal, $idTienda, $idUsuario) {
+            $this->bloquearPedido($idPedido, $idTemporal);
+            $hoja = $this->hoja($diferencia['idHoja']);
+            foreach ($diferencia['productosAnadir'] as $idArticulo) {
+                // En conteo, el producto nuevo guarda el stock de ahora, como los demás al empezar
+                $stock = $hoja['estado'] === self::HOJA_EN_CONTEO ? 'IFNULL((SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?), 0)' : 'NULL';
+                $parametros = array((int) $diferencia['idHoja'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR);
+                if ($hoja['estado'] === self::HOJA_EN_CONTEO) {
+                    array_push($parametros, $idArticulo, (int) $idTienda);
+                }
+                $linea = $this->consultaDML(
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, stockActual) VALUES (?, ?, ?, ?, ?, ' . $stock . ')',
+                    $parametros
+                );
+                if ($linea === false) {
+                    return false;
+                }
+            }
+            foreach ($diferencia['lineasQuitar'] as $idLinea) {
+                $linea = $this->consultaDML(
+                    'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
+                    array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $diferencia['idHoja'])
+                );
+                if ($linea === false) {
+                    return false;
+                }
+            }
+            return $this->modificada($diferencia['idHoja'], $idUsuario) ? array('ok' => true, 'anadidos' => $diferencia['anadidos'], 'quitados' => $diferencia['quitados']) : false;
+        });
+    }
+
+    public function enlazarConPedido($idTemporal, $idPedido, $idUsuario)
+    {
+        // @ Objetivo
+        // Al guardar un pedido que estaba en preparación: la incidencia de su hoja pasa a llevar el pedido guardado y
+        // la hoja deja de estar marcada con su temporal. Sin hoja marcada, no hay nada que hacer.
+        $hojas = $this->consulta('SELECT id, idIncidencia FROM stocksRegularizaciont WHERE idPedidoTemporal = ?', array((int) $idTemporal));
+        if (empty($hojas['datos'])) {
+            return array('ok' => true);
+        }
+        return $this->enTransaccion(function () use ($hojas, $idPedido, $idUsuario) {
+            foreach ($hojas['datos'] as $hoja) {
+                if (!empty($hoja['idIncidencia']) && !$this->anadirPedidoALaIncidencia($hoja['idIncidencia'], $idPedido, $idUsuario)) {
+                    return false;
+                }
+                if ($this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = NULL WHERE id = ?', array((int) $hoja['id'])) === false) {
+                    return false;
+                }
+            }
+            return array('ok' => true);
+        });
+    }
+
+    public function productosDePesoDelPedido($idPedido, $idTienda)
+    {
+        // @ Objetivo
+        // Los productos de peso de un pedido guardado que se pueden dar por llegados a 0: con su stock del programa, sin los
+        // que ya tienen una hoja de 0 de ese pedido ni los que tienen un aplicado abierto.
+        $filas = $this->consulta(
+            'SELECT l.idArticulo, a.articulo_name AS nombre, IFNULL(s.stockOn, 0) AS stock FROM pedprolinea l'
+            . ' JOIN articulos a ON a.idArticulo = l.idArticulo LEFT JOIN articulosStocks s ON s.idArticulo = l.idArticulo AND s.idTienda = ?'
+            . ' WHERE l.idpedpro = ? AND l.estadoLinea = ? AND a.tipo = ?'
+            . ' AND l.idArticulo NOT IN (SELECT r.idArticulo FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            . ' JOIN modulo_incidencia i ON i.num_incidencia = h.idIncidencia'
+            . ' WHERE h.motivo = ? AND h.estado <> ? AND r.estado <> ? AND i.dedonde = ? AND i.vista = ? AND i.id_documento = ?)'
+            . ' AND l.idArticulo NOT IN (SELECT idArticulo FROM stocksRegularizacion WHERE idstocksRegularizaciont IS NULL AND estado = ? AND idTienda = ?)'
+            . ' GROUP BY l.idArticulo ORDER BY a.articulo_name',
+            array((int) $idTienda, (int) $idPedido, 'Activo', 'peso', self::MOTIVO_CEROS, self::HOJA_ANULADA, K_STOCKREGULARIZACION_ESTADO_BORRADO,
+                'mod_compras', 'pedido', (int) $idPedido, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (int) $idTienda)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function hojaDeCeros($idPedido, $idsProductos, $idUsuario, $idTienda, $aplicar)
+    {
+        // @ Objetivo
+        // Los productos de peso de un pedido guardado que han llegado a 0: una hoja «De un pedido» ya contada y terminada,
+        // con 0 en cada uno, con su incidencia del conteo resuelta y, si quien guarda puede regularizar ($aplicar),
+        // aplicada al stock, que abre su incidencia de la diferencia por producto. Todo en una transacción.
+        // @ Devolvemos
+        //      array ['ok' => true, 'id' => hoja, 'aplicados' => n] o ['ok' => false, 'motivo' => ..].
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsProductos))));
+        if ((int) $idPedido <= 0 || count($ids) === 0) {
+            return $this->rechazo('Faltan el pedido o los productos.');
+        }
+        foreach ($ids as $idArticulo) {
+            $existe = $this->consulta('SELECT idArticulo FROM articulos WHERE idArticulo = ?', array($idArticulo));
+            if (empty($existe['datos'])) {
+                return $this->rechazo('No existe un producto marcado.');
+            }
+        }
+        return $this->enTransaccion(function () use ($idPedido, $ids, $idUsuario, $idTienda, $aplicar) {
+            $this->bloquearPedido($idPedido, 0);
+            // Solo los que se ofrecen: sin hoja de 0 de este pedido ni aplicado abierto
+            $ofrecidos = array_map('intval', array_column($this->productosDePesoDelPedido($idPedido, $idTienda), 'idArticulo'));
+            $ids = array_values(array_intersect($ids, $ofrecidos));
+            if (count($ids) === 0) {
+                return array('ok' => true, 'id' => 0, 'aplicados' => 0);
+            }
+            $hoja = $this->consultaDML(
+                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, ?, NOW(), NOW())',
+                array((int) $idTienda, (int) $idUsuario, self::TIPO_DE_UN_PEDIDO, self::HOJA_CONTADA, self::MOTIVO_CEROS)
+            );
+            if ($hoja === false) {
+                return false;
+            }
+            $lineas = array();
+            foreach ($ids as $idArticulo) {
+                $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array($idArticulo, (int) $idTienda));
+                $stockHoy = empty($stock['datos']) ? 0.0 : (float) $stock['datos'][0]['stockOn'];
+                $linea = $this->consultaDML(
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado)'
+                    . ' VALUES (?, ?, ?, NOW(), ?, 0, ?, ?, ?, ?)',
+                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, $stockHoy, 0 - $stockHoy, K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+                );
+                if ($linea === false) {
+                    return false;
+                }
+                $lineas[] = $linea['insert_id'];
+            }
+            // Su incidencia del conteo: con el pedido como documento y ya resuelta
+            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], 0, $idUsuario);
+            if ($incidencia === false || !$this->anadirPedidoALaIncidencia($incidencia, $idPedido, $idUsuario)
+                || $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id'])) === false
+                || !$this->resolverIncidencia($incidencia, 'Productos de peso del pedido nº ' . (int) $idPedido . ' que han llegado a 0.', $idUsuario)) {
+                return false;
+            }
+            $aplicados = 0;
+            foreach ($aplicar ? $lineas : array() as $idLinea) {
+                $comprobado = $this->aplicable($idLinea, 'Directo', $idTienda);
+                if (isset($comprobado['motivo'])) {
+                    continue;
+                }
+                if (!$this->escribirAplicado($comprobado, 'Directo', $idTienda, $idUsuario)) {
+                    return false;
+                }
+                $aplicados++;
+            }
+            return array('ok' => true, 'id' => (int) $hoja['insert_id'], 'aplicados' => $aplicados);
+        });
+    }
+
+    private function productosDelPedido($idPedido, $idTemporal)
+    {
+        // @ Objetivo
+        // Los productos activos de un pedido de compras, una vez cada uno: los de su temporal si se pide uno, y si no,
+        // los del pedido guardado.
+        // @ Devolvemos
+        //      array de identificadores, o false si el pedido o el temporal no existen.
+        if ((int) $idTemporal > 0) {
+            $filas = $this->consulta('SELECT Productos FROM pedprotemporales WHERE id = ?', array((int) $idTemporal));
+            if (empty($filas['datos'])) {
+                return false;
+            }
+            $ids = array();
+            foreach ((array) json_decode((string) $filas['datos'][0]['Productos'], true) as $linea) {
+                if (isset($linea['estado']) && $linea['estado'] === 'Activo') {
+                    $ids[] = (int) $linea['idArticulo'];
+                }
+            }
+            return array_values(array_unique($ids));
+        }
+        $pedido = $this->consulta('SELECT id FROM pedprot WHERE id = ?', array((int) $idPedido));
+        if (empty($pedido['datos'])) {
+            return false;
+        }
+        $filas = $this->consulta('SELECT DISTINCT idArticulo FROM pedprolinea WHERE idpedpro = ? AND estadoLinea = ?', array((int) $idPedido, 'Activo'));
+        return empty($filas['datos']) ? array() : array_map('intval', array_column($filas['datos'], 'idArticulo'));
+    }
+
+    private function bloquearPedido($idPedido, $idTemporal)
+    {
+        // @ Objetivo
+        // Bloquear la fila del pedido, o la de su temporal, hasta el final de la transacción.
+        if ((int) $idTemporal > 0) {
+            $this->consulta('SELECT id FROM pedprotemporales WHERE id = ? FOR UPDATE', array((int) $idTemporal));
+        } else {
+            $this->consulta('SELECT id FROM pedprot WHERE id = ? FOR UPDATE', array((int) $idPedido));
+        }
+    }
+
+    public function hojaAbierta($idPedido, $idTemporal)
+    {
+        // @ Objetivo
+        // Si un pedido tiene una hoja abierta, para que su pantalla ofrezca contar o actualizar el conteo.
+        return $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
+    }
+
+    private function hojaAbiertaDelPedido($idPedido, $idTemporal)
+    {
+        // @ Objetivo
+        // La hoja en creación o en conteo de un pedido: por su incidencia, si el pedido está guardado, o por la marca de su
+        // temporal, si está en preparación.
+        $filas = $this->consulta(
+            'SELECT h.* FROM stocksRegularizaciont h WHERE h.tipoConteo = ? AND h.estado IN (?, ?) AND (h.idPedidoTemporal = ? OR h.id IN'
+            . ' (SELECT h2.id FROM stocksRegularizaciont h2 JOIN modulo_incidencia i ON i.num_incidencia = h2.idIncidencia'
+            . ' WHERE i.dedonde = ? AND i.vista = ? AND i.id_documento = ?)) ORDER BY h.id DESC LIMIT 1',
+            array(self::TIPO_DE_UN_PEDIDO, self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, (int) $idTemporal, 'mod_compras', 'pedido', (int) $idPedido)
+        );
+        return empty($filas['datos']) ? null : $filas['datos'][0];
+    }
+
+    private function anadirPedidoALaIncidencia($numero, $idPedido, $idUsuario)
+    {
+        // @ Objetivo
+        // Añadir el pedido, como documento, a una incidencia que ya existe, por el punto único de alta.
+        $incidencias = new ClaseIncidencia(parent::getDbo());
+        $datos = json_encode(array('vista' => 'pedido', 'idReal' => (string) (int) $idPedido));
+        $anotada = $incidencias->addIncidencia('mod_compras', $datos, 'Pedido nº ' . (int) $idPedido, '0', (int) $numero, false, (int) $idUsuario);
+        return !isset($anotada['error']);
+    }
+
     public function guardarMotivo($id, $motivo, $idUsuario)
     {
         // @ Objetivo
@@ -1106,30 +1394,36 @@ class ClaseHojasConteo extends TFModelo
         ) !== false;
     }
 
+    private $anidadas = 0;
+
     private function enTransaccion($trabajo)
     {
         // @ Objetivo
         // Hacer el trabajo entero o nada. Si la conexión ya está dentro de una transacción, con un
-        // punto de guardado, para no confirmar la de quien llama; si no, con una propia.
+        // punto de guardado, para no confirmar la de quien llama; si no, con una propia. Una operación
+        // dentro de otra de esta clase usa su propio punto de guardado.
         $db = parent::getDbo();
         $fila = $this->consulta('SELECT @@in_transaction AS dentro');
         $dentro = !empty($fila['datos']) && (int) $fila['datos'][0]['dentro'] === 1;
+        $punto = 'hoja_conteo_' . $this->anidadas;
+        $this->anidadas++;
         if ($dentro) {
-            $db->savepoint('hoja_conteo');
+            $db->savepoint($punto);
         } else {
             $db->begin_transaction();
         }
         $resultado = $trabajo();
+        $this->anidadas--;
         if ($resultado === false) {
             if ($dentro) {
-                $this->consultaDML('ROLLBACK TO SAVEPOINT hoja_conteo');
+                $this->consultaDML('ROLLBACK TO SAVEPOINT ' . $punto);
             } else {
                 $db->rollback();
             }
             return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $this->getFallo()['descripcion']);
         }
         if ($dentro) {
-            $db->release_savepoint('hoja_conteo');
+            $db->release_savepoint($punto);
         } else {
             $db->commit();
         }

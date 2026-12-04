@@ -95,3 +95,8 @@ UPDATE `stocksRegularizacion` SET `estado` = 'Anulado' WHERE `estado` = 'Borrado
 ALTER TABLE `stocksRegularizacion`
   ADD COLUMN IF NOT EXISTS `idTemporal` int(11) DEFAULT NULL AFTER `resolucion`,
   ADD COLUMN IF NOT EXISTS `tipoTemporal` char(1) DEFAULT NULL AFTER `idTemporal`;
+
+-- Contar desde un pedido de compras en preparación: el temporal del pedido al que aún no hay pedido guardado que enlazar
+-- por la incidencia; al guardar el pedido se vacía, sin clave ajena porque el temporal se borra al guardar.
+ALTER TABLE `stocksRegularizaciont`
+  ADD COLUMN IF NOT EXISTS `idPedidoTemporal` int(11) DEFAULT NULL;

@@ -110,6 +110,9 @@ if (count($pedidosDef) == 0) {
                 echo '<a class="btn btn-default" href="./pedido.php">Añadir</a>';
                 echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Repetir' . "','" . 'pedido' . "'" . ')">Repetir</button>';
             }
+            if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1) {
+                echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Contar' . "','" . 'pedido' . "'" . ')">Contar</button>';
+            }
             if ($ClasePermisos->getAccion("Ver") == 1) {
                 echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Ver' . "','" . 'pedido' . "'" . ')">Ver</button>';
             }
@@ -271,6 +274,11 @@ if (count($pedidosDef) == 0) {
     </div>
     <?php
     echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=1.3.1.171"></script>';
+    if (isset($_SESSION['preguntaCeros'])) {
+        // Se acaba de guardar un pedido con productos de peso: se pregunta cuáles han llegado a 0
+        echo '<script>$(function(){ preguntaCeros(' . (int) $_SESSION['preguntaCeros'] . '); });</script>';
+        unset($_SESSION['preguntaCeros']);
+    }
     include $URLCom . '/plugins/modal/ventanaModal.php';
     ?>
 </body>
