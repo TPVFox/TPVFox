@@ -74,3 +74,11 @@ ALTER TABLE `stocksRegularizacion`
 UPDATE `stocksRegularizacion` SET `estado` = 'Activo' WHERE `estado` = '1';
 
 UPDATE `stocksRegularizacion` SET `estado` = 'Borrado' WHERE `estado` = '2';
+
+-- Las incidencias del stock: la de la hoja (contar) y la de cada aplicado (la diferencia). Sin clave ajena:
+-- la incidencia es de otro módulo y se enlaza por su número.
+ALTER TABLE `stocksRegularizaciont`
+  ADD COLUMN IF NOT EXISTS `idIncidencia` int(11) DEFAULT NULL AFTER `modify_by`;
+
+ALTER TABLE `stocksRegularizacion`
+  ADD COLUMN IF NOT EXISTS `idIncidencia` int(11) DEFAULT NULL AFTER `idConteo`;

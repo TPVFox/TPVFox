@@ -1,6 +1,7 @@
 <?php
 
 include_once $URLCom . '/clases/ClaseTFModelo.php';
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 
 // @ Objetivo
 // La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
@@ -128,7 +129,13 @@ class ClaseHojasConteo extends TFModelo
                     return false;
                 }
             }
-            return array('ok' => true, 'id' => $hoja['insert_id']);
+            // Su incidencia: contar la hoja, sin asignar, con la hoja como documento
+            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], 0, $idUsuario);
+            if ($incidencia === false) {
+                return false;
+            }
+            $guardada = $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id']));
+            return $guardada === false ? false : array('ok' => true, 'id' => $hoja['insert_id']);
         });
     }
 
@@ -310,7 +317,10 @@ class ClaseHojasConteo extends TFModelo
                 'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
                 array(self::HOJA_CONTADA, (int) $idUsuario, (int) $id)
             );
-            return ($lineas === false || $estado === false) ? false : array('ok' => true);
+            if ($lineas === false || $estado === false) {
+                return false;
+            }
+            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se dio por terminada.', $idUsuario) ? array('ok' => true) : false;
         });
     }
 
@@ -442,7 +452,8 @@ class ClaseHojasConteo extends TFModelo
             return array('motivo' => 'Falta el motivo del aplicado.');
         }
         $filas = $this->consulta(
-            'SELECT r.*, h.estado AS estadoHoja FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont WHERE r.id = ?',
+            'SELECT r.*, h.estado AS estadoHoja, a.articulo_name FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ?',
             array((int) $idLinea)
         );
         if (empty($filas['datos'])) {
@@ -481,6 +492,15 @@ class ClaseHojasConteo extends TFModelo
         if ($aplicado === false) {
             return false;
         }
+        // Su incidencia: una por producto aplicado, de quien aplica, con el producto y la hoja como documentos
+        $incidencia = $this->abrirIncidencia(
+            'Averiguar la diferencia de ' . $linea['articulo_name'] . ' (' . $comprobado['diferencia'] . ') de la hoja nº ' . $linea['idstocksRegularizaciont']
+            . ', aplicada como ' . $origen . '.',
+            'producto', $linea['idArticulo'], $idUsuario, $idUsuario, array(array('hoja', $linea['idstocksRegularizaciont']))
+        );
+        if ($incidencia === false || $this->consultaDML('UPDATE stocksRegularizacion SET idIncidencia = ? WHERE id = ?', array($incidencia, $aplicado['insert_id'])) === false) {
+            return false;
+        }
         $existe = $this->consulta('SELECT id FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
         if (empty($existe['datos'])) {
             $stock = $this->consultaDML(
@@ -494,6 +514,53 @@ class ClaseHojasConteo extends TFModelo
             );
         }
         return $stock !== false;
+    }
+
+    private function abrirIncidencia($mensaje, $vista, $idDocumento, $responsable, $idUsuario, $tambien = array())
+    {
+        // @ Objetivo
+        // Abrir una incidencia por el punto único de alta, con su primer documento y los demás como anotaciones
+        // suyas. Sin responsable (0), sin asignar. Dentro de la transacción de quien llama.
+        // @ Devolvemos
+        //      el número de la incidencia, o false si no se abre.
+        $incidencias = new ClaseIncidencia(parent::getDbo());
+        $datos = json_encode(array('vista' => $vista, 'idReal' => (string) (int) $idDocumento, 'usuarioSelec' => (string) (int) $responsable));
+        $alta = $incidencias->addIncidencia('mod_producto', $datos, $mensaje, '0', 0, false, (int) $idUsuario);
+        if (isset($alta['error']) || empty($alta['id'])) {
+            return false;
+        }
+        $fila = $this->consulta('SELECT num_incidencia FROM modulo_incidencia WHERE id = ?', array((int) $alta['id']));
+        if (empty($fila['datos'])) {
+            return false;
+        }
+        $numero = (int) $fila['datos'][0]['num_incidencia'];
+        foreach ($tambien as $documento) {
+            $datosDocumento = json_encode(array('vista' => $documento[0], 'idReal' => (string) (int) $documento[1]));
+            $anotada = $incidencias->addIncidencia('mod_producto', $datosDocumento, $mensaje, '0', $numero, false, (int) $idUsuario);
+            if (isset($anotada['error'])) {
+                return false;
+            }
+        }
+        return $numero;
+    }
+
+    private function resolverIncidencia($numero, $mensaje, $idUsuario)
+    {
+        // @ Objetivo
+        // Resolver una incidencia con una anotación suya, por el punto único de alta.
+        $incidencias = new ClaseIncidencia(parent::getDbo());
+        $respuesta = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, '1', (int) $numero, false, (int) $idUsuario);
+        return !isset($respuesta['error']);
+    }
+
+    private function resolverIncidenciaDeLaHoja($hoja, $mensaje, $idUsuario)
+    {
+        // @ Objetivo
+        // Resolver la incidencia del conteo de la hoja, si la tiene: las hojas de antes no la tienen.
+        if (empty($hoja['idIncidencia'])) {
+            return true;
+        }
+        return $this->resolverIncidencia($hoja['idIncidencia'], $mensaje, $idUsuario);
     }
 
     public function guardarMotivo($id, $motivo, $idUsuario)
@@ -521,7 +588,7 @@ class ClaseHojasConteo extends TFModelo
         if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
             return $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
         }
-        return $this->enTransaccion(function () use ($id, $idUsuario) {
+        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
             $lineas = $this->consultaDML(
                 'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE idstocksRegularizaciont = ? AND estado <> ?',
                 array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)
@@ -530,7 +597,10 @@ class ClaseHojasConteo extends TFModelo
                 'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
                 array(self::HOJA_ANULADA, (int) $idUsuario, (int) $id)
             );
-            return ($lineas === false || $estado === false) ? false : array('ok' => true);
+            if ($lineas === false || $estado === false) {
+                return false;
+            }
+            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se anuló.', $idUsuario) ? array('ok' => true) : false;
         });
     }
 

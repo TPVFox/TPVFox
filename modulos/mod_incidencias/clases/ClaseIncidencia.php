@@ -30,6 +30,11 @@ class ClaseIncidencia
 		'mod_clientes' => array(
 			'cliente' => array('nombre' => 'Cliente', 'enlace' => 'modulos/mod_cliente/cliente.php', 'tabla' => 'clientes', 'clave' => 'idClientes', 'numero' => null, 'columnaTercero' => 'idClientes', 'tercero' => 'idCliente'),
 		),
+		// El stock: un producto y una hoja de conteo no tienen proveedor ni cliente; el producto se nombra por su nombre y la hoja, por su número
+		'mod_producto' => array(
+			'producto' => array('nombre' => 'Producto', 'enlace' => 'modulos/mod_producto/producto.php', 'tabla' => 'articulos', 'clave' => 'idArticulo', 'numero' => null, 'columnaTercero' => null, 'tercero' => null, 'columnaNombre' => 'd.articulo_name'),
+			'hoja' => array('nombre' => 'Hoja de conteo', 'enlace' => 'modulos/mod_producto/hojaConteo.php', 'tabla' => 'stocksRegularizaciont', 'clave' => 'id', 'numero' => 'id', 'columnaTercero' => null, 'tercero' => null, 'columnaNombre' => "''"),
+		),
 		'mod_proveedores' => array(
 			'proveedor' => array('nombre' => 'Proveedor', 'enlace' => 'modulos/mod_proveedor/proveedor.php', 'tabla' => 'proveedores', 'clave' => 'idProveedor', 'numero' => null, 'columnaTercero' => 'idProveedor', 'tercero' => 'idProveedor'),
 		),
@@ -797,14 +802,20 @@ class ClaseIncidencia
 			$respuesta = array('nombre' => $vista . ' nº ' . (int) $id, 'enlace' => null);
 		} else {
 			$documento = self::DOCUMENTOS[$origen][$vista];
-			$tercero = self::TERCEROS[$documento['tercero']];
 			$columnaNumero = 'NULL';
 			if ($documento['numero'] !== null) {
 				$columnaNumero = 'd.' . $documento['numero'];
 			}
-			$sql = 'SELECT ' . $columnaNumero . ' AS numero, ' . $tercero['nombre'] . ' AS tercero FROM ' . $documento['tabla'] . ' d'
-				. ' LEFT JOIN ' . $tercero['tabla'] . ' t ON t.' . $tercero['clave'] . ' = d.' . $documento['columnaTercero']
-				. ' WHERE d.' . $documento['clave'] . ' = ?';
+			if ($documento['tercero'] === null) {
+				// Sin proveedor ni cliente: lo que se nombra es la propia fila
+				$sql = 'SELECT ' . $columnaNumero . ' AS numero, ' . $documento['columnaNombre'] . ' AS tercero FROM ' . $documento['tabla'] . ' d'
+					. ' WHERE d.' . $documento['clave'] . ' = ?';
+			} else {
+				$tercero = self::TERCEROS[$documento['tercero']];
+				$sql = 'SELECT ' . $columnaNumero . ' AS numero, ' . $tercero['nombre'] . ' AS tercero FROM ' . $documento['tabla'] . ' d'
+					. ' LEFT JOIN ' . $tercero['tabla'] . ' t ON t.' . $tercero['clave'] . ' = d.' . $documento['columnaTercero']
+					. ' WHERE d.' . $documento['clave'] . ' = ?';
+			}
 			$smt = $this->consulta($sql, array((int) $id));
 			$fila = null;
 			if (gettype($smt) !== 'array') {
@@ -839,7 +850,7 @@ class ClaseIncidencia
 		// array con cuál es ('idProveedor' o 'idCliente') y su identificador; vacío si el documento no está en la
 		// lista o en la base.
 		$respuesta = array();
-		if (isset(self::DOCUMENTOS[$origen][$vista])) {
+		if (isset(self::DOCUMENTOS[$origen][$vista]) && self::DOCUMENTOS[$origen][$vista]['tercero'] !== null) {
 			$documento = self::DOCUMENTOS[$origen][$vista];
 			$smt = $this->consulta('SELECT ' . $documento['columnaTercero'] . ' FROM ' . $documento['tabla'] . ' WHERE ' . $documento['clave'] . ' = ?', array((int) $id));
 			if (gettype($smt) !== 'array') {
