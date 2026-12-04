@@ -30,7 +30,8 @@ function enviarIncidencia(){
 				alert(resultado.error.mensaje ? resultado.error.mensaje : resultado.error);
 			}else{
 				$('#ventanaModal').modal('hide');
-				if(dedonde=="incidencia"){
+				// Una respuesta desde la ficha de la incidencia: se recarga para ver el paso nuevo
+				if(dedonde=="mod_incidencia" && numIncidencia > 0){
 					location.reload(true);
 				}
 			}
