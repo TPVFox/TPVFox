@@ -696,7 +696,8 @@ class AlbaranesCompras extends ClaseCompras
                 return $this->guardarAlbaranEnPasos();
             }
             // Si la conexión ya está dentro de una transacción, con un punto de guardado, para no confirmar la de quien llama
-            $dentro = (int) $this->db->query('SELECT @@in_transaction')->fetch_row()[0] === 1;
+            $fila = parent::consulta('SELECT @@in_transaction AS dentro');
+            $dentro = gettype($fila) !== 'array' && (int) $fila->fetch_assoc()['dentro'] === 1;
             if ($dentro) {
                 $this->db->savepoint('albaran_aplicados');
             } else {
@@ -707,12 +708,12 @@ class AlbaranesCompras extends ClaseCompras
                 if (count($errores) === 0) {
                     $dentro ? $this->db->release_savepoint('albaran_aplicados') : $this->db->commit();
                 } else {
-                    $dentro ? $this->db->query('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
+                    $dentro ? parent::consulta('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
                 }
             } catch (\Throwable $e) {
                 error_log('Guardado de albaran con aplicados deshecho (' . date('Y-m-d H:i:s') . '): ' . $e);
                 try {
-                    $dentro ? $this->db->query('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
+                    $dentro ? parent::consulta('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
                 } catch (\Throwable $alDeshacer) {
                     error_log('No se pudo deshacer el guardado: ' . $alDeshacer->getMessage());
                 }
