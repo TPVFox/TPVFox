@@ -359,7 +359,8 @@ function buscarProductos(id_input, campo, idcaja, busqueda, dedonde) {
             pvpSiva = parseFloat(resultado["datos"][0]["pvpSivaCLI"]);
           }
           datos.pvpSiva = pvpSiva.toFixed(2);
-          var importe = resultado["datos"][0]["pvpSiva"] * 1;
+          // El importe, con el precio de la línea: el de la tarifa del cliente, si la tiene
+          var importe = pvpSiva * 1;
           datos.importe = importe.toFixed(2);
           productos.push(datos);
           AgregarFilaProductosAl(datos, dedonde);
@@ -418,16 +419,80 @@ function cambiarEstadoProductosAdjunto(dedonde, estado, numRegistro) {
   }
 }
 
+var idsCambioEstado = []; // Los documentos marcados al pulsar «Cambiar estado»
+
 function cambioEstadoSeleccionDocumentos(dedonde, ObjIds = []) {
   // @ Objetivo
   // Abrir un modal con un selected para seleccione que estado quiere poner y
   // cambie los documentos seleccionados de estado.
-  var ids = [];
+  idsCambioEstado = [];
   ObjIds.forEach(function (id) {
     // Ahora recorremos todos objecto para obtener el valor del id
-    ids.push(id.value);
+    idsCambioEstado.push(id.value);
   });
-  console.log(ids);
+  console.log(idsCambioEstado);
+  var parametros = {
+    pulsado: "modalCambioEstado",
+    dedonde: dedonde,
+  };
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        abrirModal("Cambiar estado", resultado.error);
+      } else {
+        abrirModal("Cambiar estado", resultado.html);
+      }
+    },
+  });
+}
+
+// El estado elegido en la ventana de «Cambiar estado», para cuando se confirma la pregunta de los temporales
+var estadoCambioElegido = "";
+
+function cambiarEstadoDocumentos(dedonde, confirmado = 0) {
+  // @ Objetivo
+  // Cambiar el estado de los documentos marcados en el listado al elegido en la ventana.
+  // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+  // El estado, del selector de la ventana; confirmada la pregunta de los temporales, el que se eligió antes
+  var estado = $("select[id=Nuevo_estado_documentos]").val();
+  if (confirmado == 1 && !estado) {
+    estado = estadoCambioElegido;
+  }
+  if (!estado) {
+    $("#avisoCambioEstado").removeAttr("hidden");
+    return;
+  }
+  estadoCambioElegido = estado;
+  var parametros = {
+    pulsado: "cambiarEstadoDocumentos",
+    dedonde: dedonde,
+    ids: idsCambioEstado,
+    estado: estado,
+    confirmado: confirmado,
+  };
+  console.log(parametros);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.temporales) {
+        // La pregunta, con su botón para cambiarlo igualmente, la monta tareas.php
+        console.log("Documentos con temporal abierto: " + resultado.temporales.join(", "));
+        abrirModal("Cambiar estado", resultado.pregunta);
+      } else if (resultado.error) {
+        abrirModal("Cambiar estado", resultado.error);
+      } else {
+        cerrarPopUp();
+        location.reload(); // recargo pagina.
+      }
+    },
+  });
 }
 
 function cambioEstadoFila(producto, dedonde = "") {
@@ -652,6 +717,25 @@ function metodoClick(pulsado, dedonde) {
       }
       break;
 
+    case "Ver":
+    case "Modificar":
+      // Abren el documento marcado como los iconos de su fila
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
+        return;
+      }
+      var accion = "&accion=editar";
+      if (pulsado == "Ver") {
+        accion = "&estado=ver";
+        if (dedonde == "factura") {
+          accion = "&accion=ver";
+        }
+      }
+      window.location.href =
+        "./" + dedonde + ".php?id=" + checkID[0].value + accion;
+      break;
+
     case "AgregarPedido":
       console.log("entro en agregar producto");
       window.location.href = "./pedido.php";
@@ -668,6 +752,16 @@ function metodoClick(pulsado, dedonde) {
       window.location.href = "./factura.php";
       break;
 
+    case "Repetir":
+      // Un pedido nuevo como el marcado: se crea su temporal y se abre para revisarlo y guardarlo
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
+        return;
+      }
+      repetirPedido(checkID[0].value);
+      break;
+
     case "cambiarEstado":
       console.log("entro en agregar producto");
       var checkID = leerChecked("Check");
@@ -677,7 +771,92 @@ function metodoClick(pulsado, dedonde) {
         alert("Debes selecciona uno por lo menos.");
       }
       break;
+
+    case "imprimirTicket":
+      // El albarán por la impresora de tickets: solo de uno marcado
+      var checkID = leerChecked("Check");
+      if (checkID.length > 1 || checkID.length === 0) {
+        abrirModal("Elegir uno", "Que items tienes seleccionados? Solo puedes tener uno seleccionado");
+        return;
+      }
+      abrirImprimirTicket(checkID[0].value);
+      break;
   }
+}
+
+function repetirPedido(idPedido) {
+  //@Objetivo:
+  //Crear un temporal con el cliente y los productos y las unidades del pedido, al precio vigente, y abrirlo.
+  //Si hay productos de baja, se avisa: entran desactivados.
+  var parametros = {
+    pulsado: "repetirPedido",
+    id: idPedido,
+  };
+  console.log("Repetimos el pedido " + idPedido);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        abrirModal("Repetir pedido", resultado.error);
+      } else if (resultado.avisoBajas) {
+        // Con productos de baja, el aviso y su botón para abrir el pedido
+        abrirModal("Repetir pedido", resultado.avisoBajas);
+      } else {
+        window.location.href = "./pedido.php?tActual=" + resultado.id;
+      }
+    },
+  });
+}
+
+function abrirImprimirTicket(idAlbaran) {
+  //@Objetivo:
+  //Abrir la ventana para elegir cómo se imprime el albarán por la impresora de tickets
+  var parametros = {
+    pulsado: "abrirImprimirTicket",
+    id: idAlbaran,
+  };
+  console.log("Abrimos la ventana de imprimir ticket del albarán " + idAlbaran);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        abrirModal("Imprimir ticket", resultado.error);
+      } else {
+        abrirModal("Imprimir ticket", resultado.html);
+      }
+    },
+  });
+}
+
+function imprimirTicketAlbaran(idAlbaran, modelo) {
+  //@Objetivo:
+  //Imprimir el albarán por la impresora de tickets
+  //Parametros:
+  //modelo: 'ticket', con precios y total, o 'entrega', solo productos y cantidades
+  var parametros = {
+    pulsado: "imprimirTicketAlbaran",
+    id: idAlbaran,
+    modelo: modelo,
+  };
+  console.log("Imprimimos el albarán " + idAlbaran + " como " + modelo);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      cerrarPopUp();
+      if (resultado.error) {
+        abrirModal("Imprimir ticket", resultado.error);
+      }
+    },
+  });
 }
 
 function modificarEstado(dedonde, estado, idModificar) {
@@ -826,4 +1005,51 @@ async function agregarAlbaranesSecuencial(albaranes) {
     // Opcional: esperar 0.5s entre cada uno
     await new Promise((res) => setTimeout(res, 500));
   }
+}
+
+function formularioEnvioEmail(id, dedonde) {
+  //@Objetivo:
+  //Abrir la ventana para enviar por correo al cliente su pedido, albarán o factura
+  var parametros = {
+    pulsado: "obtenerFormularioEmail",
+    dedonde: dedonde,
+    id: id,
+  };
+  console.log("Abrimos la ventana de enviar por correo el " + dedonde + " " + id);
+  $.ajax({
+    data: parametros,
+    url: "tareas.php",
+    type: "post",
+    success: function (response) {
+      var resultado = $.parseJSON(response);
+      if (resultado.error) {
+        abrirModal("Enviar por email el " + dedonde, resultado.error);
+      } else {
+        abrirModal("Enviar por email el " + dedonde, resultado.html);
+      }
+    },
+  });
+}
+
+function enviarCorreo() {
+  //@Objetivo:
+  //Enviar el formulario de la ventana y decir si se envió
+  var datos = $("#FormEmail").serialize();
+  cerrarPopUp();
+  $.post("tareas.php", datos, function (res) {
+    var resultado = $.parseJSON(res);
+    var contenido = "";
+    console.log(resultado);
+    // El aviso de error llega montado de tareas.php; el resultado del envío, como texto
+    if (resultado.error) {
+      contenido = resultado.error;
+    } else if (resultado.envio_destinatario === "OK" && resultado.subido_enviados == "OK") {
+      contenido = "Fue enviado correctamente y subido como enviado a nuestro email";
+    } else {
+      contenido =
+        "Hubo un error al enviarlo. Envío destino: " + resultado.envio_destinatario +
+        ". Subida a nuestro email: " + resultado.subido_enviados;
+    }
+    abrirModal("Envio de email", contenido);
+  });
 }

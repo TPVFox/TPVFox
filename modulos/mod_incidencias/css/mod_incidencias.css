@@ -1,0 +1,114 @@
+/* La ficha de una incidencia (template/view_incidencia.php): Bootstrap, con bordes suaves y cada paso en su tarjeta */
+
+.vista-incidencia {
+    padding-top: 15px;
+    padding-bottom: 30px;
+}
+
+.titulo-incidencia {
+    text-align: center;
+    margin-bottom: 25px;
+    font-weight: 500;
+    color: #333;
+}
+
+.acciones-incidencia {
+    padding-top: 5px;
+}
+
+.acciones-incidencia .btn {
+    margin-bottom: 12px;
+    text-align: left;
+}
+
+.vista-incidencia .panel {
+    border-radius: 5px;
+    border-color: #e5e5e5;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+    margin-bottom: 20px;
+}
+
+.vista-incidencia .panel-heading {
+    background: #f7f8fa;
+    padding: 12px 15px;
+    color: #333;
+}
+
+.vista-incidencia .panel-body {
+    padding: 20px;
+}
+
+.vista-incidencia .panel-body strong {
+    color: #555;
+}
+
+#cabeceraIncidencia .label {
+    display: inline-block;
+    font-size: 90%;
+    margin-top: 3px;
+    margin-bottom: 10px;
+}
+
+.historial-incidencia {
+    list-style: none;
+    padding-left: 0;
+    margin-bottom: 0;
+}
+
+.paso-incidencia {
+    padding: 15px;
+    border: 1px solid #e5e5e5;
+    border-left: 3px solid #337ab7;
+    border-radius: 4px;
+    margin-bottom: 20px;
+    background: #fff;
+}
+
+.paso-incidencia:last-child {
+    margin-bottom: 0;
+}
+
+.paso-incidencia h4 {
+    margin-top: 0;
+    margin-bottom: 8px;
+    color: #333;
+}
+
+.paso-incidencia .label {
+    margin-left: 8px;
+    font-size: 65%;
+    vertical-align: middle;
+}
+
+.paso-cuando {
+    color: #777;
+    margin-bottom: 10px;
+}
+
+.mensaje-incidencia {
+    background: #f7f8fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 5px;
+    padding: 12px;
+    margin-top: 10px;
+    min-height: 65px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #555;
+}
+
+@media (max-width: 767px) {
+
+    .acciones-incidencia {
+        margin-bottom: 20px;
+    }
+
+    .vista-incidencia .panel-body {
+        padding: 12px;
+    }
+
+    .paso-incidencia {
+        padding: 12px;
+    }
+
+}

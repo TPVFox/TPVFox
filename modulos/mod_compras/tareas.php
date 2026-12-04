@@ -27,35 +27,15 @@ $CArticulos = new Articulos($BDTpv);
 $respuesta = array();
 switch ($pulsado) {
     case 'abririncidencia':
-        //@OBJETIVO:
-        //Mostrar el modal de incidencias con los datos de compras, según en el archivo en el que está
-        //situado envía los datos de este. El idReal es el id del albarán, pedido o factura guardado si no lo
-        //envía en 0
-        //@Retornar: devuelve el html para insertar en el js del modal
-        $dedonde = $_POST['dedonde'];
-        $idReal = 0;
-        if (isset($_POST['idReal'])) {
-            $idReal = $_POST['idReal'];
-        }
-        $configuracion = $_POST['configuracion'];
-        $numIncidencia = 0;
-        $tipo = "mod_compras";
-        $datos = array(
-            'vista' => $dedonde,
-            'idReal' => $idReal
-        );
-        $datos = json_encode($datos);
-        $estado = "No resuelto";
-        $html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-        $respuesta['html'] = $html;
-        $respuesta['datos'] = $datos;
+        // La ventana de incidencia, con el origen de este módulo
+        $respuesta = $CIncidencia->abrirDesde('mod_compras', $_POST, $ClasePermisos);
         break;
 
     case 'abrirIncidenciasAdjuntas':
         $idReal = $_POST['id'];
         $modulo = $_POST['modulo'];
         $dedonde = $_POST['dedonde'];
-        $datosIncidencia = $CIncidencia->incidenciasAdjuntas($idReal, $modulo,  $dedonde);
+        $datosIncidencia = $CIncidencia->incidenciasDelDocumento($idReal, $modulo,  $dedonde);
         if (isset($datosIncidencia['error'])) {
             $respuesta['error'] = $datosIncidencia['error'];
             $respuesta['consulta'] = $datosIncidencia['consulta'];
@@ -67,6 +47,10 @@ switch ($pulsado) {
 
     case 'addPedidoTemporal';
         include_once  $URLCom . '/modulos/mod_compras/tareas/addPedidoTemporal.php';
+        break;
+
+    case 'repetirPedido':
+        include $URLCom . '/modulos/mod_compras/tareas/repetirPedido.php';
         break;
 
     case 'addAlbaranTemporal':
@@ -261,6 +245,19 @@ switch ($pulsado) {
         $respuesta['html'] = modalSelectEstadoAlbaranes();
         break;
 
+    case 'modalPedidosCambioEstado':
+        // La ventana de «Cambiar estado» del listado de pedidos
+        if ($ClasePermisos->getAccion('CambiarEstado', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) != 1) {
+            $respuesta['error'] = $CPed->montarAdvertencia('warning', 'No tiene permiso para cambiar el estado.', 'OK');
+        } else {
+            $respuesta['html'] = modalSelectEstadoPedidos();
+        }
+        break;
+
+    case 'cambiarEstadoVariosPedidos':
+        include $URLCom . '/modulos/mod_compras/tareas/cambiarEstadoVariosPedidos.php';
+        break;
+
     case 'modificarEstado':
         //@Objetivo:
         //Modificar el estado adjunto dependiento de donde venga
@@ -285,28 +282,7 @@ switch ($pulsado) {
         break;
 
     case 'nuevaIncidencia':
-        //@ Objetivo:
-        // Agregar una nueva incidencia, dirigimos los datos a la función addIncidencia
-        //esta está situada en el modulo de incidencias e inserta una nueva fila a la tabla de módulo
-        //de incidencias con los datos seleccionado en el modal.
-        $datos = $_POST['datos'];
-        $dedonde = "mod_compras";
-        $estado = $_POST['estado'];
-        $mensaje = $_POST['mensaje'];
-        $usuarioSelect = 0;
-        if (isset($_POST['usuarioSelec'])) {
-            $usuarioSelect = $_POST['usuarioSelec'];
-        }
-        if ($usuarioSelect > 0) {
-            $datos = json_decode($datos);
-            $datos->usuarioSelec = $usuarioSelect;
-            $datos = json_encode($datos);
-        }
-        $numInicidencia = 0;
-        if ($mensaje) {
-            $nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-            $respuesta = $nuevo;
-        }
+        $respuesta = $CIncidencia->guardarDesde('mod_compras', $_POST, $ClasePermisos);
         break;
     case 'datosExportarXML':
         include_once  $URLCom . '/modulos/mod_compras/tareas/exportarAlbaran.php';

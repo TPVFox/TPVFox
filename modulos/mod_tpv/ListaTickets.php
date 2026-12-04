@@ -117,7 +117,7 @@ if (isset($Obtenertickets['datos'])) {
         Cargamos JS del modulo de productos para no repetir funciones: BuscarProducto, metodoClick (pulsado, adonde)
         caja de busqueda en listado
          -->
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
 </head>
 
@@ -134,8 +134,13 @@ if (isset($Obtenertickets['datos'])) {
                 <?php echo $Controler->getHtmlLinkVolver('Volver'); ?>
                 <h4> Tickets <?php echo $estado_ticket; ?>s</h4>
                 <h5> Opciones para una selección</h5>
-                <p><a class="btn" onclick="metodoClick('VerTicket');">Ver Ticket</a></p>
-                <p><a class="btn" onclick="metodoClick('imprimirTicket');">Imprimir</a></p>
+                <?php if ($ClasePermisos->getAccion("ver") == 1) { ?>
+                    <p><a class="btn" onclick="metodoClick('VerTicket');">Ver Ticket</a></p>
+                <?php }
+                if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
+                    <p><a class="btn" onclick="metodoClick('imprimirTicket');">Imprimir</a></p>
+                    <p><a class="btn" onclick="metodoClick('pdfTicket');">PDF</a></p>
+                <?php } ?>
                 <?php if ($ClasePermisos->getAccion("cambiarfechatickets") == 1) { ?>
                     <p><a class="btn" onclick="metodoClick('cambiarFechaItemsSeleccionado');">Cambiar Fecha Tickets</a></p>
                 <?php } ?>

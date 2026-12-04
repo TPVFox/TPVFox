@@ -180,6 +180,9 @@ class ClaseSession extends ClaseConexion
 						$pwdBD['id'] = (string) $pwdBD['id'];
 						$pwdBD['group_id'] = (string) $pwdBD['group_id'];
 						$_SESSION['usuarioTpv'] = $pwdBD;
+						// Las tareas programadas que tocan se piden al abrir la primera página
+						include_once __DIR__ . '/../app/TareasCron/LoginListener.php';
+						(new LoginListener())->execute();
 					} else {
 						$_SESSION['estadoTpv'] = 'Error';
 						$this->SetComprobaciones(

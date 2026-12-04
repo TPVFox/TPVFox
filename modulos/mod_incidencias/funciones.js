@@ -26,7 +26,8 @@ function enviarIncidencia(){
 			console.log('Respuesta de añadir una incidencia');
 			var resultado =  $.parseJSON(response);
 			if(resultado.error){
-				alert(resultado.mensaje);
+				// El error llega como texto (un rechazo) o con su mensaje dentro (un alta que falla)
+				alert(resultado.error.mensaje ? resultado.error.mensaje : resultado.error);
 			}else{
 				$('#ventanaModal').modal('hide');
 				if(dedonde=="incidencia"){
@@ -35,6 +36,10 @@ function enviarIncidencia(){
 			}
 			console.log(resultado);
 			
+		},
+		error      : function () {
+			// La petición no llegó a guardarse: se avisa y la ventana sigue abierta con lo escrito
+			alert('No se pudo guardar la incidencia: no hay respuesta del servidor.');
 		}
 	});	
 	
@@ -99,3 +104,16 @@ function abrirModalIndicencia(dedonde, configuracion,numIncidencia=0, numReal){
 	});
 }
 
+
+function elegirIncidenciaParaAnadir(desplegable){
+	// @ Objetivo:
+	// Al elegir en «Añadir a» una incidencia abierta, la ventana guarda como respuesta a ella, con su estado de
+	// ahora propuesto y el desplegable activo para cambiarlo; con «Una nueva», crea una incidencia abierta.
+	var numero = $(desplegable).val();
+	var estado = $(desplegable).find(':selected').data('estado');
+	console.log('Añadir a la incidencia: ' + numero);
+	$('#numIncidencia').val(numero);
+	// Con una incidencia, su estado de ahora, que se puede cambiar —también a resuelta—; con una nueva, abierta
+	$('#inci_estado').val(numero > 0 ? estado : 0);
+	$('#inci_estado').prop('disabled', !(numero > 0));
+}

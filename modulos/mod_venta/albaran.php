@@ -95,6 +95,20 @@ if ($idTemporal == 0 && $idAlbaran == 0) {
 if ($idTemporal > 0 && $accion == '') {
     // Temporal
     $datosAlbaran = $CalbAl->buscarDatosTemporal($idTemporal);
+    if (!isset($datosAlbaran['id'])) {
+        // El temporal ya no existe (se canceló o lo borró otro): se avisa y la pantalla queda vacía y para ver.
+        $errores[] = $CalbAl->montarAdvertencia(
+            'warning',
+            'El temporal ' . intval($idTemporal) . ' ya no existe. <a href="albaranesListado.php">Volver al listado</a>'
+        );
+        unset($datosAlbaran);
+        $idTemporal = 0;
+        $datosCliente = array(
+            'idClientes' => '',
+            'Nombre'     => '',
+        );
+        $productos = array();
+    }
     if (isset($datosAlbaran['Numalbcli'])) {
         $idAlbaran = $datosAlbaran['Numalbcli'];
     }
@@ -346,6 +360,11 @@ if (count($errores) > 0 && !$guardadoDeshecho) {
 $display = '';
 $readonly = '';
 $readonly_cliente = '';
+// Las cajas del cliente buscan con Enter, salvo en ver: con la búsqueda se volvía a poder añadir productos
+$eventos_cliente = ' onkeydown="controlEventos(event)"';
+if ($accion == 'ver') {
+    $eventos_cliente = '';
+}
 if ($accion == 'ver') {
     $display = 'style="display:none"';
     $readonly = 'readonly';
@@ -397,7 +416,7 @@ $html_accion = '<span>' . $a . '</span>';
     <script src="<?php echo $HostNombre; ?>/modulos/mod_venta/js/AccionesDirectas.js?v=<?php echo filemtime(__DIR__ . '/js/AccionesDirectas.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <script type="text/javascript">
         // Esta variable global la necesita para montar la lineas.
         // En configuracion podemos definir SI / NO
@@ -470,7 +489,39 @@ $html_accion = '<span>' . $a . '</span>';
         ?>
         <?php
         // Montamos html de titulo
-        echo '<h2 class="text-center">' . $titulo . $html_numero . '-' . $html_accion . $html_procesado . '</h2>'; ?>
+        echo '<h2 class="text-center">' . $titulo . $html_numero . '-' . $html_accion . $html_procesado . '</h2>';
+        // Botones avanzar y retroceder, como en la factura: solo al ver un albarán
+        if ($idAlbaran > 0 && $accion == 'ver' && isset($datosAlbaran_guardada['Numalbcli'])) {
+            $numeroAlbaran = intval($datosAlbaran_guardada['Numalbcli']);
+            $botones = '';
+            $anteriorA = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, 0, 'anterior');
+            if (!is_array($anteriorA) && $anteriorA > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($anteriorA) . '&accion=ver" title="Albarán Anterior">'
+                    . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+            }
+            $botones .= ' Global ';
+            $siguienteA = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, 0, 'siguiente');
+            if (!is_array($siguienteA) && $siguienteA > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($siguienteA) . '&accion=ver" title="Albarán Siguiente">'
+                    . '<span class="glyphicon glyphicon-step-forward"></span></a> ';
+            }
+            $botones .= ' | ';
+            $anteriorC = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $idCliente, 'anterior');
+            if (!is_array($anteriorC) && $anteriorC > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($anteriorC) . '&accion=ver" title="Albarán Anterior de este cliente">'
+                    . '<span class="glyphicon glyphicon-backward"></span></a> ';
+            }
+            $botones .= ' Cliente ';
+            $siguienteC = $CalbAl->getAlbaranAnteriorSiguiente($numeroAlbaran, $idCliente, 'siguiente');
+            if (!is_array($siguienteC) && $siguienteC > 0) {
+                $botones .= ' <a class="nohistory" href="albaran.php?id=' . intval($siguienteC) . '&accion=ver" title="Albarán Siguiente de este cliente">'
+                    . '<span class="glyphicon glyphicon-forward"></span></a> ';
+            }
+            echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
+                . $botones
+                . '</div></div>';
+        }
+        ?>
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <div class="col-md-12">
                 <div class="col-md-8">
@@ -485,6 +536,11 @@ $html_accion = '<span>' . $a . '</span>';
                     if ($inciden > 0) {
                     ?>
                         <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas(<?php echo $idAlbaran; ?>, 'mod_ventas', 'albaran')" value="Incidencias Adjuntas " name="incidenciasAdj" id="incidenciasAdj">
+                    <?php
+                    }
+                    if ($idAlbaran > 0 && $ClasePermisos->getAccion('ImprimirTicket', array('modulo' => 'mod_venta', 'vista' => 'albaranesListado.php')) == 1) {
+                    ?>
+                        <input class="btn btn-default" type="button" onclick="abrirImprimirTicket(<?php echo intval($idAlbaran); ?>);" value="Imprimir ticket" name="imprimirTicket" id="imprimirTicket">
                     <?php
                     }
                     ?>
@@ -523,8 +579,8 @@ $html_accion = '<span>' . $a . '</span>';
                     </div>
                     <div class="form-group">
                         <label>Cliente:</label>
-                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2" onkeydown="controlEventos(event)" placeholder='id'>
-                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente" onkeydown="controlEventos(event)" value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
+                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2"<?php echo $eventos_cliente; ?> placeholder='id'>
+                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente"<?php echo $eventos_cliente; ?> value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
                         <?php if ($readonly_cliente == '') { ?>
                             <a id="buscar" class="glyphicon glyphicon-search buscar" onclick="buscarClientes('albaran')"></a>
                         <?php } ?>

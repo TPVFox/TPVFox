@@ -1,128 +1,106 @@
 <?php
+// La ficha de una tarea —alta, modificación y «Ver»—: prepara los datos y termina incluyendo su vista
+// (template/view_tarea.php).
 include_once './../../inicial.php';
+require_once $URLCom . '/clases/exigirSesion.php';
+
+// Solo entra quien tiene sesión y el permiso del módulo, antes de procesar nada.
+// Se compara con 1: quien no tiene fila de permiso recibe ''.
+if (!sesionCorrecta() || $ClasePermisos->getAccion('', array('modulo' => 'mod_tareas_cron', 'vista' => '')) != 1) {
+    header('Location: ' . $HostNombre . '/index.php');
+    exit;
+}
+
+// Crear una tarea y modificarla, cada una con su permiso; «Ver», con el del módulo
+$vistaLista = array('modulo' => 'mod_tareas_cron', 'vista' => 'ListaTareasCron.php');
+$accionPedida = isset($_GET['accion']) ? (string) $_GET['accion'] : '';
+$permisoPedido = '';
+if ($accionPedida === '') {
+    $permisoPedido = 'Crear';
+} elseif ($accionPedida === 'modificar') {
+    $permisoPedido = 'Modificar';
+} elseif ($accionPedida === 'guardar') {
+    $permisoPedido = empty($_POST['id']) ? 'Crear' : 'Modificar';
+}
+if ($permisoPedido !== '' && $ClasePermisos->getAccion($permisoPedido, $vistaLista) != 1) {
+    header('Location: ListaTareasCron.php');
+    exit;
+}
+
 include_once $URLCom . '/modulos/mod_tareas_cron/clases/CTareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/TareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/funciones.php';
+include_once $URLCom . '/clases/ClaseTestigo.php';
 
 $CTareasCron = new CTareasCron();
 
 $mensaje_cabecera = 'Crear Tarea';
+$soloVer = false;
+$errores = array();
 
 if (isset($_GET['accion'])) {
     $accion = $_GET['accion'];
 
     switch ($accion) {
+        case 'ver':
         case 'modificar':
-            $mensaje_cabecera = 'Modificar Tarea';
+            $mensaje_cabecera = $accion === 'ver' ? 'Ver Tarea' : 'Modificar Tarea';
+            $soloVer = $accion === 'ver';
             if (isset($_GET['tarea'])) {
                 $tareaid = $_GET['tarea'];
                 $CTareasCron->edit($tareaid);
             }
             break;
         case 'guardar':
-            $resultado = $CTareasCron->guardar($_POST);
-            if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0]) {
-                header('Location: ListaTareasCron.php');
+            // Sin el testigo de la ficha, el guardado no sale de ella: no se guarda nada
+            if (!(new ClaseTestigo())->gastar('tareas_ficha', isset($_POST['testigo']) ? (string) $_POST['testigo'] : '')) {
+                $errores[] = ['tipo' => 'danger', 'mensaje' => 'La petición no es válida: vuelva a abrir la ficha y guarde de nuevo.'];
             } else {
-                foreach ($resultado[1] as $campo => $mensaje) {
-                    $errores[] = ['tipo' => 'warning', 'mensaje' => $campo . ': ' . $mensaje];
+                $resultado = $CTareasCron->guardar($_POST, $Usuario['id']);
+                // Guardar sin cambios no modifica ninguna fila (0) y es correcto: solo false es un fallo
+                if (isset($resultado) && count($resultado[1]) == 0 && $resultado[0] !== false) {
+                    header('Location: ListaTareasCron.php');
+                } else {
+                    foreach ($resultado[1] as $campo => $mensaje) {
+                        $errores[] = ['tipo' => 'warning', 'mensaje' => $campo . ': ' . $mensaje];
+                    }
+                    $errores[] = ['tipo' => 'danger', 'mensaje' => 'Por favor complete correctamente el formulario y pulse nuevamente \'guardar\''];
                 }
-                $errores[] = ['tipo' => 'danger', 'mensaje' => 'Por favor complete correctamente el formulario y pulse nuevamente \'guardar\''];
             }
     }
 }
 
-?>
+$tarea = $CTareasCron->tareaCron;
+$disponibles = $CTareasCron->tareasDisponibles();
+$valoresGuardados = json_decode((string) $tarea['parametros'], true);
+$valoresGuardados = is_array($valoresGuardados) ? $valoresGuardados : array();
+$usuarios = (new ConfiguracionTareas())->usuariosActivos();
+$activadaPor = !empty($tarea['id_usuario_activa']) ? $CTareasCron->tareasCron->nombreUsuario($tarea['id_usuario_activa']) : '';
+$inicio = $tarea['inicio_ejecucion'] ? date_create($tarea['inicio_ejecucion']) : false;
+$valorInicio = $inicio ? $inicio->format('Y-m-d\TH:i') : date('Y-m-d') . 'T00:00';
+$proxima = !empty($tarea['id']) ? proximaVez(new TareasCron($URLCom), $tarea, date_create(date(FORMATO_FECHA_MYSQL))) : '';
 
-<!DOCTYPE html>
-<html>
+// El testigo de la ficha, para guardarla
+$testigoFicha = $soloVer ? '' : (new ClaseTestigo())->crear('tareas_ficha');
 
-<head>
-    <?php include_once $URLCom . '/head.php'; ?>
-</head>
+// Lo que enseña la vista, preparado aquí: el estado, la tarea con su descripción, el período, los valores de sus
+// campos como texto y cuándo se activó
+$estadoActual = (int) $tarea['estado'];
+$textoEstado = $CTareasCron->tareasCron->textoEstado($estadoActual);
+$descripcion = 'Esta tarea ya no está en el programa.';
+$camposVer = array();
+if (isset($disponibles[$tarea['nombre_clase']])) {
+    $descripcion = $disponibles[$tarea['nombre_clase']]['descripcion'];
+    foreach ($disponibles[$tarea['nombre_clase']]['campos'] as $campo) {
+        $valor = array_key_exists($campo['nombre'], $valoresGuardados) ? $valoresGuardados[$campo['nombre']] : '';
+        $camposVer[] = array('etiqueta' => $campo['etiqueta'], 'texto' => textoValorCampo($campo, $valor, $usuarios));
+    }
+}
+$textoPeriodo = $tarea['cantidad_periodo'] . ' ' . $CTareasCron->tareasCron->textoPeriodo($tarea['tipo_periodo']);
+$activadaEl = '';
+if (!empty($tarea['fecha_activacion'])) {
+    $activadaEl = date_format(date_create($tarea['fecha_activacion']), 'd-m-Y H:i');
+}
 
-<body>
-    <?php
-    include_once $URLCom . '/modulos/mod_menu/menu.php';
-    ?>
-
-    <div class="container">
-        <?php
-        if (isset($errores) && count($errores) > 0) {
-            foreach ($errores as $error) {
-                echo '<div class="alert alert-' . $error['tipo'] . '">'
-                    . '<strong>' . $error['tipo'] . ' </strong><br/> ';
-                if (is_array($error['mensaje'])) {
-                    echo '<pre>';
-                    print_r($error['mensaje']);
-                    echo '</pre>';
-                } else {
-                    echo $error['mensaje'];
-                }
-                echo '</div>';
-            }
-        }
-        ?>
-
-        <div class="col-md-12 text-center">
-            <h2> <?php echo $mensaje_cabecera ?> </h2>
-        </div>
-        <form action="TareaCron.php?accion=guardar" method="POST" name="formTareaCron">
-            <input type="hidden" name="id" id="tareaid" value="<?php echo $CTareasCron?->tareaCron['id'] ?>" />
-            <div class="row">
-                <div class="col-4">
-                    <label for="nombre">Nombre:</label>
-                    <input name="nombre" id="nombre" value="<?php echo $CTareasCron?->tareaCron['nombre'] ?>" />
-                </div>
-                <div class="col-2">
-                    <label for="periodo">Período:</label>
-                    <input name="cantidad_periodo" id="periodo" value="<?php echo $CTareasCron?->tareaCron['cantidad_periodo'] ?>" />
-                </div>
-                <div class="col-3">
-                    <label for="select_tipo_periodo">Tipo de Período:</label>
-                    <select name="tipo_periodo" id="select_tipo_periodo">
-                        <?php foreach ($CTareasCron->tareasCron->getTipoPeriodos() as $indice => $tipo_periodo) { ?>
-                            <option value="<?php echo $indice ?>"><?php echo $tipo_periodo ?></option>
-                        <?php } ?>
-                    </select>
-                </div>
-                <div class="col-3">
-                    <label for="fecha_inicio">Inicio tarea:</label>
-                    <input type="date" name="inicio_ejecucion" id="fecha_inicio" value="<?php echo date(FORMATO_FECHA_INPUT); ?>" pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" placeholder='dd-mm-yyyy' title=" Formato de entrada dd-mm-yyyy" />
-                </div>
-
-            </div>
-            <div class="row">
-                <div class="col-3">
-                    <label for="nombre_clase">Clase:</label>
-                    <input type="text" name="nombre_clase" id="nombre_clase" value="<?php echo $CTareasCron?->tareaCron['nombre_clase'] ?>" />
-                </div>
-                <div class="col-4">
-                    Activo <input type="radio" name="estado" id="estado-activo" value="1" <?php if ($CTareasCron->tareaCron['estado'] == MTareasCron::ESTADO_ACTIVO) {
-                                                                                                echo 'checked';
-                                                                                            } ?>>
-                    Baja <input type="radio" name="estado" id="estado-baja" value="0" <?php if ($CTareasCron->tareaCron['estado'] == MTareasCron::ESTADO_BAJA) {
-                                                                                            echo 'checked';
-                                                                                        } ?>>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-2">
-                    <button type="submit" name="accion">Guardar</button>
-                </div>
-                <div class="col-2">
-                    <button type="button" name="volver"
-                        data-url="ListaTareasCron.php"
-                        onclick="metodoClick('volver',this)">Volver</button>
-                </div>
-            </div>
-
-        </form>
-    </div>
-
-    <?php
-    //  echo '<script src="'.$HostNombre.'/plugins/modal/func_modal.js"></script>';
-    //  include $URLCom.'/plugins/modal/ventanaModal.php';
-    ?>
-    <script src="funciones.js"></script>
-</body>
-
-</html>
+include __DIR__ . '/template/view_tarea.php';

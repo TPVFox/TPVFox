@@ -79,7 +79,7 @@ class PedidosVentas extends ClaseVentas
 				$sql = 'INSERT INTO pedclilinea (idpedcli , Numpedcli, idArticulo,
 				 cref, ccodbar, cdetalle, ncant, nunidades, precioCiva, iva, nfila, estadoLinea ,pvpSiva)
 				 VALUES (' . $id . ', ' . $id . ' , ' . $prod['idArticulo'] . ', ' . "'" . $prod['cref'] . "'" . ', "'
-					. $codBarras . '", "' . $prod['cdetalle'] . '", ' . $prod['ncant'] . ' , ' . $prod['nunidades']
+					. $codBarras . '", "' . $this->db->real_escape_string($prod['cdetalle']) . '", ' . $prod['ncant'] . ' , ' . $prod['nunidades']
 					. ', ' . $prod['precioCiva'] . ' , ' . $prod['iva'] . ', ' . $i . ', "' . $prod['estadoLinea'] . '", ' . $prod['pvpSiva'] . ' )';
 				$smt = parent::consulta($sql);
 				if (gettype($smt) === 'array') {
@@ -233,7 +233,7 @@ class PedidosVentas extends ClaseVentas
 	{
 		//@Objetivo: Todos los pedidos guardados pero ultilizando el filtro
 		$db = $this->db;
-		$sql = 'SELECT a.id , a.Numpedcli, a.Fecha, b.Nombre, a.total, a.estado
+		$sql = 'SELECT a.id , a.Numpedcli, a.Fecha, b.Nombre, b.email, a.total, a.estado
 		FROM `pedclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes ' . $filtro;
 		$smt = parent::consulta($sql, $params);
 		if (gettype($smt) === 'array') {

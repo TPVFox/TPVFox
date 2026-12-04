@@ -16,9 +16,11 @@ require_once __DIR__ . '/../../../clases/DB.php';
  * */
 $rutaCompleta = $RutaServidor . $HostNombre;
 include_once($rutaCompleta . '/clases/ClaseSession.php');
+include_once($rutaCompleta . '/clases/traits/MontarAdvertenciaTrait.php');
 
 class ClaseTickets extends ClaseSession
 {
+    use MontarAdvertenciaTrait;
 
     public $Tienda;                // (array) Array con los datos de TiendaPrincipal
     public $numTicket;              // (int) Numero ticket que estamos ahora.
@@ -173,6 +175,9 @@ class ClaseTickets extends ClaseSession
             $datosIvas = $this->obtenerBaseIvaTicket($idTicketst);
             if (isset($datosIvas['items'])) {
                 $resultado['basesYivas'] = $datosIvas['items'];
+            } else if ((float) $resultado['cabecera']['total'] == 0) {
+                // Un ticket de cero euros se cobra sin desglose: se lee con el desglose vacío
+                $resultado['basesYivas'] = array();
             } else {
                 // Hubo un error
                 $resultado['error'][] = $datosIvas;
@@ -289,8 +294,8 @@ class ClaseTickets extends ClaseSession
         } else {
             $resultado['error'] = array(
                 'tipo'     => 'warning',
-                'mensaje'   => 'Error a la hora obtner bases y ivas, registros: ' . $query['NItems'],
-                'dato'     => $query
+                'mensaje'   => 'El ticket ' . $idticketst . ' no tiene desglose de bases e IVA.',
+                'dato'     => $resp
             );
         }
 

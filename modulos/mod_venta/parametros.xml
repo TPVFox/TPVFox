@@ -7,6 +7,12 @@
 		<incidencias descripcion="usuario_Defecto" dedonde="albaran">1</incidencias>
 		<incidencias descripcion="usuario_Defecto" dedonde="factura">1</incidencias>
 		<incidencias descripcion="usuario_Defecto" dedonde="pedidos">1</incidencias>
+		<email descripcion="asunto" dedonde="pedido">Confirmación de pedido %</email>
+		<email descripcion="body_email" dedonde="pedido">Hemos recibido su pedido, se lo adjuntamos.</email>
+		<email descripcion="asunto" dedonde="albaran">Albarán %</email>
+		<email descripcion="body_email" dedonde="albaran">Le adjuntamos el albarán de su entrega.</email>
+		<email descripcion="asunto" dedonde="factura">Factura %</email>
+		<email descripcion="body_email" dedonde="factura">Le adjuntamos su factura.</email>
 
 	</configuracion>
 	<cajas_input data-obj="id_input">
@@ -159,6 +165,26 @@
 				<parametro nombre="dedonde">pedidos</parametro>
 				<parametro nombre="campo"></parametro>
 				<parametro nombre="prefijo">Unidad_Fila_</parametro>
+			</parametros>
+			<after>
+				<estado>Si</estado>
+			</after>
+			<before>
+				<estado>Si</estado>
+			</before>
+		</caja_input>
+
+		<caja_input>
+			<nombre id_input="Descripcion_Fila">Descripcion_Fila</nombre>
+			<teclas>
+				<action tecla="13">cambio_descripcion</action>
+				<action tecla="40">mover_up</action>
+				<action tecla="38">mover_down</action>
+			</teclas>
+			<parametros>
+				<parametro nombre="dedonde">pedidos</parametro>
+				<parametro nombre="campo"></parametro>
+				<parametro nombre="prefijo">Descripcion_Fila_</parametro>
 			</parametros>
 			<after>
 				<estado>Si</estado>

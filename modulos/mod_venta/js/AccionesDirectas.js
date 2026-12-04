@@ -109,6 +109,14 @@ function controladorAcciones(caja, accion, tecla) {
       }
       break;
 
+    case "cambio_descripcion":
+      // La descripción de la línea del pedido, que se puede cambiar como en el pedido de proveedor
+      var nfila = parseInt(caja.fila) - 1;
+      productos[nfila].cdetalle = caja.darValor();
+      console.log("Estoy cambio descripcion,nfila:" + nfila);
+      addTemporal(caja.darParametro("dedonde"));
+      break;
+
     case "recalcular_totalProducto":
       console.log("entre en recalcular precio producto");
       // recuerda que lo productos empizan 0 y las filas 1
@@ -303,6 +311,9 @@ function after_constructor(padre_caja, event) {
   if (padre_caja.id_input.indexOf("precioCiva_Fila") > -1) {
     padre_caja.id_input = event.target.id;
   }
+  if (padre_caja.id_input.indexOf("Descripcion_Fila") > -1) {
+    padre_caja.id_input = event.target.id;
+  }
   return padre_caja;
 }
 
@@ -335,6 +346,11 @@ function before_constructor(caja) {
     console.log("input de caja");
     caja.parametros.item_max = productos.length;
     caja.fila = caja.id_input.slice(16);
+  }
+  if (caja.id_input.indexOf("Descripcion_Fila") > -1) {
+    console.log("input de caja");
+    caja.parametros.item_max = productos.length;
+    caja.fila = caja.id_input.slice(17);
   }
   return caja;
 }

@@ -62,7 +62,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
     </script>
 
     <!-- Cargamos libreria control de teclado -->
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_tpv/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
     <?php echo $VarScriptPlugin; ?>
 
@@ -107,7 +107,10 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                     }
                         ?>
 
-                            <li><a onclick="imprimirTicketCerrado(<?php echo $id; ?>);">Imprimir</a></li>
+                            <?php if ($ClasePermisos->getAccion("imprimir") == 1) { ?>
+                                <li><a onclick="imprimirTicketCerrado(<?php echo intval($id); ?>);">Imprimir</a></li>
+                                <li><a onclick="pdfTicketCerrado(<?php echo intval($id); ?>, 'ticketCobrado.php');">PDF</a></li>
+                            <?php } ?>
                             <li><a id="cambioCliente" onclick="cambioCliente(<?php echo $id; ?>);" style="display:none;">Cambio Cliente</a></li>
                             <li><a id="cambioFormaPago" onclick="cambioFormaPago(<?php echo $id; ?>);" style="display:none;">Cambio Forma Pago</a></li>
                 </ul>
@@ -173,10 +176,12 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 }
                                 $nunidades = number_format($dato['nunidades'], 3);
                                 $precioCiva = number_format($dato['precioCiva'], 2);
-                                $importe = number_format($nunidades * $precioCiva, 2);
+                                // El importe, con los números de la línea: los formateados llevan la coma de los miles
+                                $importeLinea = round($dato['nunidades'] * $dato['precioCiva'], 2);
+                                $importe = number_format($importeLinea, 2);
                                 if ($dato['estadoLinea'] !== 'Eliminado') {
                                     // Solo sumo si estado es distinto Eliminado
-                                    $total = $total + $importe;
+                                    $total = $total + $importeLinea;
                                 }
                                 ?>
                                 <tr <?php echo $classRow ?>>

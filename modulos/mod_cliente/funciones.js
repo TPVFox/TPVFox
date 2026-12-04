@@ -535,3 +535,34 @@ function descargarFacturasCsv(id) {
   form.submit();
   document.body.removeChild(form);
 }
+
+function abrirIncidenciasAdjuntas(id, modulo, dedonde){
+	// @ Objetivo:
+	// Abrir la ventana con las incidencias de la ficha y las de sus documentos, como en los documentos de compras y
+	// ventas.
+	var parametros = {
+		"pulsado"   : 'abrirIncidenciasAdjuntas',
+		"id"        : id,
+		"modulo"    : modulo,
+		"dedonde"   : dedonde
+	};
+	$.ajax({
+		data       : parametros,
+		url        : 'tareas.php',
+		type       : 'post',
+		beforeSend : function () {
+			console.log('*********  Pido las incidencias adjuntas de la ficha  ****************');
+		},
+		success    :  function (response) {
+			console.log('Respuesta de las incidencias adjuntas');
+			var resultado =  $.parseJSON(response);
+			console.log(resultado);
+			if(resultado.error){
+				alert(resultado.error);
+			}else{
+				var titulo = 'Listado de incidencias ';
+				abrirModal(titulo,resultado.html);
+			}
+		}
+	});
+}

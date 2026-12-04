@@ -262,7 +262,7 @@ class AlbaranesVentas extends ClaseVentas
         //@Objetivo:
         //Mostrar algunos datos de todos los albaranes reales con un filtro
         $db = $this->db;
-        $sql = 'SELECT a.id , a.Numalbcli , a.Fecha , b.Nombre, a.total,
+        $sql = 'SELECT a.id , a.Numalbcli , a.Fecha , b.Nombre, b.email, a.total,
          a.estado, a.idCliente FROM `albclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes  ' . $filtro;
         $smt = $this->consulta($sql, $params);
         if (gettype($smt) === 'array') {
@@ -572,6 +572,38 @@ class AlbaranesVentas extends ClaseVentas
         }
         return $albaran;
     }
+    public function getAlbaranAnteriorSiguiente($numAlbaran, $idCliente = 0, $tipo = 'anterior')
+    {
+        // @ Objetivo:
+        // El albarán anterior o siguiente por su número, de todos o de un cliente, como en la factura.
+        // @ Devolvemos:
+        // (int) El identificador del albarán hallado, 0 si no hay, o el error de la consulta.
+        $sql = 'SELECT id FROM albclit WHERE ';
+        $params = array();
+        if ($idCliente > 0) {
+            $sql .= 'idCliente = ? AND ';
+            $params[] = intval($idCliente);
+        }
+        if ($tipo === 'anterior') {
+            $sql .= 'Numalbcli < ? ORDER BY Numalbcli DESC LIMIT 1';
+        } else {
+            $sql .= 'Numalbcli > ? ORDER BY Numalbcli ASC LIMIT 1';
+        }
+        $params[] = intval($numAlbaran);
+        $smt = $this->consulta($sql, $params);
+        if (gettype($smt) === 'array') {
+            // Hubo error devolvemos array (error,consulta)
+            $respuesta = $smt;
+        } else {
+            if ($result = $smt->fetch_assoc()) {
+                $respuesta = $result['id'];
+            } else {
+                $respuesta = 0; // No hay albaranes
+            }
+        }
+        return $respuesta;
+    }
+
     public function getEstadosAlbaranes()
     {
         //@Objetivo:

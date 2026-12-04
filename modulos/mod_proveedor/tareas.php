@@ -17,57 +17,23 @@ $CIncidencia = new ClaseIncidencia($BDTpv);
 $respuesta = array();
 switch ($pulsado) {
 	case 'abririncidencia':
-		$dedonde = $_POST['dedonde'];
-		$usuario = $_POST['usuario'];
-		$idReal = 0;
-		if (isset($_POST['idReal'])) {
-			$idReal = $_POST['idReal'];
-		}
-
-		// La configuración de las incidencias llega como una lista; si no llega, vacía
-		$configuracion = array();
-		if (isset($_POST['configuracion']) && is_array($_POST['configuracion'])) {
-			$configuracion = $_POST['configuracion'];
-		}
-		$numIncidencia = 0;
-		$tipo = "mod_proveedor";
-		$datos = array(
-			'vista' => $dedonde,
-			'idReal' => $idReal
-		);
-		$datos = json_encode($datos);
-		$estado = "No resuelto";
-		$html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-		$respuesta['html'] = $html;
-		$respuesta['datos'] = $datos;
-
+		// La ventana de incidencia, con el origen de este módulo
+		$respuesta = $CIncidencia->abrirDesde('mod_proveedores', $_POST, $ClasePermisos);
 		break;
 
 	case 'nuevaIncidencia':
-		$usuario = $_POST['usuario'];
-		$fecha = $_POST['fecha'];
-		$datos = $_POST['datos'];
+		$respuesta = $CIncidencia->guardarDesde('mod_proveedores', $_POST, $ClasePermisos);
+		break;
 
-		$dedonde = "mod_proveedores";
-		$estado = $_POST['estado'];
-		$mensaje = $_POST['mensaje'];
-		$usuarioSelect = 0;
-		if (isset($_POST['usuarioSelec'])) {
-			$usuarioSelect = $_POST['usuarioSelec'];
+	case 'abrirIncidenciasAdjuntas':
+		// La ventana con las incidencias de la ficha y las de sus documentos
+		$datosIncidencia = $CIncidencia->incidenciasDeLaFicha('idProveedor', (int) $_POST['id']);
+		if (isset($datosIncidencia['error'])) {
+			$respuesta['error'] = $datosIncidencia['error'];
+			$respuesta['consulta'] = $datosIncidencia['consulta'];
+		} else {
+			$respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
 		}
-		if ($usuarioSelect > 0) {
-			$datos = json_decode($datos);
-
-			$datos->usuarioSelec = $usuarioSelect;
-			$datos = json_encode($datos);
-		}
-		$numInicidencia = 0;
-		if ($mensaje) {
-			$nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-			$respuesta = $nuevo;
-		}
-
-
 		break;
 	case 'imprimirResumenAlbaran':
 		include_once $URLCom . '/modulos/mod_proveedor/Tareas/imprimirResumenAlbaran.php';

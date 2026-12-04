@@ -103,6 +103,7 @@ if (count($d['Items']) == 0) {
                 <?php
                 if ($ClasePermisos->getAccion("Crear") == 1) {
                     echo '<a class="btn btn-default" href="./pedido.php">Añadir</a>';
+                    echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Repetir' . "','" . 'pedido' . "'" . ')">Repetir</button>';
                 }
                 if ($ClasePermisos->getAccion("Ver") == 1) {
                     echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Ver' . "','" . 'pedido' . "'" . ')">Ver</button>';
@@ -219,6 +220,11 @@ if (count($d['Items']) == 0) {
                                             $onclick = " onclick='imprimir(" . $pedido['id'] . ',"pedido",' . json_encode($_SESSION['tiendaTpv']) . ")'";
                                             echo '<a title="Imprimir pedido" class="glyphicon glyphicon-print" ' . $onclick . '></a>';
                                         }
+                                        // Enviar por correo al cliente, si tiene correo y hay permiso
+                                        if ($ClasePermisos->getAccion("EnviarEmail") == 1 && !empty($pedido['email'])) {
+                                            echo ' <a title="Enviar por correo a ' . htmlspecialchars($pedido['email'], ENT_QUOTES) . '" class="glyphicon glyphicon-envelope"'
+                                                . " onclick='formularioEnvioEmail(" . intval($pedido['id']) . ', "pedido")\'></a>';
+                                        }
                                         ?>
                                     </td>
                                 </tr>
@@ -231,6 +237,10 @@ if (count($d['Items']) == 0) {
             </div>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
+    include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 
 </html>

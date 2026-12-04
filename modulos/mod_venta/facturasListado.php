@@ -69,7 +69,7 @@ if (count($d['Items']) == 0) {
         'tipo' => 'Warning!',
         'dato' => '',
         'class' => 'alert alert-warning',
-        'mensaje' => 'No tienes albaranes guardados!'
+        'mensaje' => 'No tienes facturas guardadas!'
     );
 }
 ?>
@@ -232,6 +232,11 @@ if (count($d['Items']) == 0) {
                                             $tienda = json_encode($_SESSION['tiendaTpv']);
                                             echo '<a title="Imprimir factura" class="glyphicon glyphicon-print"' . " onclick='imprimir(" . $factura['id'] . ', "factura",' . $tienda . ")'></a>";
                                         }
+                                        // Enviar por correo al cliente, si tiene correo y hay permiso
+                                        if ($ClasePermisos->getAccion("EnviarEmail") == 1 && !empty($factura['email'])) {
+                                            echo ' <a title="Enviar por correo a ' . htmlspecialchars($factura['email'], ENT_QUOTES) . '" class="glyphicon glyphicon-envelope"'
+                                                . " onclick='formularioEnvioEmail(" . intval($factura['id']) . ', "factura")\'></a>';
+                                        }
                                         ?>
                                     </td>
                                 </tr>
@@ -244,6 +249,10 @@ if (count($d['Items']) == 0) {
             </div>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
+    include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 
 </html>

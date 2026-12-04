@@ -249,6 +249,14 @@ function metodoClick(pulsado,adonde=''){
             // Ahora Redirijo al id de adonde conla accion que indiquemos
             window.location.href = './'+adonde+'.php?id='+checkID[0]+accion;
         break;
+        case 'Repetir':
+            // Un pedido nuevo como el marcado: se crea su temporal y se abre para revisarlo y guardarlo
+            if (checkID.length >1 || checkID.length=== 0) {
+                alert ('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
+                return
+            }
+            repetirPedido(checkID[0]);
+        break;
         case 'cambiarEstado':
             if (checkID.length=== 0) {
                 alert ('No tienes items seleccionados');
@@ -258,6 +266,10 @@ function metodoClick(pulsado,adonde=''){
             if (adonde == 'albaranes'){
                 console.log('Entro en cambio estado albaran');
                 modalAlbaranesCambioEstado(checkID);
+            }
+            if (adonde == 'pedidos'){
+                console.log('Entro en cambio estado pedido');
+                modalPedidosCambioEstado();
             }
         break;
      }
@@ -965,6 +977,96 @@ function cambiarEstadoProductosAdjunto(dedonde,estado,numRegistro){
         }
     }
 }
+function repetirPedido(idPedido){
+    // @ Objetivo:
+    // Crear un temporal con el proveedor y los productos y las unidades del pedido, al coste vigente, y abrirlo.
+    // Si hay productos de baja, se avisa: entran desactivados.
+    var parametros = {
+        "pulsado"   : 'repetirPedido',
+        "id"        : idPedido
+    };
+    console.log('Repetimos el pedido ' + idPedido);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Repetir pedido', resultado.error);
+            } else if (resultado.avisoBajas) {
+                // Con productos de baja, el aviso y su botón para abrir el pedido
+                abrirModal('Repetir pedido', resultado.avisoBajas);
+            } else {
+                window.location.href = './pedido.php?tActual=' + resultado.id;
+            }
+        }
+    });
+}
+
+function modalPedidosCambioEstado(){
+    // @ Objetivo:
+    // Abrir la ventana para elegir el nuevo estado de los pedidos marcados en el listado.
+    var parametros = {
+        "pulsado": 'modalPedidosCambioEstado'
+    };
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            console.log('Respuesta de mostrar modal para cambiar estado pedido');
+            var resultado = $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Cambiar estado de pedidos', resultado.error);
+            } else {
+                abrirModal('Cambiar estado de pedidos', resultado.html);
+            }
+        }
+    });
+}
+
+// El estado elegido en la ventana de «Cambiar estado» de pedidos, para cuando se confirma la pregunta de los temporales
+var estadoPedidosElegido = '';
+
+function cambiarEstadoVariosPedidos(confirmado = 0){
+    // @ Objetivo:
+    // Cambiar el estado de los pedidos marcados en el listado al elegido en la ventana.
+    // Si alguno tiene un temporal abierto, se pregunta antes de cambiarlo.
+    // El estado, del selector de la ventana; confirmada la pregunta de los temporales, el que se eligió antes
+    var estado = $('select[id=Nuevo_estado_pedidos]').val();
+    if (confirmado == 1 && !estado) {
+        estado = estadoPedidosElegido;
+    }
+    estadoPedidosElegido = estado;
+    VerIdSeleccionado (); // Cargamos array de id seleccionados ;
+    var parametros = {
+        "pulsado"    : 'cambiarEstadoVariosPedidos',
+        "ids"        : checkID,
+        "estado"     : estado,
+        "confirmado" : confirmado
+    };
+    console.log(parametros);
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado =  $.parseJSON(response);
+            if (resultado.temporales) {
+                // La pregunta, con su botón para cambiarlo igualmente, la monta tareas.php
+                console.log('Pedidos con temporal abierto: ' + resultado.temporales.join(', '));
+                abrirModal('Cambiar estado de pedidos', resultado.pregunta);
+            } else if (resultado.error) {
+                abrirModal('Cambiar estado de pedidos', resultado.error);
+            } else {
+                cerrarPopUp();
+                location.reload(); // recargo pagina.
+            }
+        }
+    });
+}
+
 function cambiarEstadoVariosAlbaranes(){
     // @ Objetivo:
     // Cambiar estado de varios albaranes de Listados.

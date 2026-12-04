@@ -23,33 +23,21 @@ $Cpedido = new PedidosVentas($BDTpv);
 $CalbAl = new AlbaranesVentas($BDTpv);
 $Ccliente = new Cliente($BDTpv);
 $CFac = new FacturasVentas($BDTpv);
+// El permiso de cambiar el estado y la vista de cada listado, para las órdenes de los listados
+$permisosEstado = array('pedido' => 'CambiarEstadoPedido', 'albaran' => 'CambiarEstadoAlbaran', 'factura' => 'CambiarEstadoFactura');
+$vistasListado = array('pedido' => 'pedidosListado.php', 'albaran' => 'albaranesListado.php', 'factura' => 'facturasListado.php');
+
 switch ($pulsado) {
 	case 'abririncidencia':
-		$dedonde = $_POST['dedonde'];
-		$usuario = $_POST['usuario'];
-		$idReal = 0;
-		if (isset($_POST['idReal'])) {
-			$idReal = $_POST['idReal'];
-		}
-		$configuracion = $_POST['configuracion'];
-		$numInicidencia = 0;
-		$tipo = "mod_ventas";
-		$datos = array(
-			'vista' => $dedonde,
-			'idReal' => $idReal
-		);
-		$datos = json_encode($datos);
-		$estado = "No resuelto";
-		$html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-		$respuesta['html'] = $html;
-		$respuesta['datos'] = $datos;
+		// La ventana de incidencia, con el origen de este módulo
+		$respuesta = $CIncidencia->abrirDesde('mod_ventas', $_POST, $ClasePermisos);
 		break;
 
 	case 'abrirIncidenciasAdjuntas':
 		$idReal = $_POST['id'];
 		$modulo = $_POST['modulo'];
 		$dedonde = $_POST['dedonde'];
-		$datosIncidencia = $CIncidencia->incidenciasAdjuntas($idReal, $modulo,  $dedonde);
+		$datosIncidencia = $CIncidencia->incidenciasDelDocumento($idReal, $modulo,  $dedonde);
 		if (isset($datosIncidencia['error'])) {
 			$respuesta['error'] = $datosIncidencia['error'];
 			$respuesta['consulta'] = $datosIncidencia['consulta'];
@@ -60,7 +48,12 @@ switch ($pulsado) {
 		break;
 
 	case 'anhadirPedidoTemp':
-		include_once $URLCom . '/modulos/mod_venta/tareas/AddPedidoTemporal.php';
+		// Su fichero se borró y nadie la llama: se dice
+		$respuesta = array('error' => $Cpedido->montarAdvertencia('warning', 'La operación ya no existe.', 'OK'));
+		break;
+
+	case 'repetirPedido':
+		include $URLCom . '/modulos/mod_venta/tareas/repetirPedido.php';
 		break;
 
 	case 'anhadirTemporal':
@@ -76,7 +69,8 @@ switch ($pulsado) {
 		break;
 
 	case 'buscarPedido':
-		include_once $URLCom . '/modulos/mod_venta/tareas/BuscarPedido.php';
+		// Su fichero se borró y nadie la llama: se dice
+		$respuesta = array('error' => $Cpedido->montarAdvertencia('warning', 'La operación ya no existe.', 'OK'));
 		break;
 
 	case 'buscarAdjunto':
@@ -157,6 +151,61 @@ switch ($pulsado) {
 		}
 		break;
 
+	case 'modalCambioEstado':
+		// La ventana de «Cambiar estado» de los listados
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		if (!isset($vistasListado[$dedonde]) || $ClasePermisos->getAccion($permisosEstado[$dedonde], array('modulo' => 'mod_venta', 'vista' => $vistasListado[$dedonde])) != 1) {
+			$respuesta['error'] = $Cpedido->montarAdvertencia('warning', 'No tiene permiso para cambiar el estado.', 'OK');
+		} else {
+			$respuesta['html'] = htmlCambioEstado($dedonde);
+		}
+		break;
+
+	case 'cambiarEstadoDocumentos':
+		include $URLCom . '/modulos/mod_venta/tareas/cambiarEstadoDocumentos.php';
+		break;
+
+	case 'obtenerFormularioEmail':
+		// La ventana para enviar por correo al cliente su pedido, albarán o factura
+		$respuesta = array();
+		$dedonde = isset($_POST['dedonde']) ? $_POST['dedonde'] : '';
+		$destinatario = '';
+		if (!isset($vistasListado[$dedonde]) || $ClasePermisos->getAccion('EnviarEmail', array('modulo' => 'mod_venta', 'vista' => $vistasListado[$dedonde])) != 1) {
+			$respuesta['error'] = $Cpedido->montarAdvertencia('warning', 'No tiene permiso para enviar documentos por correo.', 'OK');
+		} else {
+			$destinatario = correoClienteDocumento($dedonde, $_POST['id'], $BDTpv);
+			if ($destinatario === '') {
+				$respuesta['error'] = $Cpedido->montarAdvertencia('warning', 'El cliente no tiene correo en su ficha.', 'OK');
+			}
+		}
+		if (!isset($respuesta['error'])) {
+			include_once $URLCom . '/controllers/parametros.php';
+			$ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_venta/parametros.xml');
+			$conf_defecto = $ClasesParametros->ArrayElementos('configuracion');
+			$conf_email = textosCorreoDocumento($conf_defecto, $dedonde, numeroDocumentoVenta($dedonde, $_POST['id'], $BDTpv));
+			$respuesta['html'] = htmlFormularioEmail($destinatario, $conf_email, $_POST['id'], $dedonde);
+		}
+		break;
+
+	case 'enviarEmail':
+		include $URLCom . '/modulos/mod_venta/tareas/enviarEmail.php';
+		break;
+
+	case 'abrirImprimirTicket':
+		// La ventana para elegir cómo se imprime el albarán por la impresora de tickets
+		$respuesta = array();
+		if ($ClasePermisos->getAccion('ImprimirTicket', array('modulo' => 'mod_venta', 'vista' => 'albaranesListado.php')) != 1) {
+			$respuesta['error'] = $CalbAl->montarAdvertencia('warning', 'No tiene permiso para imprimir el albarán por ticket.', 'OK');
+		} else {
+			$respuesta['html'] = htmlElegirTicketAlbaran($_POST['id']);
+		}
+		break;
+
+	case 'imprimirTicketAlbaran':
+		include $URLCom . '/modulos/mod_venta/tareas/imprimirTicketAlbaran.php';
+		break;
+
 	case 'datosImprimir':
 		//@Objetivo:
 		//enviar los datos para imprimir el pdf
@@ -168,33 +217,15 @@ switch ($pulsado) {
 		$cabecera = $htmlImprimir['cabecera'];
 		$html = $htmlImprimir['html'];
 		//~ include_once $URLCom.'/lib/tcpdf/tcpdf.php';
-		$margen_top_caja_texto = 56;
 		include_once $URLCom . '/clases/imprimir.php';
+		// El cuerpo empieza debajo de la cabecera, ocupe lo que ocupe
+		$margen_top_caja_texto = margenCuerpoImpreso($cabecera);
 		include_once $URLCom . '/controllers/planImprimir.php';
 		$respuesta = $rutatmp . '/' . $nombreTmp;
 		break;
 
 	case 'nuevaIncidencia':
-		$usuario = $_POST['usuario'];
-		$fecha = $_POST['fecha'];
-		$datos = $_POST['datos'];
-		$dedonde = "mod_ventas";
-		$estado = $_POST['estado'];
-		$mensaje = $_POST['mensaje'];
-		$usuarioSelect = 0;
-		if (isset($_POST['usuarioSelec'])) {
-			$usuarioSelect = $_POST['usuarioSelec'];
-		}
-		if ($usuarioSelect > 0) {
-			$datos = json_decode($datos);
-			$datos->usuarioSelec = $usuarioSelect;
-			$datos = json_encode($datos);
-		}
-		$numInicidencia = 0;
-		if (isset($mensaje)) {
-			$nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-			$respuesta = $nuevo;
-		}
+		$respuesta = $CIncidencia->guardarDesde('mod_ventas', $_POST, $ClasePermisos);
 		break;
 }
 echo json_encode($respuesta);

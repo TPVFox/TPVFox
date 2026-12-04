@@ -187,7 +187,7 @@ class FacturasVentas extends ClaseVentas
 	{
 		//@Objetivo:
 		//Mostrar los datos principales de todas las facturas con el filtro de paginacion
-		$sql = 'SELECT a.id , a.Numfaccli , a.Fecha , b.Nombre, a.total, a.estado, a.idCliente
+		$sql = 'SELECT a.id , a.Numfaccli , a.Fecha , b.Nombre, b.email, a.total, a.estado, a.idCliente
 		FROM `facclit` as a LEFT JOIN clientes as b on a.idCliente=b.idClientes  ' . $filtro;
 		$smt = $this->consulta($sql, $params);
 		if (gettype($smt) === 'array') {
@@ -418,7 +418,7 @@ class FacturasVentas extends ClaseVentas
 		$sql = 'UPDATE faccliltemporales SET idUsuario=' . $idUsuario
 			. ' , idTienda=' . $idTienda . ' , Fecha="'
 			. $fecha . '" , Albaranes ="' . $PrepAlbaranes . '" ,Productos="' . $PrepProductos
-			. ' " WHERE id=' . $idTemporal;
+			. '" WHERE id=' . $idTemporal;
 		$smt = $this->consulta($sql);
 		if (gettype($smt) === 'array') {
 			$respuesta['error'] = $smt['error'];

@@ -14,11 +14,25 @@ require_once($URLCom . '/controllers/Controladores.php');
 
 switch ($pulsado) {
     case 'abririncidencia':
-        include_once $URLCom . '/modulos/mod_cliente/tareas/incidencias_popup.php';
+        include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+        $respuesta = (new ClaseIncidencia($BDTpv))->abrirDesde('mod_clientes', $_POST, $ClasePermisos);
         break;
 
     case 'nuevaIncidencia':
-        include_once $URLCom . '/modulos/mod_cliente/tareas/incidencias_grabar.php';
+        include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+        $respuesta = (new ClaseIncidencia($BDTpv))->guardarDesde('mod_clientes', $_POST, $ClasePermisos);
+        break;
+
+    case 'abrirIncidenciasAdjuntas':
+        // La ventana con las incidencias de la ficha y las de sus documentos
+        $CIncidencia = new ClaseIncidencia($BDTpv);
+        $datosIncidencia = $CIncidencia->incidenciasDeLaFicha('idCliente', (int) $_POST['id']);
+        if (isset($datosIncidencia['error'])) {
+            $respuesta['error'] = $datosIncidencia['error'];
+            $respuesta['consulta'] = $datosIncidencia['consulta'];
+        } else {
+            $respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
+        }
         break;
 
     case 'Grabar_tarifa_producto_cliente':

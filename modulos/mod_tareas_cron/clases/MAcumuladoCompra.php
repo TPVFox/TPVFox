@@ -20,6 +20,15 @@ class MAcumuladoCompra extends TFModelo
         return $this->consulta($sql);
     }
 
+    public function ponerACeroSinCompras()
+    {
+        // Los meses del acumulado que ya no tienen líneas de compra, a cero
+        $sql = 'UPDATE ' . $this->tabla . ' AS acumulado SET acumulado.cantidad = 0, acumulado.costemedio = 0, acumulado.update_at = NOW()'
+            . ' WHERE NOT EXISTS (SELECT 1 FROM `albprolinea` AS lineas INNER JOIN albprot AS albaranes ON (albaranes.id = lineas.idalbpro)'
+            . ' WHERE lineas.idArticulo = acumulado.idArticulo AND YEAR(albaranes.Fecha) = acumulado.year AND MONTH(albaranes.Fecha) = acumulado.month)';
+        return $this->consultaDML($sql);
+    }
+
     public function crear($datos)
     {
         return $this->insert($datos);
@@ -31,7 +40,20 @@ class MAcumuladoCompra extends TFModelo
         $datosKey = $this->desglosaDatosPorNombre($acumulado, ['year', 'month', 'idarticulo']);
         $datos = $this->desglosaNoDatosPorNombre($acumulado, ['year', 'month', 'idarticulo']);
         $datos['update_at'] = date(FORMATO_FECHA_MYSQL);
-        return $this->insertOrUpdate($datosKey, $datos);
+        // Como insertOrUpdate(), pero devolviendo lo que hizo la escritura: false si falló
+        $respuesta = false;
+        $existe = $this->consulta(
+            'SELECT count(id) as contador FROM ' . $this->tabla . ' WHERE year = ? AND month = ? AND idarticulo = ?',
+            array($datosKey['year'], $datosKey['month'], $datosKey['idarticulo'])
+        );
+        if (!isset($existe['error']) && $existe['datos']) {
+            if ($existe['datos'][0]['contador'] > 0) {
+                $respuesta = $this->update($datos, $datosKey, false, true, true);
+            } else {
+                $respuesta = $this->insert($datosKey + $datos);
+            }
+        }
+        return $respuesta;
     }
 
     // public function updateFechaEjecucion($tareaId, $withEstadoActivo = true)

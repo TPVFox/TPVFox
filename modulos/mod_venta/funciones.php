@@ -123,7 +123,7 @@ function cancelarAlbaran($idTemporal, $BDTpv)
 			if (isset($datosAlbaran['Pedidos'])) {
 				$pedidos = json_decode($datosAlbaran['Pedidos'], true);
 				foreach ($pedidos as $pedido) {
-					$mod = $Cped->ModificarEstadoPedido($pedido['idPedCli'], "Guardado");
+					$mod = $Cped->ModificarEstadoPedido($pedido['id'], "Guardado");
 					if (isset($mod['error'])) {
 						$error = array(
 							'tipo' => 'Danger!',
@@ -411,7 +411,12 @@ function htmlLineaProductos($producto, $dedonde, $accion = 'ver')
 	$html .= '<td class="idArticulo">' . $producto['idArticulo'] . '</td>';
 	$html .= '<td class="referencia">' . $producto['cref'] . '</td>';
 	$html .= '<td class="codbarras">' . $codBarras . '</td>';
-	$html .= '<td class="detalle">' . $producto['cdetalle'] . '</td>';
+	if ($dedonde == "pedido") {
+		// En el pedido la descripción se puede cambiar, como en el pedido de proveedor
+		$html .= '<td><input id="Descripcion_Fila_' . $producto['nfila'] . '" type="text" data-obj="Descripcion_Fila" name="descripcion" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size="40" ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
+	} else {
+		$html .= '<td class="detalle">' . $producto['cdetalle'] . '</td>';
+	}
 	$html .= '<td><input class="unidad" id="Unidad_Fila_' . $producto['nfila'] . '" type="text" data-obj="Unidad_Fila" pattern="[-+]?[0-9]*[.]?[0-9]+" name="unidad" placeholder="unidad" size="3"  value="' . $cant . '"  ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
 	//$html .='<td class="pvp">'.$producto['precioCiva'].'</td>';
 	$html .= '<td><input class="pvp" id="precioCiva_Fila_' . $producto['nfila'] . '" type="text" data-obj="precioCiva_Fila" pattern="[-+]?[0-9]*[.]?[0-9]+" name="precioCiva" placeholder="Precio CON Iva" size="5"  value="' . $producto['precioCiva'] . '"  ' . $estadoInput . ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)"></td>';
@@ -544,7 +549,8 @@ function incidenciasAdjuntas($id, $dedonde, $BDTpv, $vista)
 {
 	include_once('../mod_incidencias/clases/ClaseIncidencia.php');
 	$Cindicencia = new ClaseIncidencia($BDTpv);
-	$incidenciasAdjuntas = $Cindicencia->incidenciasAdjuntas($id, $dedonde, $vista);
+	// Las del documento y las de los documentos de los que viene
+	$incidenciasAdjuntas = $Cindicencia->incidenciasDelDocumento($id, $dedonde, $vista);
 	if (isset($incidenciasAdjuntas['error'])) {
 		$respuesta['error'] = $incidenciasAdjuntas['error'];
 		$respuesta['consulta'] = $incidenciasAdjuntas['consulta'];
@@ -622,47 +628,17 @@ function modificarArrayPedidos($pedidos, $BDTpv)
 
 function modalIncidenciasAdjuntas($datos)
 {
-	$html = "";
-	foreach ($datos as $dato) {
-		$html .= '<div class="col-md-12">'
-			. '<h4>Incidencia:</h4>'
-			. '<div class="col-md-6">'
-			. '<label>Fecha:</label>'
-			. '<input type="date" name="inci_fecha" id="inci_fecha" value="' . $dato['fecha_creacion'] . '" readonly="">'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Dedonde:</label>'
-			. '<input type="text" name="inci_dedonde" id="inci_dedonde" value="' . $dato['dedonde'] . '" readonly="">'
-			. '</div>'
-			. '</div>'
-			. '<div class="col-md-12">'
-			. '<div class="col-md-6">'
-			. '<label>Estado:</label>'
-			. '<input type="text" name="estado" id="estado" value="' . $dato['estado'] . '" readonly="">'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Usuario:</label>'
-			. '<input type="text" name="usuario" id="usuario" value="' . $dato['id_usuario'] . '" readonly="">'
-			. '</div>'
-			. '</div>'
-			. '<div class="col-md-12">'
-			. '<div class="col-md-6">'
-			. '<label>Datos:</label>'
-			. '<textarea rows="4" cols="20" readonly> ' . $dato['datos'] . '</textarea>'
-			. '</div>'
-			. '<div class="col-md-6">'
-			. '<label>Mensaje:</label>'
-			. '<textarea rows="4" cols="20" readonly> ' . $dato['mensaje'] . '</textarea>'
-			. '</div>'
-			. '</div>';
-	}
-	return $html;
+	// Las incidencias del documento, una fila por incidencia: la forma, de la clase de incidencias
+	include_once __DIR__ . '/../mod_incidencias/clases/ClaseIncidencia.php';
+	return (new ClaseIncidencia(null))->htmlAdjuntas($datos);
 }
 
 function modificarArrayProductos($productos)
 {
 	$respuesta = array();
 	foreach ($productos as $producto) {
+		// Cada línea, solo con lo suyo: las claves que no trae no pasan de la anterior
+		$product = array();
 		$sinIva = 0;
 		$product['idArticulo'] = $producto['idArticulo'];
 		$product['cref'] = $producto['cref'];
@@ -743,11 +719,12 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 				if (isset($adjunto['total'])) {
 					$total = $adjunto['total'];
 				}
-				if (isset($adjunto['fecha'])) {
-					$fecha1 = date_create($adjunto['fecha']);
-					$fecha1 = date_format($fecha1, 'Y-m-d');
+				if (isset($adjunto['Fecha'])) {
+					$fecha1 = date_create($adjunto['Fecha']);
+					$fecha1 = date_format($fecha1, 'd-m-Y');
 				}
-				$alb_html[] = '<tr><td colspan="2"><b><font size="9">Nun Alb:' . $adjunto['NumalbCli'] . '</font></b></td><td><b><font size="9">' . $fecha1 . '</font></b></td>
+				// La cabecera de cada albarán, por su número: así se empareja con sus líneas
+				$alb_html[$adjunto['NumalbCli']] = '<tr><td colspan="2"><b><font size="9">Nun Alb:' . $adjunto['NumalbCli'] . '</font></b></td><td><b><font size="9">' . $fecha1 . '</font></b></td>
 				<td colspan="2"><b><font size="9">Total  : ' . $total . '€</font></b></td></tr>';
 			}
 		}
@@ -809,15 +786,18 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 </table>
 EOD;
 	$imprimir['html'] .= '<table>';
-	$i = 0;
 	$numAdjunto = 0;
+	$albaranesPintados = array();
 	foreach ($productos as $producto) {
 		if ($dedonde == "factura") {
 			$numAdjuntoProd = $producto['NumalbCli'];
 			if ($numAdjuntoProd <> $numAdjunto) {
-				$imprimir['html'] .= $alb_html[$i];
+				// Cambia el albarán de las líneas: su cabecera, si la factura lo tiene
+				if (isset($alb_html[$numAdjuntoProd])) {
+					$imprimir['html'] .= $alb_html[$numAdjuntoProd];
+					$albaranesPintados[] = $numAdjuntoProd;
+				}
 				$numAdjunto = $numAdjuntoProd;
-				$i++;
 			}
 		}
 		$importe = $producto['pvpSiva'] * $producto['nunidades'];
@@ -831,6 +811,14 @@ EOD;
 			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . $importe . '</font></td>'
 			. '<td ALIGN="right" WIDTH="5%"><font size="8">' . number_format($producto['iva'], 0) . '% &nbsp;&nbsp;</font></td>'
 			. '</tr>';
+	}
+	if ($dedonde == "factura") {
+		// Los albaranes de la factura que no tienen líneas, con su cabecera sola al final
+		foreach ($alb_html as $numAlbaran => $cabeceraAlbaran) {
+			if (!in_array($numAlbaran, $albaranesPintados)) {
+				$imprimir['html'] .= $cabeceraAlbaran;
+			}
+		}
 	}
 	$imprimir['html'] .= '</table>';
 	$imprimir['html'] .= <<<EOD
@@ -856,6 +844,29 @@ EOD;
 	$imprimir['html'] .= (isset($Datostotales['total']) ? '<font size="20">' . number_format($Datostotales['total'], 2) . '</font>' : '');
 	$imprimir['html'] .= '</p>';
 	return $imprimir;
+}
+
+function margenCuerpoImpreso($cabecera)
+{
+	// @ Objetivo:
+	// Decir a qué altura empieza el cuerpo de un impreso, para que no se monte sobre su cabecera.
+	// La cabecera se pinta en un PDF de prueba, como la pinta clases/imprimir.php, y se mira dónde termina.
+	// @ Parametros:
+	// 	$cabecera -> (string) El html de la cabecera, el de montarHTMLimprimir().
+	// @ Devolvemos:
+	// 	(int) Los milímetros del margen superior: 56, el de siempre, o uno por debajo de la cabecera si es más larga.
+	$medida = new TCPDF(PDF_PAGE_ORIENTATION, PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
+	$medida->setPrintHeader(false);
+	$medida->setPrintFooter(false);
+	$medida->SetMargins(20, 3, 20);
+	$medida->AddPage();
+	$medida->writeHTMLCell(0, 0, '', 3, $cabecera, 0, 1);
+	$finCabecera = $medida->GetY();
+	$margen = 56;
+	if ($finCabecera >= $margen) {
+		$margen = ceil($finCabecera) + 1;
+	}
+	return $margen;
 }
 
 function prepararCaberaAdjuntoTemporal($adjunto, $dedonde)
@@ -951,5 +962,394 @@ function recalculoTotales($productos)
 	$respuesta['desglose'] = $desglose;
 	$respuesta['subivas'] = number_format($subivas, 2, '.', '');
 	$respuesta['total'] = number_format($subtotal, 2, '.', '');
+	return $respuesta;
+}
+
+function htmlElegirTicketAlbaran($idAlbaran)
+{
+	// @ Objetivo:
+	// La ventana para elegir cómo se imprime un albarán por la impresora de tickets.
+	// @ Parametros:
+	// 	$idAlbaran -> (int) El id del albarán.
+	// @ Devolvemos:
+	// 	(string) El html de la ventana.
+	$id = intval($idAlbaran);
+	$html = '<p>¿Cómo quieres imprimir el albarán?</p>'
+		. '<p><button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'ticket')" . '">Como ticket</button> '
+		. 'Con precios, desglose de IVA y total, como el ticket de caja.</p>'
+		. '<p><button class="btn btn-default" onclick="imprimirTicketAlbaran(' . $id . ", 'entrega')" . '">Hoja de entrega</button> '
+		. 'Solo los productos y las cantidades, sin precios: para acompañar la mercancía.</p>';
+	return $html;
+}
+
+function prepararAlbaranParaTicket($idAlbaran, $BDTpv, $tienda, $modelo)
+{
+	// @ Objetivo:
+	// Montar el albarán con las partes del ticket de caja, para imprimirlo con mod_tpv/tareas/impresoraTicket.php.
+	// @ Parametros:
+	// 	$idAlbaran -> (int) El id del albarán.
+	// 	$tienda -> (array) La tienda de la sesión.
+	// 	$modelo -> (string) 'ticket', con precios, desglose y total; 'entrega', solo productos y cantidades.
+	// @ Devolvemos:
+	// 	(array) Las partes del ticket, o 'error' si no se encuentra el albarán.
+	$respuesta = array();
+	$Calbaran = new AlbaranesVentas($BDTpv);
+	$datos = $Calbaran->datosAlbaran(intval($idAlbaran));
+	if (!isset($datos['id'])) {
+		$respuesta['error'] = 'No se encuentra el albarán.';
+	} else {
+		$Ccliente = new Cliente($BDTpv);
+		$cliente = $Ccliente->DatosClientePorId($datos['idCliente']);
+		$titulo = ($modelo === 'entrega') ? 'HOJA DE ENTREGA' : 'ALBARAN';
+		$respuesta['cabecera1'] = $tienda['NombreComercial'] . "\n";
+		$respuesta['cabecera1-datos'] = $tienda['direccion'];
+		$respuesta['cabecera2'] = "\nTeléfono:" . $tienda['telefono'] . "\n"
+			. str_repeat("=", 24) . "\n" . $titulo . "\n" . str_repeat("=", 24) . "\n";
+		$nombreCliente = isset($cliente['Nombre']) ? $cliente['Nombre'] : '';
+		$respuesta['cabecera2-datos'] = " id:" . $datos['idCliente'] . ' ' . $nombreCliente . "\n"
+			. 'Fecha:' . date_format(date_create($datos['Fecha']), 'd-m-Y') . ' Numero:' . $datos['Numalbcli'] . "\n"
+			. str_repeat("-", 42) . "\n";
+		$body = '';
+		foreach ($Calbaran->ProductosAlbaran($datos['id']) as $linea) {
+			if ($linea['estadoLinea'] === 'Activo') {
+				$body .= ' (id:' . $linea['idArticulo'] . ') ' . substr($linea['cdetalle'], 0, 36) . "\n";
+				if ($modelo === 'entrega') {
+					$body .= '     Cantidad: ' . number_format($linea['nunidades'], 3) . "\n";
+				} else {
+					$importe = $linea['nunidades'] * $linea['precioCiva'];
+					$body .= str_pad(number_format($linea['nunidades'], 3), 10, ' ', STR_PAD_LEFT) . ' X '
+						. str_pad(number_format($linea['precioCiva'], 2), 10, ' ', STR_PAD_LEFT) . ' = '
+						. str_pad(number_format($importe, 2), 10, ' ', STR_PAD_LEFT) . ' (' . sprintf("%' 2d", $linea['iva']) . ')' . "\n";
+				}
+			}
+		}
+		$respuesta['body'] = $body;
+		$respuesta['pie-datos'] = str_repeat("-", 42) . "\n";
+		if ($modelo !== 'entrega') {
+			foreach ($Calbaran->IvasAlbaran($datos['id']) as $iva) {
+				$respuesta['pie-datos'] .= $iva['totalbase'] . '  -> ' . $iva['iva'] . '%' . '  -> ' . $iva['importeIva'] . "\n";
+			}
+			$respuesta['pie-datos'] .= str_repeat("-", 42) . "\n";
+			$respuesta['pie-total'] = number_format($datos['total'], 2);
+		}
+		$respuesta['pie-datos2'] = "\n" . $tienda['razonsocial'] . " - CIF: " . $tienda['nif'] . "\n" . "\n" . "\n";
+	}
+	return $respuesta;
+}
+
+function impresoraTicketDelUsuario($BDTpv, $idUsuario)
+{
+	// @ Objetivo:
+	// La impresora de tickets que el usuario tiene en la configuración del TPV.
+	// @ Parametros:
+	// 	$BDTpv -> La conexión.
+	// 	$idUsuario -> (int) El usuario de la sesión.
+	// @ Devolvemos:
+	// 	(array) La configuración del TPV del usuario: impresora_ticket, corte_tickets...
+	global $URLCom;
+	include_once $URLCom . '/controllers/Controladores.php';
+	include_once $URLCom . '/controllers/parametros.php';
+	$Controler = new ControladorComun;
+	$Controler->loadDbtpv($BDTpv);
+	$ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_tpv/parametros.xml');
+	$conf_defecto = $ClasesParametros->ArrayElementos('configuracion');
+	$respuesta = $Controler->obtenerConfiguracion($conf_defecto, 'mod_tpv', $idUsuario);
+	return $respuesta;
+}
+
+function htmlLineasFactura($productos, $adjuntos, $accion)
+{
+	// @ Objetivo:
+	// Las líneas de la factura, de la última a la primera, con la cabecera de cada albarán antes de sus líneas,
+	// como en la factura de proveedor; los albaranes sin líneas, con su cabecera sola al final.
+	// @ Parametros:
+	// 	$productos -> (array) Las líneas de la factura.
+	// 	$adjuntos -> (array) Los albaranes, como los deja prepararAdjuntos(): id, NumAdjunto, fecha y total.
+	// 	$accion -> (string) ver o editar, para htmlLineaProductos().
+	// @ Devolvemos:
+	// 	(string) El html de las filas.
+	$cabeceras = array();
+	foreach ($adjuntos as $adjunto) {
+		$cabeceras[$adjunto['NumAdjunto']] = htmlCabeceraAlbaranFactura($adjunto);
+	}
+	$html = '';
+	$numAdjunto = 0;
+	$pintadas = array();
+	foreach (array_reverse($productos) as $producto) {
+		$numAdjuntoProducto = isset($producto['NumalbCli']) ? $producto['NumalbCli'] : 0;
+		if ($numAdjuntoProducto != $numAdjunto && isset($cabeceras[$numAdjuntoProducto])) {
+			$html .= $cabeceras[$numAdjuntoProducto];
+			$pintadas[] = $numAdjuntoProducto;
+		}
+		$numAdjunto = $numAdjuntoProducto;
+		$html .= htmlLineaProductos($producto, "factura", $accion);
+	}
+	foreach ($cabeceras as $num => $cabecera) {
+		if (!in_array($num, $pintadas)) {
+			$html .= $cabecera;
+		}
+	}
+	return $html;
+}
+
+function htmlCabeceraAlbaranFactura($adjunto)
+{
+	// @ Objetivo:
+	// La fila de cabecera de un albarán entre las líneas de la factura: su número con su enlace, su fecha y su total.
+	// @ Parametros:
+	// 	$adjunto -> (array) El albarán adjunto a la factura.
+	// @ Devolvemos:
+	// 	(string) El html de la fila.
+	$fecha = '';
+	if (!empty($adjunto['fecha'])) {
+		$fecha = date_format(date_create($adjunto['fecha']), 'd-m-Y');
+	}
+	$respuesta = '<tr class="success">'
+		. '<td colspan="2"><strong>NºAlbaran: <a href="./albaran.php?id=' . intval($adjunto['id']) . '&estado=ver">'
+		. htmlspecialchars($adjunto['NumAdjunto'], ENT_QUOTES, 'UTF-8') . '</a></strong></td>'
+		. '<td colspan="4"><strong>Fecha: ' . $fecha . '</strong></td>'
+		. '<td colspan="6"><strong>Total: ' . htmlspecialchars($adjunto['total'], ENT_QUOTES, 'UTF-8') . '</strong></td>'
+		. '</tr>';
+	return $respuesta;
+}
+
+function correoClienteDocumento($dedonde, $idDocumento, $BDTpv)
+{
+	// @ Objetivo:
+	// El correo del cliente de un pedido, un albarán o una factura: el de su ficha.
+	// @ Parametros:
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$idDocumento -> (int) El id del documento.
+	// @ Devolvemos:
+	// 	(string) El correo, o '' si el documento no está o su cliente no tiene.
+	$respuesta = '';
+	$documento = array();
+	if ($dedonde === 'pedido') {
+		$documento = (new PedidosVentas($BDTpv))->datosPedido(intval($idDocumento));
+	} elseif ($dedonde === 'albaran') {
+		$documento = (new AlbaranesVentas($BDTpv))->datosAlbaran(intval($idDocumento));
+	} elseif ($dedonde === 'factura') {
+		$documento = (new FacturasVentas($BDTpv))->datosFactura(intval($idDocumento));
+	}
+	if (isset($documento['idCliente'])) {
+		$cliente = (new Cliente($BDTpv))->DatosClientePorId($documento['idCliente']);
+		if (isset($cliente['email'])) {
+			$respuesta = trim($cliente['email']);
+		}
+	}
+	return $respuesta;
+}
+
+function numeroDocumentoVenta($dedonde, $idDocumento, $BDTpv)
+{
+	// @ Objetivo:
+	// El número de un pedido, un albarán o una factura, para el asunto del correo.
+	// @ Parametros:
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$idDocumento -> (int) Su identificador.
+	// 	$BDTpv -> La conexión.
+	// @ Devolvemos:
+	// 	(string) El número, o vacío si no está.
+	$respuesta = '';
+	if ($dedonde === 'pedido') {
+		$documento = (new PedidosVentas($BDTpv))->datosPedido(intval($idDocumento));
+		$respuesta = isset($documento['Numpedcli']) ? $documento['Numpedcli'] : '';
+	} elseif ($dedonde === 'albaran') {
+		$documento = (new AlbaranesVentas($BDTpv))->datosAlbaran(intval($idDocumento));
+		$respuesta = isset($documento['Numalbcli']) ? $documento['Numalbcli'] : '';
+	} elseif ($dedonde === 'factura') {
+		$documento = (new FacturasVentas($BDTpv))->datosFactura(intval($idDocumento));
+		$respuesta = isset($documento['Numfaccli']) ? $documento['Numfaccli'] : '';
+	}
+	return $respuesta;
+}
+
+function textosCorreoDocumento($conf_defecto, $dedonde, $numero)
+{
+	// @ Objetivo:
+	// El asunto y el texto predefinidos del correo de un documento, de parametros.xml, con su número en el asunto.
+	// @ Parametros:
+	// 	$conf_defecto -> (array) La configuración de parametros.xml.
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$numero -> (string) El número del documento.
+	// @ Devolvemos:
+	// 	(array) asunto y body.
+	$respuesta = array('asunto' => '', 'body' => '');
+	if (isset($conf_defecto['email'])) {
+		foreach ($conf_defecto['email'] as $texto) {
+			if ($texto->dedonde === $dedonde) {
+				if ($texto->descripcion === 'asunto') {
+					$respuesta['asunto'] = str_replace('%', $numero, $texto->valor);
+				} else {
+					$respuesta['body'] = $texto->valor;
+				}
+			}
+		}
+	}
+	return $respuesta;
+}
+
+function htmlFormularioEmail($destinatario, $conf_email, $id, $dedonde)
+{
+	// @ Objetivo:
+	// La ventana para enviar un documento por correo, como la de compras: el destinatario fijo, y el asunto y el texto
+	// predefinidos, que se pueden cambiar.
+	// @ Parametros:
+	// 	$destinatario -> (string) El correo de la ficha del cliente.
+	// 	$conf_email -> (array) asunto y body.
+	// 	$id, $dedonde -> El documento.
+	// @ Devolvemos:
+	// 	(string) El html de la ventana.
+	$html = '   <div class="row">'
+		. '        <div class="col-md-12">'
+		. '            <div class="well well-sm">'
+		. '                 <form class="form-horizontal" id="FormEmail"  method="post">'
+		. '                    <fieldset>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-user"></i></span>'
+		. '                            <div class="col-md-8">'
+		. '                                <input id="email" name="destinatario" type="text" class="form-control" value ="' . htmlspecialchars($destinatario, ENT_QUOTES) . '" readonly>'
+		. '                            </div>'
+		. '                        </div>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-pencil"></i></span>'
+		. '                            <div class="col-md-12">'
+		. '                                <input id="asunto" name="asunto" type="text"  class="form-control" value="' . htmlspecialchars($conf_email['asunto'], ENT_QUOTES) . '">'
+		. '                            </div>'
+		. '                        </div>'
+		. '                        <div class="form-group">'
+		. '                            <span class="col-md-1 col-md-offset-2 text-center"><i class="glyphicon glyphicon-pencil"></i></span>'
+		. '                            <div class="col-md-12">'
+		. '                                <textarea class="form-control" id="message" name="message" rows="7">' . htmlspecialchars($conf_email['body'], ENT_QUOTES) . '</textarea>'
+		. '                            </div>'
+		. '                       </div>'
+		. '                        <div class="form-group">'
+		. '                            <div class="col-md-12 text-center">'
+		. '                               <input name="id" type="hidden" value="' . intval($id) . '">'
+		. '                               <input name="dedonde" type="hidden" value="' . htmlspecialchars($dedonde, ENT_QUOTES) . '">'
+		. '                               <input name="pulsado" type="hidden" value="enviarEmail">'
+		. '                               <input type="button" class="btn btn-primary btn-lg" id="botonenviar" onclick="enviarCorreo()"  value="Enviar">'
+		. '                            </div>'
+		. '                        </div>'
+		. '                    </fieldset>'
+		. '                 </form>'
+		. '            </div>'
+		. '        </div>'
+		. '   </div>';
+	return $html;
+}
+
+function htmlCambioEstado($dedonde)
+{
+	// @ Objetivo:
+	// La ventana de «Cambiar estado» de los listados, como la de compras: el nuevo estado y el botón Cambiar.
+	// Sirve para reparar un estado que un proceso dejó mal: ofrece todos los estados del documento.
+	// @ Parametros:
+	// dedonde -> pedido, albaran o factura.
+	// «Sin guardar» con minúscula: la grafía que escribe la pantalla al editar y que comprueban sus tres pantallas
+	$estados = array('Guardado', 'Sin guardar', 'Procesado');
+	$options = '';
+	foreach ($estados as $estado) {
+		$options .= '<option value="' . $estado . '">' . $estado . '</option>';
+	}
+	$html = ' <div>
+            <label>Nuevo estado: </label>
+            <select id="Nuevo_estado_documentos" class="estados">
+                <option value=""></option>'
+		. $options .
+		'
+            </select>
+            <button class="btn btn-primary" onclick="cambiarEstadoDocumentos(' . "'" . $dedonde . "'" . ')">Cambiar</button>
+            <p id="avisoCambioEstado" class="text-danger" hidden>Elige el nuevo estado.</p>
+            </div>';
+	return $html;
+}
+
+function htmlPreguntaTemporales($ClaseVentas, $dedonde, $temporales)
+{
+	// @ Objetivo:
+	// La pregunta antes de cambiar el estado de documentos que se están editando, con su botón para cambiarlo igualmente.
+	// @ Parametros:
+	// 	$ClaseVentas -> La clase de ventas que monta el aviso.
+	// 	$dedonde -> (string) pedido, albaran o factura.
+	// 	$temporales -> (array) Los documentos con un temporal abierto.
+	// @ Devolvemos:
+	// 	(string) El html de la pregunta.
+	$html = $ClaseVentas->montarAdvertencia('warning', 'Se están editando (tienen un temporal abierto): ' . implode(', ', $temporales) . '. ¿Cambiar también su estado?', 'OK')
+		. '<button type="button" class="btn btn-primary" onclick="cambiarEstadoDocumentos(' . "'" . $dedonde . "'" . ', 1)">Cambiar igualmente</button> '
+		. '<button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>';
+	return $html;
+}
+
+function htmlAvisoBajasRepetir($ClaseVentas, $bajas, $idTemporal)
+{
+	// @ Objetivo:
+	// El aviso de los productos de baja que entran desactivados al repetir un pedido, con el botón que abre el pedido.
+	// @ Parametros:
+	// 	$ClaseVentas -> La clase de ventas que monta el aviso.
+	// 	$bajas -> (array) Los nombres de los productos de baja.
+	// 	$idTemporal -> (int) El temporal del pedido repetido.
+	// @ Devolvemos:
+	// 	(string) El html del aviso.
+	$nombres = array();
+	foreach ($bajas as $baja) {
+		$nombres[] = htmlspecialchars($baja);
+	}
+	$html = $ClaseVentas->montarAdvertencia('warning', 'Estos productos están dados de baja y se han copiado desactivados:<br/>' . implode('<br/>', $nombres), 'OK')
+		. '<a class="btn btn-primary" href="./pedido.php?tActual=' . intval($idTemporal) . '">Abrir el pedido</a>';
+	return $html;
+}
+
+function productosParaRepetirPedido($lineas, $idCliente, $BDTpv)
+{
+	// @ Objetivo:
+	// Los productos de un pedido que se repite: de cada línea activa, solo el producto y las unidades, buscado para el
+	// cliente como al añadirlo a mano, con su precio vigente —la tarifa del cliente o el PVP—. Un producto de baja entra
+	// eliminado.
+	// @ Parametros:
+	// 	$lineas -> (array) Las líneas del pedido, de ProductosPedido().
+	// 	$idCliente -> (int) El cliente del pedido.
+	// @ Devolvemos:
+	// 	(array) 'productos', las líneas del temporal; 'bajas', los nombres de los productos de baja.
+	$respuesta = array('productos' => array(), 'bajas' => array());
+	foreach ($lineas as $linea) {
+		if ($linea['estadoLinea'] !== 'Activo') {
+			continue;
+		}
+		$buscado = BuscarProductos('idArticulo', 'a.idArticulo', $linea['idArticulo'], $BDTpv, $idCliente);
+		if (!isset($buscado['datos'][0])) {
+			continue;
+		}
+		$datos = $buscado['datos'][0];
+		// El precio de la tarifa del cliente, si la tiene; si no, el PVP
+		$precioCiva = floatval($datos['pvpCiva']);
+		$pvpSiva = floatval($datos['pvpSiva']);
+		if ($datos['pvpCivaCLI'] !== null) {
+			$precioCiva = floatval($datos['pvpCivaCLI']);
+			$pvpSiva = floatval($datos['pvpSivaCLI']);
+		}
+		$estado = 'Activo';
+		if ($datos['estado'] === 'Baja') {
+			$estado = 'Eliminado';
+			$respuesta['bajas'][] = $datos['articulo_name'];
+		}
+		$respuesta['productos'][] = array(
+			'NumalbCli' => 0,
+			'Numpedcli' => 0,
+			'ccodbar' => $datos['codBarras'],
+			'cdetalle' => $datos['articulo_name'],
+			'cref' => $datos['crefTienda'],
+			'estadoLinea' => $estado,
+			'idArticulo' => $datos['idArticulo'],
+			'idpedcli' => 0,
+			'iva' => $datos['iva'],
+			'ncant' => $linea['nunidades'],
+			'nfila' => count($respuesta['productos']) + 1,
+			'nunidades' => $linea['nunidades'],
+			'precioCiva' => number_format($precioCiva, 2, '.', ''),
+			'pvpSiva' => number_format($pvpSiva, 2, '.', ''),
+			'importe' => number_format($pvpSiva * floatval($linea['nunidades']), 2, '.', '')
+		);
+	}
 	return $respuesta;
 }

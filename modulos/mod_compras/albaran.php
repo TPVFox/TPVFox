@@ -313,6 +313,7 @@ $estilos = array(
     'readonly'       => '',
     'styleNo'        => 'style="display:none;"',
     'pro_readonly'   => '',
+    'pro_eventos'    => ' onkeydown="controlEventos(event)"', // Las cajas del proveedor buscan con Enter, salvo en ver
     'pro_styleNo'    => '',
     'btn_guardar'    => '',
     'btn_cancelar'   => '',
@@ -330,6 +331,7 @@ if (isset($_GET['id']) || isset($_GET['tActual'])) {
 
 }
 if ($accion === 'ver') {
+    $estilos['pro_eventos'] = '';
     $estilos['readonly'] = ' readonly';
     $estilos['styleNo'] = ' style="display:none;"';
     $estilos['input_factur'] = ' readonly';
@@ -396,8 +398,8 @@ if ($idDocumentoTemporal === 0) {
     <script src="<?php echo $HostNombre; ?>/controllers/global.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/js/AccionesDirectas.js?v=1.3.1.171"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/funciones.js?v=1.3.1.171"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=1.3.1.171"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <?php
     include_once $URLCom . '/modulos/mod_menu/menu.php';
     ?>
@@ -430,7 +432,25 @@ if ($idDocumentoTemporal === 0) {
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <?php
             echo '<h3 class="text-center">' . $titulo . '</h3>';
-
+            // Botones avanzar y retroceder, como en la factura: solo al ver un albarán
+            if ($idDocumento > 0 && $accion != "editar") {
+                $numeroAlbaran = isset($datosDocumento['Numalbpro']) ? intval($datosDocumento['Numalbpro']) : 0;
+                $botones = '';
+                if ($numeroAlbaran > 0) {
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, 0, 'anterior', 'Albarán Anterior', 'glyphicon-step-backward');
+                    $botones .= ' Global ';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, 0, 'siguiente', 'Albarán Siguiente', 'glyphicon-step-forward');
+                    $botones .= ' |';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, 'anterior', 'Albarán Anterior de este proveedor', 'glyphicon-backward');
+                    $botones .= ' Proveedor ';
+                    $botones .= enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, 'siguiente', 'Albarán Siguiente de este proveedor', 'glyphicon-forward');
+                }
+                if ($botones !== '') {
+                    echo '<div class="text-center" style="margin-top:6px;"><div style="display:inline-block;">'
+                        . $botones
+                        . '</div></div>';
+                }
+            }
             ?>
 
             <div class="col-md-12">
@@ -509,11 +529,11 @@ if ($idDocumentoTemporal === 0) {
                         <?php
                         echo '<div class="col-md-2">
                                                 <input type="text" id="id_proveedor" name="id_proveedor" data-obj= "cajaIdProveedor" value="'
-                            . $idProveedor . '" ' . $estilos['pro_readonly'] . ' size="2" onkeydown="controlEventos(event)" placeholder="id">
+                            . $idProveedor . '" ' . $estilos['pro_readonly'] . ' size="2"' . $estilos['pro_eventos'] . ' placeholder="id">
                                             </div>';
                         echo '<div class="col-md-10">
                                                 <input type="text" id="Proveedor" name="Proveedor" data-obj= "cajaProveedor" '
-                            . 'placeholder="Nombre de proveedor (Alt+P)" onkeydown="controlEventos(event)" value="'
+                            . 'placeholder="Nombre de proveedor (Alt+P)"' . $estilos['pro_eventos'] . ' value="'
                             . htmlspecialchars((string) $nombreProveedor, ENT_QUOTES) . '" ' . $estilos['pro_readonly'] . ' size="60" accesskey="P" />'
                             . ' <a id="buscar" ' . $estilos['pro_styleNo'] . ' class="btn glyphicon glyphicon-search buscar"'
                             . ' onclick="buscarProveedor(' . "'" . $dedonde . "'" . ',Proveedor.value)"></a>

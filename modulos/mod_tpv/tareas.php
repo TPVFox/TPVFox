@@ -73,19 +73,49 @@ switch ($pulsado) {
 
     case 'ImprimirTicketCerrados';
         // Ahora debería imprimir el ticket cerrado.
-        $id                 = $_POST['idTicketst'];
-        $ticket = $CTickets->obtenerUnTicket($id);
-
-        $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
-        $ruta_impresora = $configuracion['impresora_ticket'];
-        if (ComprobarImpresoraTickets($ruta_impresora) === true) {;
-            include 'tareas/impresoraTicket.php';
+        // Con el permiso de imprimir de la lista o del ticket cobrado, las dos pantallas que lo piden
+        if ($ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ListaTickets.php')) != 1
+            && $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => 'ticketCobrado.php')) != 1) {
+            $respuesta = array('error' => $CTickets->montarAdvertencia('warning', 'No tiene permiso para imprimir tickets.', 'OK'));
         } else {
-            $respuesta['error_impresora'] = ' no existe la impresora asignada, hay un error';
+            $id                 = $_POST['idTicketst'];
+            $ticket = $CTickets->obtenerUnTicket($id);
+
+            $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
+            $ruta_impresora = $configuracion['impresora_ticket'];
+            if (ComprobarImpresoraTickets($ruta_impresora) === true) {;
+                include 'tareas/impresoraTicket.php';
+            } else {
+                $respuesta['error_impresora'] = ' no existe la impresora asignada, hay un error';
+                // El aviso para la ventana de avisos de la pantalla
+                $respuesta['aviso'] = $CTickets->montarAdvertencia('danger', 'No existe la impresora asignada.', 'OK');
+            }
+            // Pendiente de realizar.
+            $respuesta['idTicketST'] = $id;
+            $respuesta['datosImpresion'] = $datosImpresion;
         }
-        // Pendiente de realizar.
-        $respuesta['idTicketST'] = $id;
-        $respuesta['datosImpresion'] = $datosImpresion;
+        break;
+
+    case 'pdfTicketCerrado':
+        // El ticket cobrado en PDF, con la forma del ticket de papel, con el permiso de imprimir de su pantalla
+        $respuesta = array();
+        $vista = isset($_POST['vista']) ? $_POST['vista'] : '';
+        $id = isset($_POST['idTicketst']) ? intval($_POST['idTicketst']) : 0;
+        if (!in_array($vista, array('ListaTickets.php', 'ticketCobrado.php'), true)
+            || $ClasePermisos->getAccion('imprimir', array('modulo' => 'mod_tpv', 'vista' => $vista)) != 1) {
+            $respuesta['error'] = $CTickets->montarAdvertencia('warning', 'No tiene permiso para imprimir tickets.', 'OK');
+        } else {
+            $ticket = $CTickets->obtenerUnTicket($id);
+            if (isset($ticket['error']) || !isset($ticket['cabecera'])) {
+                $respuesta['error'] = $CTickets->montarAdvertencia('warning', motivoTicketNoLeido($ticket), 'OK');
+            } else {
+                $datosImpresion = $CTickets->prepararParaImprimirTicket($ticket);
+                include_once $URLCom . '/lib/tcpdf/tcpdf.php';
+                $nombre = 'ticket' . $id . '.pdf';
+                pdfTicket($datosImpresion, $RutaServidor . $rutatmp . '/' . $nombre);
+                $respuesta['ruta'] = $rutatmp . '/' . $nombre;
+            }
+        }
         break;
 
     case 'ObtenerRefTiendaWeb';
@@ -141,48 +171,14 @@ switch ($pulsado) {
     case 'abririncidencia':
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
         $CIncidencia = new ClaseIncidencia($BDTpv);
-        $dedonde = $_POST['dedonde'];
-        $configuracion = $_POST['configuracion'];
-        $idReal = 0;
-        if (isset($_POST['idReal'])) {
-            $idReal = $_POST['idReal'];
-        }
-        $tipo = "mod_tpv";
-        $numInicidencia = 0;
-        $datos = array(
-            'vista' => $dedonde,
-            'idReal' => $idReal
-        );
-        $datos = json_encode($datos);
-
-        $estado = "No resuelto";
-        $html = $CIncidencia->htmlModalIncidencia($datos, $dedonde, $configuracion, $estado, $numIncidencia);
-        $respuesta['html'] = $html;
-        $respuesta['datos'] = $datos;
+        // La ventana de incidencia, con el origen de este módulo
+        $respuesta = $CIncidencia->abrirDesde('mod_tpv', $_POST, $ClasePermisos);
         break;
 
     case 'nuevaIncidencia':
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
         $CIncidencia = new ClaseIncidencia($BDTpv);
-        $fecha = $_POST['fecha'];
-        $datos = $_POST['datos'];
-        $estado = $_POST['estado'];
-        $mensaje = $_POST['mensaje'];
-        $numInicidencia = 0;
-        $usuarioSelect = 0;
-        $dedonde = "mod_tpv";
-        if (isset($_POST['usuarioSelec'])) {
-            $usuarioSelect = $_POST['usuarioSelec'];
-        }
-        if ($usuarioSelect > 0) {
-            $datos = json_decode($datos);
-            $datos->usuarioSelec = $usuarioSelect;
-            $datos = json_encode($datos);
-        }
-        if ($mensaje) {
-            $nuevo = $CIncidencia->addIncidencia($dedonde, $datos, $mensaje, $estado, $numInicidencia);
-            $respuesta = $nuevo;
-        }
+        $respuesta = $CIncidencia->guardarDesde('mod_tpv', $_POST, $ClasePermisos);
         break;
     case 'cambiarClienteTicketGuardado':
         $modCliente = $CTickets->modificarClienteTicket($_POST['id_ticketst'], $_POST['idCliente']);

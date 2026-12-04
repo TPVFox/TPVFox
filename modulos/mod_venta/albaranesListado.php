@@ -111,6 +111,9 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
                 if ($ClasePermisos->getAccion("CambiarEstadoAlbaran") == 1) {
                     echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'cambiarEstado' . "','" . 'albaran' . "'" . ')">Cambiar estado</button>';
                 }
+                if ($ClasePermisos->getAccion("ImprimirTicket") == 1) {
+                    echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'imprimirTicket' . "','" . 'albaran' . "'" . ')">Imprimir ticket</button>';
+                }
                 ?>
                 <div class="col-md-12">
                     <h4 class="text-center"> Albaranes Abiertos</h4>
@@ -217,6 +220,11 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
                                             $onclick = " onclick='imprimir(" . $albaran['id'] . ',"albaran",' . json_encode($_SESSION['tiendaTpv']) . ")'";
                                             echo '<a title="Imprimir albarán" class="glyphicon glyphicon-print" ' . $onclick . '></a>';
                                         }
+                                        // Enviar por correo al cliente, si tiene correo y hay permiso
+                                        if ($ClasePermisos->getAccion("EnviarEmail") == 1 && !empty($albaran['email'])) {
+                                            echo ' <a title="Enviar por correo a ' . htmlspecialchars($albaran['email'], ENT_QUOTES) . '" class="glyphicon glyphicon-envelope"'
+                                                . " onclick='formularioEnvioEmail(" . intval($albaran['id']) . ', "albaran")\'></a>';
+                                        }
                                         if (isset($ClasePermisos) && $ClasePermisos->getAccion("Crear", $mod_vista) && $albaran['estado'] != 'Procesado') { ?>
                                             <form class="formFactura" method="POST" action="factura.php" style="display:inline;">
                                                 <input type="hidden" name="action" value="crearDesdeAlbaranes">
@@ -239,6 +247,10 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_venta');
             </div>
         </div>
     </div>
+    <?php // Incluimos paginas modales
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
+    include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+    ?>
 </body>
 <script>
     document.querySelectorAll('.submit-link').forEach(link => {

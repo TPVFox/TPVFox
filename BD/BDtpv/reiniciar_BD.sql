@@ -60,6 +60,7 @@ TRUNCATE stocksRegularizacion;
 TRUNCATE importar_virtuemart_tickets;
 # Reiniciar modulo incidencias
 TRUNCATE modulo_incidencia;
+TRUNCATE modulo_incidenciat;
 
 # Reiniciar modulo etiquetado
 TRUNCATE modulo_etiquetado;

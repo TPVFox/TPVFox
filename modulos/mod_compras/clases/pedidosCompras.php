@@ -277,7 +277,7 @@ class PedidosCompras extends ClaseCompras
                 $values[] = '(' . $id . ', ' . $prod['idArticulo'] . ', '
                     . "'" . $prod['cref'] . "'" . ', '
                     . "'" . $refProveedor . "'" .
-                    ', "' . $codBarras . '", "' . $prod['cdetalle'] . '", ' . $prod['ncant']
+                    ', "' . $codBarras . '", "' . $this->db->real_escape_string($prod['cdetalle']) . '", ' . $prod['ncant']
                     . ', "' . $prod['nunidades'] . '", "' . $prod['ultimoCoste'] . '", '
                     . $prod['iva'] . ', ' . $i . ', "' . $prod['estado'] . '")';
                 $i++;
@@ -672,6 +672,23 @@ class PedidosCompras extends ClaseCompras
                     'No existen productos para el recalculo de precios!'
                 )
             );
+        } else {
+            // Y que alguno esté activo: sin líneas activas el pedido quedaría guardado sin líneas.
+            $hayActivos = false;
+            foreach (json_decode($pedidoTemporal['Productos']) as $producto) {
+                if ($producto->estado === 'Activo') {
+                    $hayActivos = true;
+                }
+            }
+            if ($hayActivos === false) {
+                array_push(
+                    $errores,
+                    $this->montarAdvertencia(
+                        'warning',
+                        'El pedido no tiene productos activos: no se guarda.'
+                    )
+                );
+            }
         }
         if (count($errores) == 0) {
             // Solo continuo si no hay errores.
@@ -783,6 +800,16 @@ class PedidosCompras extends ClaseCompras
                         }
                     }
                 }
+            }
+            // Si ninguna de las dos ramas guardó, se avisa: el estado no casa con el temporal.
+            if (!isset($respuesta['id_guardo']) && !isset($respuesta['modPedido']) && count($errores) == 0) {
+                array_push(
+                    $errores,
+                    $this->montarAdvertencia(
+                        'warning',
+                        'No se ha guardado: el estado del pedido no casa con su temporal.'
+                    )
+                );
             }
         }
         if (count($errores) > 0) {

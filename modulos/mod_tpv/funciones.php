@@ -776,7 +776,8 @@ function ComprobarImpresoraTickets($ruta_impresora)
     //   boreano-> true (correcto) , false (no la encuentra)
     $respuesta = false;
     if (preg_match('/^\//', $ruta_impresora)) {
-        if (shell_exec('ls ' . escapeshellarg($ruta_impresora))) {
+        // La impresora es un fichero, como /dev/usb/lp0: se comprueba con PHP, sin órdenes del sistema
+        if (file_exists($ruta_impresora)) {
             $respuesta = true;
         }
     } else {
@@ -1340,4 +1341,138 @@ function actualizarXML($xml, $datos)
     }
 
     return $xml;
+}
+
+function pdfTicket($datosImpresion, $fichero)
+{
+    // @ Objetivo:
+    // Escribir un ticket en PDF con la forma del ticket de papel, para guardarlo o enviarlo.
+    // Imita lo que tareas/impresoraTicket.php manda a la impresora: 42 columnas de letra de ancho fijo en un rollo
+    // de 80 mm, cada parte con su tamaño, centrado hasta el total y a la derecha el total y el pago.
+    // Es una sola página, con el alto que pidan sus líneas.
+    // @ Parametros:
+    // 	$datosImpresion -> (array) El ticket preparado con prepararParaImprimirTicket().
+    // 	$fichero -> (string) Dónde se escribe el PDF.
+    // Se pinta una vez para medir el alto y otra en una página de ese alto.
+    $medida = pdfTicketPagina(2000);
+    pdfTicketPintar($medida, $datosImpresion);
+    $alto = ceil($medida->GetY()) + 4;
+    $pdf = pdfTicketPagina($alto);
+    pdfTicketPintar($pdf, $datosImpresion);
+    $pdf->Output($fichero, 'F');
+}
+
+function pdfTicketPagina($alto)
+{
+    // @ Objetivo:
+    // Una página de 80 mm de ancho y el alto dado, sin cabecera ni pie, con 4 mm de margen.
+    // @ Parametros:
+    //     $alto -> (int) Los milímetros de alto.
+    // @ Devolvemos:
+    //     (TCPDF) La página.
+    $pdf = new TCPDF('P', 'mm', array(80, $alto), true, 'UTF-8', false);
+    $pdf->setPrintHeader(false);
+    $pdf->setPrintFooter(false);
+    $pdf->SetMargins(4, 4, 4);
+    $pdf->setCellPaddings(0, 0, 0, 0);
+    $pdf->SetAutoPageBreak(false);
+    $pdf->AddPage();
+    return $pdf;
+}
+
+function pdfTicketPintar($pdf, $datosImpresion)
+{
+    // @ Objetivo:
+    // Pintar el ticket en el PDF como lo imprime la impresora.
+    // @ Parametros:
+    //     $pdf -> (TCPDF) La página.
+    //     $datosImpresion -> (array) El ticket preparado con prepararParaImprimirTicket().
+    $columnas = 42;
+    // Los puntos de la letra para que quepan las 42 columnas en los 72 mm útiles
+    $base = 72 / ($columnas * 0.6) / 0.3528;
+    // La tienda, a cuádruple ancho y doble alto, partida por palabras para que el nombre quepa entero
+    pdfTicketTexto($pdf, $datosImpresion['cabecera1'], $base, 4, 2, 'C', true);
+    pdfTicketTexto($pdf, $datosImpresion['cabecera1-datos'], $base, 1, 1, 'C');
+    pdfTicketTexto($pdf, $datosImpresion['cabecera2'], $base, 2, 1, 'C');
+    pdfTicketTexto($pdf, $datosImpresion['cabecera2-datos'], $base, 1, 1, 'C');
+    pdfTicketTexto($pdf, $datosImpresion['body'], $base, 1, 1, 'C');
+    pdfTicketTexto($pdf, $datosImpresion['pie-datos'], $base, 1, 1, 'C');
+    // El total: «Total:» con la letra normal y el importe a doble ancho y alto, a la derecha
+    $pdf->setFontStretching(100);
+    $html = '<span style="font-family:dejavusansmono;font-size:' . $base . 'pt">Total:</span>'
+        . '<span style="font-family:dejavusansmono;font-size:' . ($base * 2) . 'pt">'
+        . htmlspecialchars($datosImpresion['pie-total'], ENT_QUOTES, 'UTF-8') . '€</span>';
+    $pdf->writeHTMLCell(0, 0, '', '', $html, 0, 1, false, true, 'R');
+    $pdf->Ln(2);
+    pdfTicketTexto($pdf, 'Forma pago:' . $datosImpresion['pie-formaPago'] . '  - Entregado:' . $datosImpresion['pie-entregado']
+        . "\nCambio:" . $datosImpresion['pie-cambio'], $base, 1, 1, 'R');
+    pdfTicketTexto($pdf, $datosImpresion['pie-datos2'], $base, 1, 1, 'C');
+}
+
+function pdfTicketTexto($pdf, $texto, $base, $ancho, $alto, $alineacion, $porPalabras = false)
+{
+    // @ Objetivo:
+    // Escribir un texto del ticket con el tamaño de la impresora: $ancho y $alto como setTextSize().
+    // Cada línea se parte cada tantos caracteres como quepan, como hace la impresora, o por palabras.
+    // @ Parametros:
+    //     $pdf -> (TCPDF) La página.
+    //     $texto -> (string) El texto, con sus saltos de línea.
+    //     $base -> (float) Los puntos de la letra de tamaño 1.
+    //     $ancho, $alto -> (int) El tamaño de la impresora.
+    //     $alineacion -> (string) L, C o R.
+    //     $porPalabras -> (bool) Partir por palabras en lugar de por caracteres.
+    $columnas = intdiv(42, $ancho);
+    $pdf->SetFont('dejavusansmono', '', $base * $alto);
+    $pdf->setFontStretching(100 * $ancho / $alto);
+    $altoLinea = $base * $alto * 0.3528 * 1.15;
+    foreach (explode("\n", rtrim($texto, "\n")) as $linea) {
+        if ($porPalabras) {
+            // Por palabras, contando letras y no bytes; una palabra más larga que la línea, partida
+            $trozos = array();
+            $actual = '';
+            foreach (explode(' ', $linea) as $palabra) {
+                $conPalabra = ($actual === '') ? $palabra : $actual . ' ' . $palabra;
+                if (mb_strlen($conPalabra) <= $columnas) {
+                    $actual = $conPalabra;
+                } else {
+                    if ($actual !== '') {
+                        $trozos[] = $actual;
+                    }
+                    $partes = mb_str_split($palabra, $columnas);
+                    $actual = array_pop($partes);
+                    $trozos = array_merge($trozos, $partes);
+                }
+            }
+            $trozos[] = $actual;
+        } else {
+            $trozos = ($linea === '') ? array('') : mb_str_split($linea, $columnas);
+        }
+        foreach ($trozos as $trozo) {
+            $pdf->Cell(0, $altoLinea, $trozo, 0, 1, $alineacion);
+        }
+    }
+}
+
+function motivoTicketNoLeido($ticket)
+{
+    // @ Objetivo:
+    // Decir por qué no se puede usar un ticket leído con obtenerUnTicket(): el que no existe, sin cabecera, no se
+    // encuentra; el que existe y se leyó con error, con los mensajes de la lectura.
+    // @ Parametros:
+    //     $ticket -> (array) Lo que devuelve obtenerUnTicket().
+    // @ Devolvemos:
+    //     (string) El motivo.
+    $respuesta = 'No se encuentra el ticket.';
+    if (isset($ticket['cabecera'])) {
+        $mensajes = array();
+        foreach ($ticket['error'] ?? array() as $error) {
+            if (isset($error['mensaje'])) {
+                $mensajes[] = $error['mensaje'];
+            } elseif (isset($error['error']['mensaje'])) {
+                $mensajes[] = $error['error']['mensaje'];
+            }
+        }
+        $respuesta = 'El ticket no se pudo leer: ' . implode(' ', $mensajes);
+    }
+    return $respuesta;
 }

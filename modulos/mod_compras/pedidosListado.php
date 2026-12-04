@@ -81,7 +81,7 @@ if (count($pedidosDef) == 0) {
 
 <head>
     <?php include_once $URLCom . '/head.php'; ?>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/funciones.js?v=1.3.1.171"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_compras/js/AccionesDirectas.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js?v=1.3.1.171"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js?v=1.3.1.171"></script>
@@ -108,6 +108,7 @@ if (count($pedidosDef) == 0) {
             <?php
             if ($ClasePermisos->getAccion("Crear") == 1) {
                 echo '<a class="btn btn-default" href="./pedido.php">Añadir</a>';
+                echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Repetir' . "','" . 'pedido' . "'" . ')">Repetir</button>';
             }
             if ($ClasePermisos->getAccion("Ver") == 1) {
                 echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Ver' . "','" . 'pedido' . "'" . ')">Ver</button>';

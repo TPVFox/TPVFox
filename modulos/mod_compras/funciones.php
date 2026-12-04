@@ -178,6 +178,26 @@ function enlaceFlechaFactura($CFac, $numeroFactura, $idProveedor, $tipo, $titulo
     return $html;
 }
 
+function enlaceFlechaAlbaran($CAlb, $numeroAlbaran, $idProveedor, $tipo, $titulo, $icono)
+{
+    // @ Objetivo:
+    // El enlace de una flecha del albarán: al anterior o al siguiente por su número, de todos o de un proveedor,
+    // enlazado con el identificador del albarán hallado. Como enlaceFlechaFactura().
+    // @ Devolvemos:
+    // (string) El html del enlace, o vacío si no hay albarán al que ir.
+    $html = '';
+    $numero = $CAlb->getAlbaranAnteriorSiguiente($numeroAlbaran, $idProveedor, $tipo);
+    if (!is_array($numero) && intval($numero) > 0) {
+        $albaran = $CAlb->buscarAlbaranNumero(intval($numero));
+        if (isset($albaran['id'])) {
+            $html = ' <a class="nohistory" href="albaran.php?id=' . intval($albaran['id'])
+                . '&accion=ver" title="' . $titulo . '">'
+                . '<span class="glyphicon ' . $icono . '"></span></a> ';
+        }
+    }
+    return $html;
+}
+
 function textoParaJs($texto)
 {
     // @ Objetivo:
@@ -274,6 +294,11 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     //@ Parametros
     // $solo_lectura = No es obligatorio, y si vienes es readonly
     $respuesta = array('html' => '');
+    // Las cajas de la linea lanzan sus acciones solo si se pueden editar: en solo lectura (ver) solo se ven
+    $eventos = ' onkeydown="controlEventos(event)" onBlur="controlEventos(event)" ';
+    if ($solo_lectura !== '') {
+        $eventos = '';
+    }
     if (!is_array($producto)) {
         // Comprobamos si product es objeto lo convertimos en array.
         $producto = (array)$producto;
@@ -318,8 +343,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         // Ademas se tiene que obtener numdocumento, ya que pudieron ser añadido los productos
         // con un adjunto.
         $html_coste  = '<input type="text" id="ultimo_coste_' . $producto['nfila']
-            . '" data-obj="ultimo_coste" onkeydown="controlEventos(event)"'
-            . ' name="ultimo[]" onBlur="controlEventos(event)" value="' . $coste . '" ' . $solo_lectura . ' size="4">';
+            . '" data-obj="ultimo_coste"' . $eventos
+            . ' name="ultimo[]" value="' . $coste . '" ' . $solo_lectura . ' size="4">';
 
         // Ahora montamos td de numDoc
         $numeroDoc = '';
@@ -344,8 +369,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         // Al ser un pedido permitimos editar la descripcion
         $html_descripcion = '<td><input id="Descripcion_Fila_'
             . $producto['nfila'] . '" type="text" data-obj="Descripcion_Fila" '
-            . 'name="descripcion[]" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size=40  onkeydown="controlEventos(event)" '
-            . 'onBlur="controlEventos(event)"' . $solo_lectura . '></td>';
+            . 'name="descripcion[]" value="' . htmlspecialchars((string) $producto['cdetalle'], ENT_QUOTES) . '" size=40 ' . $eventos
+            . $solo_lectura . '></td>';
     }
     // ================== Montamos td de referencia de filaProveedor ========================
     // Montamos td de referencia proveedor,
@@ -372,8 +397,8 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     }
     $filaProveedor = '<td><input id="Proveedor_Fila_'
         . $producto['nfila'] . '" type="text" data-obj="Proveedor_Fila" '
-        . 'name="proveedor_fila[]" ' . $ref_prov . ' size="7"  onkeydown="controlEventos(event)" '
-        . 'onBlur="controlEventos(event)"' . $solo_lectura . '>' . $btn_ref_prov;
+        . 'name="proveedor_fila[]" ' . $ref_prov . ' size="7" ' . $eventos
+        . $solo_lectura . '>' . $btn_ref_prov;
     $filaProveedor .= '</td>';
     // =================  FIN de montar td de referencia de filaProveedor  ==============================
 
@@ -388,8 +413,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         . '" type="text" data-obj="Unidad_Fila"  '
         . ' pattern="[-+]?[0-9]*[.]?[0-9]+" name="unidad[]" placeholder="unidad"'
         . ' size="4"  value="' . $cant . '" ' . $solo_lectura . ' '
-        . $estadoInput . ' onkeydown="controlEventos(event)" '
-        . ' onBlur="controlEventos(event)"/></td>'
+        . $estadoInput . $eventos . '/></td>'
         . '<td class="pvp">' . $html_coste . '</td>'
         . '<td class="tipoiva">' . $producto['iva'] . '%</td>'
         . '<td  id="N' . $producto['nfila'] . '_Importe" class="importe" >'
@@ -993,7 +1017,8 @@ function incidenciasAdjuntas($id, $dedonde, $BDTpv, $vista)
 {
     include_once('../mod_incidencias/clases/ClaseIncidencia.php');
     $Cindicencia = new ClaseIncidencia($BDTpv);
-    $incidenciasAdjuntas = $Cindicencia->incidenciasAdjuntas($id, $dedonde, $vista);
+    // Las del documento y las de los documentos de los que viene
+    $incidenciasAdjuntas = $Cindicencia->incidenciasDelDocumento($id, $dedonde, $vista);
     if (isset($incidenciasAdjuntas['error'])) {
         $respuesta['error'] = $incidenciasAdjuntas['error'];
         $respuesta['consulta'] = $incidenciasAdjuntas['consulta'];
@@ -1005,27 +1030,185 @@ function incidenciasAdjuntas($id, $dedonde, $BDTpv, $vista)
 
 function modalIncidenciasAdjuntas($datos)
 {
-    $html = "";
-    foreach ($datos as $dato) {
-        // Lo que viene de la incidencia se pinta como texto
-        foreach ($dato as $campo => $valor) {
-            $dato[$campo] = htmlspecialchars((string) $valor, ENT_QUOTES);
+    // Las incidencias del documento, una fila por incidencia: la forma, de la clase de incidencias
+    include_once __DIR__ . '/../mod_incidencias/clases/ClaseIncidencia.php';
+    return (new ClaseIncidencia(null))->htmlAdjuntas($datos);
+}
+
+function productosParaRepetirPedido($lineas, $idProveedor, $BDTpv)
+{
+    // @ Objetivo:
+    // Los productos de un pedido que se repite: de cada línea activa, solo el producto y las unidades, buscado para el
+    // proveedor como al añadirlo a mano, con su coste vigente. Un producto de baja entra eliminado.
+    // @ Parametros:
+    //  $lineas -> (array) Las líneas del pedido, de ProductosPedido().
+    //  $idProveedor -> (int) El proveedor del pedido.
+    // @ Devolvemos:
+    //  (array) 'productos', las líneas del temporal; 'bajas', los nombres de los productos de baja.
+    $respuesta = array('productos' => array(), 'bajas' => array());
+    foreach ($lineas as $linea) {
+        if ($linea['estadoLinea'] !== 'Activo') {
+            continue;
         }
-        $html .= <<<EOD
-<div class="col-md-12"><h4>Incidencia:</h4><div class="col-md-6"><label>Fecha:</label>
-<input type="date" name="inci_fecha" id="inci_fecha" value="$dato[fecha_creacion]" readonly=""></div>
-<div class="col-md-6"><label>Dedonde:</label>
-<input type="text" name="inci_dedonde" id="inci_dedonde" value="$dato[dedonde]" readonly=""></div></div>
-<div class="col-md-12"><div class="col-md-6"><label>Estado:</label>
-<input type="text" name="estado" id="estado" value="$dato[estado]" readonly=""></div>
-<div class="col-md-6"><label>Usuario:</label>
-<input type="text" name="usuario" id="usuario" value="$dato[id_usuario]" readonly=""></div></div>
-<div class="col-md-12"><div class="col-md-6"><label>Datos:</label>
-<textarea rows="4" cols="20" readonly> $dato[datos]</textarea></div>
-<div class="col-md-6"><label>Mensaje:</label>
-<textarea rows="4" cols="20" readonly> $dato[mensaje]</textarea>
-</div></div>
-EOD;
+        $buscado = BuscarProductos('', 'a.idArticulo', 'idArticulo', $linea['idArticulo'], $BDTpv, $idProveedor);
+        if (!isset($buscado['datos'][0])) {
+            continue;
+        }
+        $datos = $buscado['datos'][0];
+        // El coste del proveedor; si no lo tiene, el último coste del artículo, como al añadirlo a mano
+        $coste = floatval($datos['coste']);
+        if ($coste == 0) {
+            $coste = floatval($datos['ultimoCoste']);
+        }
+        $estado = 'Activo';
+        if ($datos['estadoTabla'] === 'Baja') {
+            $estado = 'Eliminado';
+            $respuesta['bajas'][] = $datos['articulo_name'];
+        }
+        $respuesta['productos'][] = array(
+            'idArticulo' => $datos['idArticulo'],
+            'cref' => $datos['crefTienda'],
+            'ref_prov' => $datos['ref_prov'],
+            'ccodbar' => $datos['codBarras'],
+            'cdetalle' => $datos['articulo_name'],
+            'iva' => $datos['iva'],
+            'nunidades' => $linea['nunidades'],
+            'ncant' => $linea['nunidades'],
+            'estado' => $estado,
+            'nfila' => count($respuesta['productos']) + 1,
+            'ultimoCoste' => $coste,
+            'importe' => $coste * floatval($linea['nunidades'])
+        );
     }
+    return $respuesta;
+}
+
+function modalSelectEstadoPedidos()
+{
+    // @Objetivo:
+    // La ventana de «Cambiar estado» del listado de pedidos, como la de los albaranes: sirve para reparar un estado que
+    // un proceso dejó mal, así que ofrece todos los estados que pone el programa a un pedido.
+    $estados = estadosPedidoCompras();
+    $options = '';
+    foreach ($estados as $estado) {
+        $options .= '<option value="' . $estado . '">' . $estado . '</option>';
+    }
+    $html = ' <div>
+            <label>Nuevo estado para pedidos: </label>
+            <select id="Nuevo_estado_pedidos" class="estados">
+                <option value=""></option>'
+        . $options .
+        '
+            </select>
+            <button class="btn btn-primary" onclick="cambiarEstadoVariosPedidos()">Cambiar</button>
+            </div>';
+    return $html;
+}
+
+function estadosPedidoCompras()
+{
+    // @ Objetivo:
+    // Los estados que el programa pone a un pedido de proveedor: los que ofrece y admite «Cambiar estado».
+    // @ Devolvemos:
+    // (array) Los estados.
+    return array('Guardado', 'Sin Guardar', 'Facturado');
+}
+
+function pedidosConTemporal($CPed, $ids)
+{
+    // @ Objetivo:
+    // Los pedidos marcados que se están editando (tienen un temporal abierto), para preguntar antes de cambiar su estado.
+    // @ Parametros:
+    // $CPed -> La clase de pedidos de compras.
+    // $ids -> (array) Los pedidos marcados.
+    // @ Devolvemos:
+    // (array) 'temporales' con los pedidos que tienen temporal, o 'error' con el aviso si no se pudo comprobar.
+    $respuesta = array('temporales' => array());
+    foreach ($ids as $id) {
+        if (!isset($respuesta['error'])) {
+            $temporales = $CPed->TodosTemporal($id);
+            if (isset($temporales['error'])) {
+                // El detalle de la base, al registro; al usuario, el aviso
+                error_log('mod_compras pedidosConTemporal: ' . json_encode($temporales['error']));
+                $respuesta = array('error' => $CPed->montarAdvertencia('danger', 'No se pudo comprobar si el pedido ' . $id . ' se está editando. No se ha cambiado nada.', 'OK'));
+            } elseif (count($temporales) > 0) {
+                $respuesta['temporales'][] = $id;
+            }
+        }
+    }
+    return $respuesta;
+}
+
+function cambiarEstadoPedidos($CPed, $ids, $estado)
+{
+    // @ Objetivo:
+    // Cambiar el estado de los pedidos marcados, todos o ninguno: dentro de una transacción (un punto de guardado
+    // si ya hay una abierta); si uno falla, se deshace el lote.
+    // @ Parametros:
+    // $CPed -> La clase de pedidos de compras.
+    // $ids -> (array) Los pedidos marcados.
+    // $estado -> (string) El estado que se pone.
+    // @ Devolvemos:
+    // (array) Vacío, o 'error' con el aviso del pedido que falló.
+    $respuesta = array();
+    $dentro = (int) (new DB($CPed->db))->pquery('SELECT @@in_transaction')->fetch_row()[0] === 1;
+    if ($dentro) {
+        $CPed->db->savepoint('estado_pedidos');
+    } else {
+        $CPed->db->begin_transaction();
+    }
+    foreach ($ids as $id) {
+        if (!isset($respuesta['error'])) {
+            $modEstado = $CPed->modEstadoPedido($id, $estado);
+            if (isset($modEstado['error'])) {
+                // El detalle de la base, al registro; al usuario, el aviso
+                error_log('mod_compras cambiarEstadoPedidos: ' . json_encode($modEstado['error']));
+                $respuesta['error'] = $CPed->montarAdvertencia('danger', 'No se pudo cambiar el estado del pedido ' . $id . '. No se ha cambiado ninguno.', 'OK');
+            }
+        }
+    }
+    if ($dentro && !isset($respuesta['error'])) {
+        $CPed->db->release_savepoint('estado_pedidos');
+    } elseif ($dentro) {
+        (new DB($CPed->db))->execute('ROLLBACK TO SAVEPOINT estado_pedidos');
+    } elseif (!isset($respuesta['error'])) {
+        $CPed->db->commit();
+    } else {
+        $CPed->db->rollback();
+    }
+    return $respuesta;
+}
+
+function htmlPreguntaTemporales($ClaseCompras, $temporales)
+{
+    // @ Objetivo:
+    // La pregunta antes de cambiar el estado de pedidos que se están editando, con su botón para cambiarlo igualmente.
+    // @ Parametros:
+    // $ClaseCompras -> La clase de compras que monta el aviso.
+    // $temporales -> (array) Los pedidos con un temporal abierto.
+    // @ Devolvemos:
+    // (string) El html de la pregunta.
+    $html = $ClaseCompras->montarAdvertencia('warning', 'Se están editando (tienen un temporal abierto): ' . implode(', ', $temporales) . '. ¿Cambiar también su estado?', 'OK')
+        . '<button type="button" class="btn btn-primary" onclick="cambiarEstadoVariosPedidos(1)">Cambiar igualmente</button> '
+        . '<button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>';
+    return $html;
+}
+
+function htmlAvisoBajasRepetir($ClaseCompras, $bajas, $idTemporal)
+{
+    // @ Objetivo:
+    // El aviso de los productos de baja que entran desactivados al repetir un pedido, con el botón que abre el pedido.
+    // @ Parametros:
+    // $ClaseCompras -> La clase de compras que monta el aviso.
+    // $bajas -> (array) Los nombres de los productos de baja.
+    // $idTemporal -> (int) El temporal del pedido repetido.
+    // @ Devolvemos:
+    // (string) El html del aviso.
+    $nombres = array();
+    foreach ($bajas as $baja) {
+        $nombres[] = htmlspecialchars($baja);
+    }
+    $html = $ClaseCompras->montarAdvertencia('warning', 'Estos productos están dados de baja y se han copiado desactivados:<br/>' . implode('<br/>', $nombres), 'OK')
+        . '<a class="btn btn-primary" href="./pedido.php?tActual=' . intval($idTemporal) . '">Abrir el pedido</a>';
     return $html;
 }

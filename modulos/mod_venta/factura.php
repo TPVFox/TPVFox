@@ -125,6 +125,21 @@ if ($idTemporal == 0 && $idFactura == 0) {
 if ($idTemporal > 0 && $accion == '') {
     // Temporal
     $datosFactura = $CFac->buscarDatosTemporal($idTemporal);
+    if (!isset($datosFactura['id'])) {
+        // El temporal ya no existe (se canceló o lo borró otro): se avisa y la pantalla queda vacía y para ver.
+        $errores[] = $CFac->montarAdvertencia(
+            'warning',
+            'El temporal ' . intval($idTemporal) . ' ya no existe. <a href="facturasListado.php">Volver al listado</a>'
+        );
+        unset($datosFactura);
+        $idTemporal = 0;
+        $datosCliente = array(
+            'idClientes' => '',
+            'Nombre'     => '',
+            'formasVenci' => '{"vencimiento":"0"}'
+        );
+        $productos = array();
+    }
     if (isset($datosFactura['Numfaccli'])) {
         $idFactura = $datosFactura['Numfaccli'];
     }
@@ -327,6 +342,11 @@ $html_adjuntos = $pAdjuntos['html'];
 $display = '';
 $readonly = '';
 $readonly_cliente = '';
+// Las cajas del cliente buscan con Enter, salvo en ver: con la búsqueda se volvía a poder añadir productos
+$eventos_cliente = ' onkeydown="controlEventos(event)"';
+if ($accion == 'ver') {
+    $eventos_cliente = '';
+}
 if ($accion == 'ver') {
     $display = 'style="display:none"';
     $readonly = 'readonly';
@@ -379,7 +399,7 @@ if ($datosCliente['idClientes'] > 0) {
     <script src="<?php echo $HostNombre; ?>/modulos/mod_venta/js/AccionesDirectas.js?v=<?php echo filemtime(__DIR__ . '/js/AccionesDirectas.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_incidencias/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_incidencias/funciones.js'); ?>"></script>
     <script type="text/javascript">
         // Esta variable global la necesita para montar la lineas.
         // En configuracion podemos definir SI / NO
@@ -471,17 +491,23 @@ if ($datosCliente['idClientes'] > 0) {
 
                 $botones = '';
                 if ($idFactura != $primeraF) {
-                    // Botón retroceder (más pequeño)
-                    $botones .= '<a class="nohistory" href="factura.php?id='
-                        . ($idFactura - 1) . '&accion=ver" title="Factura Anterior">'
-                        . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+                    // Botón retroceder (más pequeño): la anterior que existe, como las del cliente
+                    $anteriorF = $CFac->getFacturaAnteriorSiguiente($idFactura, 0, 'anterior');
+                    if (!is_array($anteriorF) && $anteriorF > 0) {
+                        $botones .= '<a class="nohistory" href="factura.php?id='
+                            . $anteriorF . '&accion=ver" title="Factura Anterior">'
+                            . '<span class="glyphicon glyphicon-step-backward"></span></a> ';
+                    }
                 }
                 $botones .= ' Global ';
                 if ($idFactura != $ultimaF) {
-                    // Botón avanzar (más pequeño)
-                    $botones .= '<a class="nohistory" href="./factura.php?id='
-                        . ($idFactura + 1) . '&accion=ver" title="Factura Siguiente">'
-                        . '<span class="glyphicon glyphicon-step-forward"></span></a>';
+                    // Botón avanzar (más pequeño): la siguiente que existe, como las del cliente
+                    $siguienteF = $CFac->getFacturaAnteriorSiguiente($idFactura, 0, 'siguiente');
+                    if (!is_array($siguienteF) && $siguienteF > 0) {
+                        $botones .= '<a class="nohistory" href="./factura.php?id='
+                            . $siguienteF . '&accion=ver" title="Factura Siguiente">'
+                            . '<span class="glyphicon glyphicon-step-forward"></span></a>';
+                    }
                 }
                 $botones .= ' |';
                 if ($idFactura != $primeraP) {
@@ -577,8 +603,8 @@ if ($datosCliente['idClientes'] > 0) {
                     </div>
                     <div class="form-group">
                         <label>Cliente:</label>
-                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2" onkeydown="controlEventos(event)" placeholder='id'>
-                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente" onkeydown="controlEventos(event)" value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
+                        <input type="text" id="id_cliente" name="id_cliente" data-obj="cajaIdCliente" <?php echo $readonly_cliente; ?> value="<?php echo $datosCliente['idClientes']; ?>" size="2"<?php echo $eventos_cliente; ?> placeholder='id'>
+                        <input type="text" id="Cliente" name="Cliente" data-obj="cajaCliente" placeholder="Nombre de cliente"<?php echo $eventos_cliente; ?> value="<?php echo $datosCliente['Nombre']; ?>" <?php echo $readonly_cliente; ?> size="60">
                         <?php if ($readonly_cliente == '') { ?>
                             <a id="buscar" class="glyphicon glyphicon-search buscar" onclick="buscarClientes('factura')"></a>
                         <?php } ?>
@@ -630,10 +656,8 @@ if ($datosCliente['idClientes'] > 0) {
                     <tbody>
                         <?php
                         if (isset($productos)) {
-                            foreach (array_reverse($productos) as $producto) {
-                                $html = htmlLineaProductos($producto, "factura", $accion);
-                                echo $html;
-                            }
+                            // Las líneas, con la cabecera de cada albarán
+                            echo htmlLineasFactura($productos, $adjuntos, $accion);
                         }
                         ?>
                     </tbody>
