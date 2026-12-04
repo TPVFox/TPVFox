@@ -33,6 +33,13 @@ if ($accion === 'editar' && !(($enCreacion && $puedeCrear) || ($enConteo && $pue
     $accion = 'ver';
 }
 $editar = $accion === 'editar';
+// Las incidencias de la hoja: si no tiene ninguna, no hay botón, como en el albarán
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+$incidenciasHoja = false;
+if ($hoja !== null) {
+    $datosIncidencias = (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento((int) $hoja['id'], 'mod_producto', 'hoja');
+    $incidenciasHoja = !isset($datosIncidencias['error']) && count($datosIncidencias) > 0;
+}
 $anadir = $editar && $enCreacion;
 $contar = $editar && $enConteo;
 // Las familias, en el árbol que usa el filtro del listado de productos.
@@ -69,7 +76,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
 </head>
 
 <body>
@@ -86,6 +93,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
             <div class="col-md-12">
                 <div class="col-md-8">
                     <?php echo $Controler->getHtmlLinkVolver('Volver'); ?>
+                    <?php if ($incidenciasHoja) { ?>
+                        <button type="button" class="btn btn-info" onclick="abrirIncidenciasHojaConteo(<?php echo (int) $hoja['id']; ?>)">Incidencias adjuntas</button>
+                    <?php } ?>
                     <?php if ($contar) { ?>
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>

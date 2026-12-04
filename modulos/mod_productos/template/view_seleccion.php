@@ -2,7 +2,7 @@
 <html>
 <head>
     <?php include_once $URLCom . '/head.php'; ?>
-    <script src="<?= $HostNombre ?>/modulos/mod_producto/funciones.js"></script>
+    <script src="<?= $HostNombre ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
     <script src="<?= $HostNombre ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
     <script src="<?= $HostNombre ?>/lib/js/tpvfoxSinExport.js"></script>
 </head>

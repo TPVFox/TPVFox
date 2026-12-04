@@ -1379,6 +1379,24 @@ function peticionHojaConteo(parametros, alTerminar) {
 	});
 }
 
+function abrirIncidenciasHojaConteo(id) {
+	// @ Objetivo: ver las incidencias de una hoja de conteo, como las del albarán
+	console.log('Hoja de conteo: incidencias adjuntas');
+	$.ajax({
+		data: { pulsado: 'abrirIncidenciasAdjuntas', id: id },
+		url: 'tareas.php',
+		type: 'post',
+		success: function (response) {
+			var resultado = JSON.parse(response);
+			if (resultado.error) {
+				alert(resultado.consulta);
+				return;
+			}
+			abrirModal('Listado de incidencias', resultado.html);
+		}
+	});
+}
+
 function crearHojaConteo() {
 	// @ Objetivo: crear una hoja de conteo con los productos seleccionados del listado, y abrirla
 	peticionHojaConteo({ pulsado: 'crearHojaConteo' }, function (resultado) {

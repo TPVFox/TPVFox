@@ -60,7 +60,7 @@ if ($verAjustes) {
         var checkID = [];
     </script>
     <!-- Cargamos fuciones de modulo. -->
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
 </head>

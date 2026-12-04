@@ -42,6 +42,18 @@ $respuesta = array();
 
 switch ($pulsado) {
 
+    case 'abrirIncidenciasAdjuntas':
+        // Las incidencias de una hoja de conteo: las del conteo y las de cada diferencia aplicada
+        include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+        $datosIncidencia = (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento((int) $_POST['id'], 'mod_producto', 'hoja');
+        if (isset($datosIncidencia['error'])) {
+            $respuesta['error'] = $datosIncidencia['error'];
+            $respuesta['consulta'] = $datosIncidencia['consulta'];
+        } else {
+            $respuesta['html'] = (new ClaseIncidencia(null))->htmlAdjuntas($datosIncidencia);
+        }
+        break;
+
     case 'idExiste':
 
         $idNuevo = json_decode($_POST['id']);
