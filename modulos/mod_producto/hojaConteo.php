@@ -257,8 +257,8 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                 <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
                                 <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
                                 <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
-                                <tr><td>Faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
-                                <tr><td>Sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
+                                <tr><td>Unidades que faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
+                                <tr><td>Unidades que sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
                             </tbody>
                         </table>
                 </div>
