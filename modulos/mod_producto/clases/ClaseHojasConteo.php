@@ -1090,6 +1090,9 @@ class ClaseHojasConteo extends TFModelo
             return array('motivo' => 'No existe ese producto de una hoja de conteo.');
         }
         $linea = $filas['datos'][0];
+        if ((int) $linea['idTienda'] !== (int) $idTienda) {
+            return array('motivo' => 'Ese producto es de una hoja de otra tienda.');
+        }
         if ($linea['estadoHoja'] !== self::HOJA_CONTADA || $linea['estado'] !== K_STOCKREGULARIZACION_ESTADO_CONTADO) {
             return array('motivo' => 'Solo se aplica un producto contado de una hoja contada.');
         }
