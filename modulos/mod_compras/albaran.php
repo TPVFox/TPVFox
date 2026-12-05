@@ -454,7 +454,11 @@ if ($idDocumentoTemporal === 0) {
             ?>
 
             <?php if ($accion !== 'ver' && isset($incidencias['datos']) && count($incidencias['datos']) > 0) { ?>
-                <div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>
+                <?php if ($estado === 'Sin Guardar') { ?>
+                    <div class="alert alert-warning">Este albarán documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos.</div>
+                <?php } else { ?>
+                    <div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>
+                <?php } ?>
             <?php } ?>
             <div class="col-md-12">
                 <div class="col-md-8">
