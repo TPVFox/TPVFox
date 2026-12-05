@@ -1086,7 +1086,10 @@ function preguntaCeros(idPedido){
             if (!resultado.productos || resultado.productos.length === 0) {
                 return;
             }
-            var html = '<p>¿Algún producto de peso ha llegado a 0? Se cuenta sin contar.</p>'
+            var html = '<p>Este pedido lleva productos de peso. ¿Se ha terminado alguno en la tienda, sin que quede nada?</p>'
+                + '<p>Marca los que se hayan terminado: se crea una hoja de conteo con ellos contados a 0, sin tener que contarlos,'
+                + ' y, si tienes el permiso de regularizar, su stock pasa a 0 al momento. Los que no marques no cambian.</p>'
+                + '<p>Si no se ha terminado ninguno, pulsa «Ninguno».</p>'
                 + '<table class="table table-condensed"><thead><tr><th></th><th>Producto</th><th>Stock del programa</th></tr></thead><tbody>';
             for (var i = 0; i < resultado.productos.length; i++) {
                 var producto = resultado.productos[i];
@@ -1094,9 +1097,9 @@ function preguntaCeros(idPedido){
                     + '<td>' + producto.nombre + '</td><td>' + producto.stock + '</td></tr>';
             }
             html += '</tbody></table>'
-                + '<button class="btn btn-primary" onclick="crearHojaDeCeros(' + idPedido + ')">Crear la hoja</button> '
+                + '<button class="btn btn-primary" onclick="crearHojaDeCeros(' + idPedido + ')">Crear la hoja con los marcados a 0</button> '
                 + '<button class="btn btn-default" onclick="cerrarPopUp()">Ninguno</button>';
-            abrirModal('Productos de peso a 0', html);
+            abrirModal('Productos de peso que se han terminado', html);
         }
     });
 }
