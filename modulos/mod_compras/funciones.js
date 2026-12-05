@@ -1160,7 +1160,20 @@ function crearHojaDeCeros(idPedido){
             if (resultado.error) {
                 abrirModal('Productos de peso a 0', resultado.error);
             } else {
-                cerrarPopUp();
+                // La ventana dice qué ha pasado: la hoja creada con su enlace y si el stock ha cambiado
+                var idHoja = parseInt(resultado.id, 10) || 0;
+                var html = '';
+                if (idHoja > 0) {
+                    var aplicados = parseInt(resultado.aplicados, 10) || 0;
+                    html = '<p>Se ha creado la hoja nº ' + idHoja + '. <a href="../mod_producto/hojaConteo.php?id=' + idHoja + '&accion=ver">Ver la hoja</a></p>'
+                        + (aplicados > 0
+                            ? '<p>El stock de ' + aplicados + ' producto(s) ha pasado a 0.</p>'
+                            : '<p>No se ha cambiado el stock: lo aplica quien tenga permiso para regularizar.</p>');
+                } else {
+                    html = '<p>No se ha creado ninguna hoja: esos productos ya tenían una hoja de 0 de este pedido o un aplicado abierto.</p>';
+                }
+                html += '<button class="btn btn-default" onclick="cerrarPopUp()">Cerrar</button>';
+                abrirModal('Productos de peso a 0', html);
             }
         },
         error      : function () {
