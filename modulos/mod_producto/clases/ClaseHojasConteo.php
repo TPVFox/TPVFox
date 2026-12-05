@@ -325,6 +325,27 @@ class ClaseHojasConteo extends TFModelo
         return $causas;
     }
 
+    public function temporalDelAplicado($id)
+    {
+        // @ Objetivo
+        // El albarán temporal sin guardar en el que está un aplicado documentado, para que la lista lo diga y lo enlace.
+        // null si no está en ninguno: no se documentó, o se quitó su línea o el temporal.
+        $filas = $this->consulta('SELECT idArticulo, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ?', array((int) $id));
+        if (empty($filas['datos'])) {
+            return null;
+        }
+        $fila = $filas['datos'][0];
+        if (!$this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
+            return null;
+        }
+        $modulo = $fila['tipoTemporal'] === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas';
+        return array(
+            'tipo' => $modulo,
+            'id' => (int) $fila['idTemporal'],
+            'enlace' => '../' . ($modulo === 'compras' ? 'mod_compras' : 'mod_venta') . '/albaran.php?tActual=' . (int) $fila['idTemporal'],
+        );
+    }
+
     private function enTemporal($idTemporal, $tipo, $idArticulo)
     {
         // @ Objetivo

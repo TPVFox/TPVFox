@@ -182,9 +182,12 @@ if ($verAjustes) {
                         <?php
                         if (isset($Productos)) {
                             foreach ($Productos as $producto) {
+                                // Un aplicado documentado en un albarán temporal sin guardar: se dice cuál y se enlaza; no se
+                                // marca ni se anula, lo que documenta es guardar ese albarán
+                                $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
                         ?>
                                 <tr>
-                                    <td><?php if ($puedeDocumentarAplicado && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
+                                    <td><?php if ($puedeDocumentarAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
                                         <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
                                     <?php } ?></td>
                                     <td><?php echo $producto['id']; ?></td>
@@ -195,11 +198,14 @@ if ($verAjustes) {
                                     <td><?php echo number_format($producto['stockFinal'], 2); ?></td>
                                     <td><?php echo $producto['idUsuario']; ?></td>
                                     <td><?php echo $producto['idAlbaran']; ?></td>
-                                    <td><?php echo $producto['estado']; ?></td>
+                                    <td><?php echo $producto['estado']; ?>
+                                        <?php if ($enTemporal !== null) { ?>
+                                            <br>En el albarán temporal nº <a href="<?php echo $enTemporal['enlace']; ?>"><?php echo $enTemporal['id']; ?></a> de <?php echo $enTemporal['tipo']; ?>, sin guardar
+                                        <?php } ?></td>
                                     <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
                                     <td><?php echo (int) $producto['dias']; ?></td>
                                     <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button>
-                                        <?php if ($puedeAnularAplicado && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
+                                        <?php if ($puedeAnularAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
                                             <button type="button" class="btn btn-sm btn-warning"
                                                 onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
                                         <?php } ?>
