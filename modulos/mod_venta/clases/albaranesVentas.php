@@ -133,6 +133,8 @@ class AlbaranesVentas extends ClaseVentas
                 }
             }
         }
+        // El número del albarán, nuevo o modificado: documentar los aplicados de un conteo lo apunta en su incidencia
+        $respuesta['id'] = $id;
         if (count($errores) > 0) {
             // Devolvemos los errores.
             $respuesta['errores'] = $errores;
