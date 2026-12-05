@@ -1114,7 +1114,7 @@ class ClaseHojasConteo extends TFModelo
             return array('motivo' => 'Falta el motivo del aplicado.');
         }
         $filas = $this->consulta(
-            'SELECT r.*, h.estado AS estadoHoja, a.articulo_name FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            'SELECT r.*, h.estado AS estadoHoja, h.fechaInicio AS inicioHoja, h.fechaFinal AS finHoja, a.articulo_name FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
             . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ? FOR UPDATE',
             array((int) $idLinea)
         );
@@ -1139,7 +1139,35 @@ class ClaseHojasConteo extends TFModelo
         if (count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda, true)) > 0) {
             return array('motivo' => 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
         }
+        if ($this->movimientoDuranteElConteo($linea['idArticulo'], $idTienda, $linea['inicioHoja'], $linea['finHoja'])) {
+            return array('motivo' => 'Durante el conteo hubo un movimiento de este producto: cuéntalo otro día.');
+        }
         return array('linea' => $linea, 'diferencia' => $diferencia);
+    }
+
+    private function movimientoDuranteElConteo($idArticulo, $idTienda, $inicio, $fin)
+    {
+        // @ Objetivo
+        // Saber si el producto tuvo un movimiento —un ticket, un albarán de venta o uno de compra— entre la hora de
+        // inicio y la de fin de la hoja: la diferencia del conteo lo contaría dos veces. Un albarán de compra cuenta
+        // también si se guardó en ese rato, aunque su fecha sea otra. Sin una de las dos horas no hay nada que comprobar.
+        // @ Devolvemos
+        //      true si lo hubo.
+        if (empty($inicio) || empty($fin)) {
+            return false;
+        }
+        $filas = $this->consulta(
+            '(SELECT 1 FROM ticketst t JOIN ticketslinea l ON l.idticketst = t.id'
+            . " WHERE l.idArticulo = ? AND l.estadoLinea = 'Activo' AND t.idTienda = ? AND t.Fecha BETWEEN ? AND ?)"
+            . ' UNION ALL (SELECT 1 FROM albclit c JOIN albclilinea l ON l.idalbcli = c.id'
+            . ' WHERE l.idArticulo = ? AND c.idTienda = ? AND c.Fecha BETWEEN ? AND ?)'
+            . ' UNION ALL (SELECT 1 FROM albprot a JOIN albprolinea l ON l.idalbpro = a.id'
+            . ' WHERE l.idArticulo = ? AND a.idTienda = ? AND (a.Fecha BETWEEN ? AND ? OR a.fechaModificacion BETWEEN ? AND ?))'
+            . ' LIMIT 1',
+            array((int) $idArticulo, (int) $idTienda, $inicio, $fin, (int) $idArticulo, (int) $idTienda, $inicio, $fin,
+                (int) $idArticulo, (int) $idTienda, $inicio, $fin, $inicio, $fin)
+        );
+        return !empty($filas['datos']);
     }
 
     private function escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)
