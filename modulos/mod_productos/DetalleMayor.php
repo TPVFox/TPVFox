@@ -50,6 +50,8 @@ $movimientos  = $CArticulo->calculaMayor($datos);
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 $CHojas = new ClaseHojasConteo();
 $conteos = $CHojas->conteosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final);
+// Los aplicados abiertos sí mueven el stock: van entre los movimientos, como uno más.
+$movimientos = movimientosConAplicados($movimientos, $CHojas->aplicadosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final));
 $siguienteConteo = 0;
 $verConteos = !isset($_GET['verConteos']) || $_GET['verConteos'] !== '0';
 
@@ -212,11 +214,17 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 if ($mes == 0) {
                                     $mes =  Date("m", strtotime($movimiento['fecha']));
                                 }
-                                if ($movimiento['precioentrada'] !== 0) {
-                                    $precio_coste_civa = $movimiento['precioentrada'] + ($movimiento['precioentrada'] * $producto['iva']) / 100;
+                                if ($movimiento['tipodoc'] === 'A') {
+                                    // Un aplicado no tiene precio: mueve unidades, no importes
+                                    $movimiento['compras'] = 0;
+                                    $movimiento['ventas'] = 0;
+                                } else {
+                                    if ($movimiento['precioentrada'] !== 0) {
+                                        $precio_coste_civa = $movimiento['precioentrada'] + ($movimiento['precioentrada'] * $producto['iva']) / 100;
+                                    }
+                                    $movimiento['compras'] = $movimiento['entrega'] * $precio_coste_civa;
+                                    $movimiento['ventas'] = $movimiento['salida'] * $movimiento['preciosalida'];
                                 }
-                                $movimiento['compras'] = $movimiento['entrega'] * $precio_coste_civa;
-                                $movimiento['ventas'] = $movimiento['salida'] * $movimiento['preciosalida'];
 
 
 
@@ -257,7 +265,17 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                     array_push($datosMesEs, $movimiento);
                                 }
 
-                                if ($movimiento['tipodoc'] === 'C') {
+                                if ($movimiento['tipodoc'] === 'A') {
+                                    // Un aplicado abierto: entra o sale lo que queda de su diferencia
+                                    $tipo_doc = 'mod_producto/ListaArticulosRegularizacion.php?ajustes=1';
+                                    if ($movimiento['entrega'] > 0) {
+                                        $td_entrada = '<td>' . number_format(round($movimiento['entrega'], $e), $e) . '</td>';
+                                        $stock += $movimiento['entrega'];
+                                    } else {
+                                        $td_salida = '<td>' . number_format(round($movimiento['salida'], $e), $e) . '</td>';
+                                        $stock -= $movimiento['salida'];
+                                    }
+                                } elseif ($movimiento['tipodoc'] === 'C') {
                                     // Entonces es una entrada
                                     $tipo_doc   = 'mod_compras/albaran.php?id=' . $movimiento['numid'] . '&accion=ver';
                                     $td_entrada = '<td>' . number_format(round($movimiento['entrega'], $e), $e) . '</td>';

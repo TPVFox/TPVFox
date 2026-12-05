@@ -1376,9 +1376,10 @@ class ClaseHojasConteo extends TFModelo
                 $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array($idArticulo, (int) $idTienda));
                 $stockHoy = empty($stock['datos']) ? 0.0 : (float) $stock['datos'][0]['stockOn'];
                 $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado)'
-                    . ' VALUES (?, ?, ?, NOW(), ?, 0, ?, ?, ?, ?)',
-                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, $stockHoy, 0 - $stockHoy, K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado, porQue)'
+                    . ' VALUES (?, ?, ?, NOW(), ?, 0, ?, ?, ?, ?, ?)',
+                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, $stockHoy, 0 - $stockHoy, K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO,
+                        'Llegó a 0 al hacer el pedido nº ' . (int) $idPedido)
                 );
                 if ($linea === false) {
                     return false;
@@ -1522,27 +1523,36 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Los conteos de un producto para su mayor, entre las dos fechas y por su hora: los productos contados
-        // de las hojas contadas de la tienda, en la hora de fin del conteo, y los ajustes antiguos activos
-        // —las regularizaciones de la ficha, sin hoja—, en su fecha. Solo se enseñan: no entran en las cuentas.
+        // de las hojas contadas de la tienda, en la hora de fin del conteo. Solo se enseñan: no entran en las cuentas.
+        // Los aplicados, que sí mueven el stock, los da aplicadosDelProducto.
         // @ Devolvemos
-        //      array de filas: idHoja (vacío en un ajuste), tipo, fecha, contado, stockHoja —el del programa al
-        //      contar— y diferencia.
+        //      array de filas: idHoja, tipo, fecha, contado, stockHoja —el del programa al contar— y diferencia.
         $filas = $this->consulta(
             'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockActual AS stockHoja,'
-            . ' r.stockFinal - r.stockActual AS diferencia, r.id AS orden'
+            . ' r.stockFinal - r.stockActual AS diferencia'
             . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
             . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
             . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
-            . ' UNION ALL'
-            . ' SELECT NULL, ?, r.fechaRegularizacion, r.stockFinal, r.stockActual, r.stockFinal - r.stockActual, r.id'
-            . ' FROM stocksRegularizacion r'
-            . ' WHERE r.idArticulo = ? AND r.idTienda = ? AND r.idstocksRegularizaciont IS NULL AND r.estado = ?'
-            . ' AND DATE(r.fechaRegularizacion) >= ? AND DATE(r.fechaRegularizacion) <= ?'
-            . ' ORDER BY fecha, orden',
-            array(
-                (int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal,
-                'Ajuste', (int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal,
-            )
+            . ' ORDER BY h.fechaFinal, r.id',
+            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function aplicadosDelProducto($idArticulo, $idTienda, $fechaInicial, $fechaFinal)
+    {
+        // @ Objetivo
+        // Los aplicados abiertos de un producto para su mayor, entre las dos fechas y por su fecha: los mismos que
+        // suma la regeneración del stock (sumaAplicadosAbiertos), con lo que queda de cada uno. Un ajuste antiguo de
+        // la ficha también lo es, sin motivo. El documentado ya está en su albarán y el anulado del todo no mueve nada.
+        // @ Devolvemos
+        //      array de filas: id, fecha, cantidad —lo que queda, con su signo— y origen.
+        $filas = $this->consulta(
+            'SELECT id, fechaRegularizacion AS fecha, stockModif - anulado AS cantidad, origen FROM stocksRegularizacion'
+            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL'
+            . ' AND DATE(fechaRegularizacion) >= ? AND DATE(fechaRegularizacion) <= ?'
+            . ' ORDER BY fechaRegularizacion, id',
+            array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal)
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
     }

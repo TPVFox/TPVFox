@@ -1338,6 +1338,41 @@ function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
         . '</tr>';
 }
 
+function movimientosConAplicados($movimientos, $aplicados)
+{
+    // @ Objetivo
+    // Los movimientos del mayor con los aplicados abiertos del producto entre ellos, por su fecha: cada aplicado es
+    // un movimiento más («A»), con lo que queda de su diferencia en la entrada si suma o en la salida si resta, sin
+    // precio ni cliente. Como documento, «Aplicado»; como nombre, su motivo, o «Ajuste antiguo» sin él.
+    if (count($aplicados) === 0) {
+        return $movimientos;
+    }
+    $datos = isset($movimientos['datos']) ? $movimientos['datos'] : array();
+    foreach ($aplicados as $aplicado) {
+        $cantidad = (float) $aplicado['cantidad'];
+        $datos[] = array(
+            'fecha' => $aplicado['fecha'],
+            'entrega' => $cantidad > 0 ? $cantidad : 0,
+            'precioentrada' => 0,
+            'salida' => $cantidad < 0 ? 0 - $cantidad : 0,
+            'preciosalida' => 0,
+            'tipodoc' => 'A',
+            'serie' => '',
+            'numdocu' => 'Aplicado',
+            'numid' => $aplicado['id'],
+            'nombre' => $aplicado['origen'] === null || $aplicado['origen'] === '' ? 'Ajuste antiguo' : $aplicado['origen'],
+            'estadoCliente' => '',
+            'estado' => 'Abierto',
+        );
+    }
+    // A la misma hora, el aplicado va después del documento: usort no cambia el orden de los iguales.
+    usort($datos, function ($a, $b) {
+        return strcmp($a['fecha'], $b['fecha']);
+    });
+    $movimientos['datos'] = $datos;
+    return $movimientos;
+}
+
 function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $ver, $HostNombre)
 {
     // @ Objetivo
