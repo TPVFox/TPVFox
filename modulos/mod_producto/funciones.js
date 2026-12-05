@@ -1439,9 +1439,12 @@ function noQuedaHojaConteo(idLinea) {
 
 function guardarHojaConteo(idHoja, terminar) {
 	// @ Objetivo: guardar lo contado y la hora de fin; con «Dar por terminada», después terminarla
+	// Solo lo que esta persona ha cambiado desde que abrió la hoja: las cajas que no tocó se quedan como las dejó quien las contó
 	var contado = {};
 	$('.contadoHojaConteo').each(function () {
-		contado[$(this).data('linea')] = $(this).val();
+		if (this.value !== this.defaultValue) {
+			contado[$(this).data('linea')] = $(this).val();
+		}
 	});
 	var fechaFinal = String($('#fechaFinalHojaConteo').val() || '').replace('T', ' ');
 	peticionHojaConteo({ pulsado: 'guardarHojaConteo', id: idHoja, fechaFinal: fechaFinal, contado: contado }, function () {
