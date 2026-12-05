@@ -198,6 +198,7 @@
                 </form>
 
                 <!-- Tabla de productos -->
+                <div class="table-responsive">
                 <table class="table table-bordered table-hover tablaPrincipal">
                     <thead>
                         <tr>
@@ -317,6 +318,7 @@
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+                </div>
 
                 <?php if (empty($productos)): ?>
                     <p class="text-muted">No hay productos para mostrar. Use el buscador para filtrar.</p>

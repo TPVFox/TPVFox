@@ -161,6 +161,7 @@
                         <input type="text" id="stockon" size="5" name="stockon" readonly
                                data-obj="cajaStockOn"
                                value="<?= number_format($Producto['stocks']['stockOn'], 2, '.', '') ?>">
+                        <small class="help-block">Se cambia con un conteo o una regularización.</small>
                     </div>
                     <div class="col-md-12"><?= $htmlAplicados ?></div>
                 </div>
