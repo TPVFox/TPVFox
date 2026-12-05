@@ -539,13 +539,22 @@ class ClaseHojasConteo extends TFModelo
                 }
             }
         }
-        // 2. El albarán guardado de ese día, con su temporal si ya lo abrieron
+        // 2. El albarán guardado de ese día, con su temporal si ya lo abrieron. Como al modificarlo desde su pantalla:
+        // primero, que no esté facturado (solo se busca el «Guardado»); después, pasarlo a «Sin guardar», y al final, su
+        // temporal. Si no, la pantalla del albarán avisa de que el temporal y su albarán no cuadran.
         if ($elegido === null) {
             $guardado = $compras
-                ? $this->consulta('SELECT id FROM albprot WHERE idProveedor = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1', array((int) $idCausa, $dia, 'Guardado'))
-                : $this->consulta('SELECT id FROM albclit WHERE idCliente = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1', array((int) $idCausa, $dia, 'Guardado'));
+                ? $this->consulta('SELECT id FROM albprot WHERE idProveedor = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1 FOR UPDATE', array((int) $idCausa, $dia, 'Guardado'))
+                : $this->consulta('SELECT id FROM albclit WHERE idCliente = ? AND DATE(Fecha) = ? AND estado = ? ORDER BY id LIMIT 1 FOR UPDATE', array((int) $idCausa, $dia, 'Guardado'));
             if (!empty($guardado['datos'])) {
                 $idAlbaran = (int) $guardado['datos'][0]['id'];
+                // Compras escribe «Sin Guardar» y ventas «Sin guardar»: cada pantalla compara con el suyo
+                $sinGuardar = $compras
+                    ? $this->consultaDML('UPDATE albprot SET estado = ? WHERE id = ?', array('Sin Guardar', $idAlbaran))
+                    : $this->consultaDML('UPDATE albclit SET estado = ? WHERE id = ?', array('Sin guardar', $idAlbaran));
+                if ($sinGuardar === false) {
+                    return false;
+                }
                 $existente = $this->consulta('SELECT id, Productos FROM ' . $temporales . ' WHERE ' . $columnaNumero . ' = ? LIMIT 1', array($idAlbaran));
                 if (!empty($existente['datos'])) {
                     $elegido = $existente['datos'][0];
