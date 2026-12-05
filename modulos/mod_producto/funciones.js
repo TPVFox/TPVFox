@@ -1357,15 +1357,30 @@ function redirecionarMayor(idArticulo,adonde){
 // La hoja de conteo
 // ---------------------------------------------------------------------------
 
+var peticionHojaConteoEnCurso = false;
+
 function peticionHojaConteo(parametros, alTerminar) {
 	// @ Objetivo: enviar una orden de la hoja de conteo y, si va bien, seguir; si no, decir por qué
+	// Mientras una orden está en camino no se manda otra: un doble clic no repite el guardado
+	if (peticionHojaConteoEnCurso) {
+		console.log('Hoja de conteo: hay una orden en camino, se ignora ' + parametros.pulsado);
+		return;
+	}
+	peticionHojaConteoEnCurso = true;
 	console.log('Hoja de conteo: ' + parametros.pulsado);
 	$.ajax({
 		data: parametros,
 		url: 'tareas.php',
 		type: 'post',
 		success: function (response) {
-			var resultado = JSON.parse(response);
+			peticionHojaConteoEnCurso = false;
+			var resultado;
+			try {
+				resultado = JSON.parse(response);
+			} catch (e) {
+				$('#avisoHojaConteo').html('<div class="alert alert-danger">Respuesta no válida del servidor.</div>');
+				return;
+			}
 			if (!resultado.ok) {
 				$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');
 				$('#avisoHojaConteo .alert').text(resultado.motivo);
@@ -1374,6 +1389,7 @@ function peticionHojaConteo(parametros, alTerminar) {
 			alTerminar(resultado);
 		},
 		error: function () {
+			peticionHojaConteoEnCurso = false;
 			$('#avisoHojaConteo').html('<div class="alert alert-danger">No se pudo comunicar con el servidor.</div>');
 		}
 	});
@@ -1664,19 +1680,44 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja) {
 // La tarjeta guarda lo contado en cuanto se pulsa «Guardar y siguiente»; el stock y la hora los pone el servidor.
 // Deslizar a la izquierda salta el producto y a la derecha vuelve al anterior; ningún gesto guarda.
 
-var conteoMovil = { idHoja: 0, linea: null, vistos: [] };
+var conteoMovil = { idHoja: 0, linea: null, vistos: [], enCurso: false };
 
 function peticionConteoMovil(parametros, alTerminar) {
-	// @ Objetivo: enviar una orden de la tarjeta y entregar la respuesta; si no se puede comunicar, avisar
+	// @ Objetivo: enviar una orden de la tarjeta y entregar la respuesta; si no se puede comunicar o la respuesta no
+	// es válida, avisar. Mientras una orden de la tarjeta está en camino no se manda otra: un doble toque no guarda
+	// ni salta dos veces. La imagen es una ayuda aparte y no bloquea.
+	var esImagen = parametros.pulsado === 'imagenConteoMovil';
+	if (!esImagen) {
+		if (conteoMovil.enCurso) {
+			console.log('Conteo móvil: hay una orden en camino, se ignora ' + parametros.pulsado);
+			return;
+		}
+		conteoMovil.enCurso = true;
+	}
 	console.log('Conteo móvil: ' + parametros.pulsado);
 	$.ajax({
 		data: parametros,
 		url: 'tareas.php',
 		type: 'post',
 		success: function (response) {
-			alTerminar($.parseJSON(response));
+			if (!esImagen) {
+				conteoMovil.enCurso = false;
+			}
+			var respuesta;
+			try {
+				respuesta = $.parseJSON(response);
+			} catch (e) {
+				if (!esImagen) {
+					alert('Respuesta no válida del servidor. Lo ya guardado se conserva.');
+				}
+				return;
+			}
+			alTerminar(respuesta);
 		},
 		error: function () {
+			if (!esImagen) {
+				conteoMovil.enCurso = false;
+			}
 			alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
 		}
 	});

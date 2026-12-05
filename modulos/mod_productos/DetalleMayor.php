@@ -78,7 +78,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
         let fechaFin = '<?php echo $fecha_final; ?>';
     </script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/js/AccionesDirectas.js'); ?>"></script>
 
     <script type="text/javascript">
         // Declaramos variables globales

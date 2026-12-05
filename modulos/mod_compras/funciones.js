@@ -1040,6 +1040,9 @@ function contarPedido(idPedido, idTemporal){
             } else {
                 window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id;
             }
+        },
+        error      : function () {
+            abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
         }
     });
 }
@@ -1064,8 +1067,17 @@ function actualizarConteoPedido(idPedido, idTemporal, idHoja){
             } else {
                 window.location.href = '../mod_producto/hojaConteo.php?id=' + idHoja;
             }
+        },
+        error      : function () {
+            abrirModal('Actualizar el conteo', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
         }
     });
+}
+
+function escaparHtmlCeros(texto){
+    // @ Objetivo:
+    // Escribir como texto lo que viene de la base antes de meterlo en una ventana: un nombre con una etiqueta no se ejecuta.
+    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function preguntaCeros(idPedido){
@@ -1091,13 +1103,17 @@ function preguntaCeros(idPedido){
                 + '<table class="table table-condensed"><thead><tr><th></th><th>Producto</th><th>Stock del programa</th></tr></thead><tbody>';
             for (var i = 0; i < resultado.productos.length; i++) {
                 var producto = resultado.productos[i];
-                html += '<tr><td><input type="checkbox" class="productoA0" value="' + producto.idArticulo + '"></td>'
-                    + '<td>' + producto.nombre + '</td><td>' + producto.stock + '</td></tr>';
+                html += '<tr><td><input type="checkbox" class="productoA0" value="' + escaparHtmlCeros(producto.idArticulo) + '"></td>'
+                    + '<td>' + escaparHtmlCeros(producto.nombre) + '</td><td>' + escaparHtmlCeros(producto.stock) + '</td></tr>';
             }
             html += '</tbody></table>'
                 + '<button class="btn btn-primary" onclick="crearHojaDeCeros(' + idPedido + ')">Crear la hoja</button> '
                 + '<button class="btn btn-default" onclick="cerrarPopUp()">Ninguno</button>';
             abrirModal('Productos de peso que se han terminado', html);
+        },
+        error      : function () {
+            // La pregunta no condiciona el pedido, que ya está guardado: solo se deja constancia
+            console.log('No se pudo preguntar por los productos de peso a 0 del pedido ' + idPedido);
         }
     });
 }
@@ -1111,14 +1127,23 @@ function VerProductosA0(){
     });
 }
 
+// Los productos marcados en la pregunta de los productos a 0 y si hay una orden de crear la hoja en camino
+var productosA0 = [];
+var creandoHojaDeCeros = false;
+
 function crearHojaDeCeros(idPedido){
     // @ Objetivo:
     // Crear la hoja de los productos marcados como llegados a 0. Sin marcar ninguno, se cierra y no se crea nada.
+    // Mientras una orden está en camino no se manda otra: un doble clic no crea dos hojas.
+    if (creandoHojaDeCeros) {
+        return;
+    }
     VerProductosA0();
     if (productosA0.length === 0) {
         cerrarPopUp();
         return;
     }
+    creandoHojaDeCeros = true;
     var parametros = {
         "pulsado"   : 'hojaDeCeros',
         "idPedido"  : idPedido,
@@ -1130,12 +1155,17 @@ function crearHojaDeCeros(idPedido){
         url        : 'tareas.php',
         type       : 'post',
         success    :  function (response) {
+            creandoHojaDeCeros = false;
             var resultado =  $.parseJSON(response);
             if (resultado.error) {
                 abrirModal('Productos de peso a 0', resultado.error);
             } else {
                 cerrarPopUp();
             }
+        },
+        error      : function () {
+            creandoHojaDeCeros = false;
+            abrirModal('Productos de peso a 0', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
         }
     });
 }

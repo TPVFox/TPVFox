@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="<?= $HostNombre ?>/modulos/mod_productos/css/mod_productos.css">
     <script src="<?= $HostNombre ?>/lib/js/autocomplete.js"></script>
     <script src="<?= $HostNombre ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
-    <script src="<?= $HostNombre ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
+    <script src="<?= $HostNombre ?>/modulos/mod_producto/js/AccionesDirectas.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/js/AccionesDirectas.js'); ?>"></script>
     <script src="<?= $HostNombre ?>/controllers/global.js"></script>
     <script src="<?= $HostNombre ?>/lib/js/teclado.js"></script>
     <script>

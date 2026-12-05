@@ -950,14 +950,15 @@ class ClaseHojasConteo extends TFModelo
         });
     }
 
-    public function aplicadosAbiertos($idArticulo, $idTienda)
+    public function aplicadosAbiertos($idArticulo, $idTienda, $bloquear = false)
     {
         // @ Objetivo
         // Los aplicados abiertos de un producto en una tienda: las regularizaciones activas sin hoja, que
         // corrigieron el stock y todavía no se han resuelto. También los ajustes de antes, sin motivo.
+        // Con $bloquear, las filas quedan bloqueadas hasta el final de la transacción de quien llama.
         $filas = $this->consulta(
             'SELECT id, fechaRegularizacion, stockModif - anulado AS stockModif, origen, idConteo FROM stocksRegularizacion'
-            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL ORDER BY fechaRegularizacion',
+            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL ORDER BY fechaRegularizacion' . ($bloquear ? ' FOR UPDATE' : ''),
             array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
@@ -982,11 +983,12 @@ class ClaseHojasConteo extends TFModelo
         // Aplicar al stock un producto contado de una hoja contada: se suma la diferencia del conteo —contado
         // menos el stock al empezar— al stock de hoy, y queda un aplicado abierto con su motivo y su conteo.
         // Un producto tiene como mucho un aplicado abierto, y un conteo se aplica una vez.
-        $comprobado = $this->aplicable($idLinea, $origen, $idTienda);
-        if (isset($comprobado['motivo'])) {
-            return $this->rechazo($comprobado['motivo']);
-        }
-        return $this->enTransaccion(function () use ($comprobado, $origen, $idTienda, $idUsuario) {
+        // Se comprueba dentro de la transacción y con las filas bloqueadas: dos órdenes a la vez no aplican dos veces
+        return $this->enTransaccion(function () use ($idLinea, $origen, $idTienda, $idUsuario) {
+            $comprobado = $this->aplicable($idLinea, $origen, $idTienda);
+            if (isset($comprobado['motivo'])) {
+                return $this->rechazo($comprobado['motivo']);
+            }
             return $this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario) ? array('ok' => true) : false;
         });
     }
@@ -1004,19 +1006,21 @@ class ClaseHojasConteo extends TFModelo
         if (!in_array($origen, self::ORIGENES_APLICADO, true)) {
             return $this->rechazo('Falta el motivo del aplicado.');
         }
-        $aplicables = array();
-        $saltados = 0;
-        $saltadosPorMotivo = array();
-        foreach ($this->productos($id) as $producto) {
-            $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
-            if (isset($comprobado['motivo'])) {
-                $saltados++;
-                $saltadosPorMotivo[$comprobado['motivo']][] = $producto['articulo_name'];
-            } else {
-                $aplicables[] = $comprobado;
+        $productos = $this->productos($id);
+        return $this->enTransaccion(function () use ($productos, $origen, $idTienda, $idUsuario) {
+            // Se comprueba cada producto dentro de la transacción y con las filas bloqueadas
+            $aplicables = array();
+            $saltados = 0;
+            $saltadosPorMotivo = array();
+            foreach ($productos as $producto) {
+                $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
+                if (isset($comprobado['motivo'])) {
+                    $saltados++;
+                    $saltadosPorMotivo[$comprobado['motivo']][] = $producto['articulo_name'];
+                } else {
+                    $aplicables[] = $comprobado;
+                }
             }
-        }
-        return $this->enTransaccion(function () use ($aplicables, $saltados, $saltadosPorMotivo, $origen, $idTienda, $idUsuario) {
             foreach ($aplicables as $comprobado) {
                 if (!$this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)) {
                     return false;
@@ -1079,7 +1083,7 @@ class ClaseHojasConteo extends TFModelo
         }
         $filas = $this->consulta(
             'SELECT r.*, h.estado AS estadoHoja, a.articulo_name FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
-            . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ?',
+            . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ? FOR UPDATE',
             array((int) $idLinea)
         );
         if (empty($filas['datos'])) {
@@ -1093,11 +1097,11 @@ class ClaseHojasConteo extends TFModelo
         if (abs($diferencia) < 0.0005) {
             return array('motivo' => 'El producto no tiene diferencia que aplicar.');
         }
-        $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ?', array((int) $idLinea));
+        $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ? FOR UPDATE', array((int) $idLinea));
         if (!empty($yaAplicado['datos'])) {
             return array('motivo' => 'Ese conteo ya se aplicó.');
         }
-        if (count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda)) > 0) {
+        if (count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda, true)) > 0) {
             return array('motivo' => 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
         }
         return array('linea' => $linea, 'diferencia' => $diferencia);
@@ -1818,7 +1822,14 @@ class ClaseHojasConteo extends TFModelo
         } else {
             $db->begin_transaction();
         }
-        $resultado = $trabajo();
+        // Un error dentro del trabajo (la base lanza excepciones) se trata como un trabajo fallido: se deshace
+        $descripcion = '';
+        try {
+            $resultado = $trabajo();
+        } catch (Throwable $e) {
+            $descripcion = $e->getMessage();
+            $resultado = false;
+        }
         $this->anidadas--;
         if ($resultado === false) {
             if ($dentro) {
@@ -1826,7 +1837,11 @@ class ClaseHojasConteo extends TFModelo
             } else {
                 $db->rollback();
             }
-            return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $this->getFallo()['descripcion']);
+            if ($descripcion === '') {
+                $fallo = $this->getFallo();
+                $descripcion = isset($fallo['descripcion']) ? $fallo['descripcion'] : '';
+            }
+            return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $descripcion);
         }
         if ($dentro) {
             $db->release_savepoint($punto);

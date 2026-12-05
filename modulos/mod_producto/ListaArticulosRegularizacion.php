@@ -64,7 +64,7 @@ if ($verAjustes) {
     </script>
     <!-- Cargamos fuciones de modulo. -->
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/js/AccionesDirectas.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
 </head>
 
@@ -190,21 +190,21 @@ if ($verAjustes) {
                                     <td><?php if ($puedeDocumentarAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
                                         <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
                                     <?php } ?></td>
-                                    <td><?php echo $producto['id']; ?></td>
-                                    <td><?php echo $producto['articulo_name']; ?></td>
-                                    <td><?php echo $producto['fechaRegularizacion']; ?></td>
+                                    <td><?php echo (int) $producto['id']; ?></td>
+                                    <td><?php echo htmlspecialchars((string) $producto['articulo_name']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $producto['fechaRegularizacion']); ?></td>
                                     <td><?php echo number_format($producto['stockActual'], 2); ?></td>
                                     <td><?php echo number_format($producto['stockModif'], 2); ?></td>
                                     <td><?php echo number_format($producto['stockFinal'], 2); ?></td>
-                                    <td><?php echo $producto['idUsuario']; ?></td>
-                                    <td><?php echo $producto['idAlbaran']; ?></td>
-                                    <td><?php echo $producto['estado']; ?>
+                                    <td><?php echo (int) $producto['idUsuario']; ?></td>
+                                    <td><?php echo htmlspecialchars((string) $producto['idAlbaran']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $producto['estado']); ?>
                                         <?php if ($enTemporal !== null) { ?>
-                                            <br>En el albarán temporal nº <a href="<?php echo $enTemporal['enlace']; ?>"><?php echo $enTemporal['id']; ?></a> de <?php echo $enTemporal['tipo']; ?>, sin guardar
+                                            <br>En el albarán temporal nº <a href="<?php echo htmlspecialchars($enTemporal['enlace']); ?>"><?php echo (int) $enTemporal['id']; ?></a> de <?php echo htmlspecialchars($enTemporal['tipo']); ?>, sin guardar
                                         <?php } ?></td>
                                     <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
                                     <td><?php echo (int) $producto['dias']; ?></td>
-                                    <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo $producto['idArticulo']; ?>">Listado Mayor</button>
+                                    <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
                                         <?php if ($puedeAnularAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
                                             <button type="button" class="btn btn-sm btn-warning"
                                                 onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
