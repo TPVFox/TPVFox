@@ -1710,7 +1710,8 @@ function siguienteConteoMovil(idHoja, despuesDe) {
 function pintarTarjetaConteoMovil(linea) {
 	// @ Objetivo: enseñar la tarjeta del producto: su nombre y su código de barras, sin el stock del programa
 	conteoMovil.linea = linea;
-	$('#tarjetaMovil').html('<div id="imagenMovilCaja"><img id="imagenMovil" alt="" style="display:none"></div>'
+	// La imagen, en una caja de alto fijo: todas las tarjetas miden lo mismo, con imagen o sin ella
+	$('#tarjetaMovil').html('<div id="imagenMovilCaja" style="height:200px;text-align:center"><img id="imagenMovil" alt="" style="display:none;max-height:200px;max-width:100%;object-fit:contain"></div>'
 		+ '<h3 id="nombreMovil"></h3><p id="eanMovil" class="text-muted"></p>'
 		+ '<input type="number" inputmode="decimal" min="0" step="any" id="cantidadMovil" class="form-control input-lg" placeholder="Cantidad contada">'
 		+ '<button type="button" class="btn btn-default btn-lg btn-block" onclick="noQuedaConteoMovil()">No queda</button>'
@@ -1734,10 +1735,10 @@ function pedirImagenConteoMovil(linea) {
 
 function guardarConteoMovil(confirmar) {
 	// @ Objetivo: guardar lo contado de la tarjeta. Solo se guarda lo que la persona anotó: con el campo vacío no se
-	// guarda ni se avanza; el 0 se digita o se pulsa «No queda». Si el producto ya constaba, se pregunta antes de pisarlo.
+	// guarda ni se avanza; el 0 se digita o lo pone «No queda». Si el producto ya constaba, se pregunta antes de pisarlo.
 	var cantidad = $('#cantidadMovil').val();
 	if (conteoMovil.linea === null || String(cantidad).trim() === '') {
-		alert('Anota lo contado antes de guardar. Si no queda nada, pulsa «No queda».');
+		alert('Anota lo contado antes de guardar. Si no queda nada, pulsa «No queda» y después «Guardar y siguiente».');
 		return;
 	}
 	var linea = conteoMovil.linea;
@@ -1759,9 +1760,9 @@ function guardarConteoMovil(confirmar) {
 }
 
 function noQuedaConteoMovil() {
-	// @ Objetivo: «No queda» es un 0 que la persona pulsa a propósito
+	// @ Objetivo: «No queda» solo pone el 0 en el campo; se guarda con «Guardar y siguiente», para que un toque sin
+	// querer no registre nada
 	$('#cantidadMovil').val('0');
-	guardarConteoMovil(false);
 }
 
 function saltarConteoMovil() {
