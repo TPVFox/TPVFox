@@ -1548,17 +1548,36 @@ function documentarAplicados() {
 }
 
 function anularAplicado(idLinea, resto) {
-	// @ Objetivo: anular un aplicado abierto, entero o en parte; se piden las unidades (todas por defecto) y qué pasó
-	var unidades = prompt('¿Cuántas unidades se anulan? (quedan ' + resto + ')', resto);
-	if (unidades === null) {
+	// @ Objetivo: abrir la ventana para anular un aplicado abierto, entero o en parte; las unidades van en positivo
+	// (todas las que quedan por defecto) y el botón no se activa hasta que se escribe qué pasó
+	var quedan = Math.abs(resto);
+	var contenido = '<p>Se deshace la diferencia en el stock de hoy, no el valor contado.</p>'
+		+ '<div class="form-group"><label for="unidadesAnular">Unidades a anular (quedan ' + quedan + ')</label>'
+		+ '<input type="text" class="form-control" id="unidadesAnular" value="' + quedan + '"></div>'
+		+ '<div class="form-group"><label for="textoAnular">¿Qué pasó?</label>'
+		+ '<input type="text" class="form-control" id="textoAnular" '
+		+ 'oninput="$(\'#botonAnularAplicado\').prop(\'disabled\', this.value.trim() === \'\')"></div>'
+		+ '<button type="button" class="btn btn-warning" id="botonAnularAplicado" disabled '
+		+ 'onclick="confirmarAnularAplicado(' + idLinea + ', ' + resto + ')">Anular</button>';
+	abrirModal('Anular el aplicado', contenido);
+}
+
+function confirmarAnularAplicado(idLinea, resto) {
+	// @ Objetivo: anular el aplicado con lo escrito en la ventana; las unidades se mandan con el signo del aplicado
+	var unidades = Number(String($('#unidadesAnular').val()).replace(',', '.'));
+	var texto = String($('#textoAnular').val()).trim();
+	if (texto === '') {
+		alert('Escribe qué pasó.');
 		return;
 	}
-	var texto = prompt('¿Qué pasó?');
-	if (texto === null) {
+	if (isNaN(unidades) || unidades <= 0 || unidades > Math.abs(resto)) {
+		alert('Las unidades tienen que ser un número mayor que 0 y no más de las que quedan (' + Math.abs(resto) + ').');
 		return;
 	}
-	console.log('anularAplicado', idLinea, unidades);
-	peticionHojaConteo({ pulsado: 'anularAplicado', idLinea: idLinea, unidades: unidades, texto: texto }, function () {
+	var signo = resto < 0 ? -1 : 1;
+	console.log('confirmarAnularAplicado', idLinea, signo * unidades);
+	peticionHojaConteo({ pulsado: 'anularAplicado', idLinea: idLinea, unidades: String(signo * unidades), texto: texto }, function () {
+		cerrarPopUp();
 		location.reload();
 	});
 }
