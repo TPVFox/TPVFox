@@ -2,17 +2,17 @@
 // No creo que debe ser así.. de momento lo dejamos..
 //Cargamos los permisos;
 $Permisos = $thisTpv->permisos->permisos;
-// El aviso de incidencias: cuántas tiene asignadas sin resolver quien ha entrado
+// El aviso de incidencias: cuántas tiene sin resolver quien ha entrado, las suyas y las sin asignar, como enseña
+// «Mis incidencias»
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 // Solo a quien puede abrir el listado: si no, el aviso llevaría a una pantalla que no ve
 $puedeVerIncidencias = $ClasePermisos->comprobarPermisos($Permisos, 'mod_incidencias', 'ListadoIncidencias.php')['permiso'] == 'Ok';
-$avisoIncidencias = ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinResolverDe($Usuario['id']) : 0;
-$htmlAvisoIncidencias = $avisoIncidencias > 0 ? ' <span class="badge">' . $avisoIncidencias . '</span>' : '';
-// Las sin asignar, aparte: son de todos hasta que alguien las coge
-$sinAsignarIncidencias = ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) ? (new ClaseIncidencia($BDTpv))->cuantasSinAsignar() : 0;
-if ($sinAsignarIncidencias > 0) {
-    $htmlAvisoIncidencias .= ' <span class="badge" title="Sin asignar">' . $sinAsignarIncidencias . ' sin asignar</span>';
+$avisoIncidencias = 0;
+if ($puedeVerIncidencias && isset($BDTpv, $Usuario['id']) && (int) $Usuario['id'] > 0) {
+    $CIncidenciasMenu = new ClaseIncidencia($BDTpv);
+    $avisoIncidencias = $CIncidenciasMenu->cuantasSinResolverDe($Usuario['id']) + $CIncidenciasMenu->cuantasSinAsignar();
 }
+$htmlAvisoIncidencias = $avisoIncidencias > 0 ? ' <span class="badge">' . $avisoIncidencias . '</span>' : '';
 include_once $URLCom . '/modulos/mod_menu/clases/ClaseMenu.php';
 $Cmenu = new ClaseMenu;
 $xml = $Cmenu->items;
