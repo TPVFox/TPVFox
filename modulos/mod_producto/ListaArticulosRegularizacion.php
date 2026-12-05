@@ -288,7 +288,8 @@ if ($verAjustes) {
                                     <td><?php echo (int) $hoja['productos']; ?></td>
                                     <td><?php echo (int) $hoja['contados']; ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['fechaInicio']); ?></td>
-                                    <td><?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
+                                    <?php // La hora de fin solo se enseña cuando la hoja ya se dio por terminada: antes puede estar guardada pero la hoja sigue abierta ?>
+                                    <td><?php echo in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO), true) ? '' : htmlspecialchars((string) $hoja['fechaFinal']); ?></td>
                                     <?php
                                     echo '<td>' . htmlspecialchars((string) $hoja['estado']);
                                     if ((int) $hoja['productos'] > 0) {

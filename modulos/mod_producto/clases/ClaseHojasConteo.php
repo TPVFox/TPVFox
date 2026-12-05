@@ -51,7 +51,8 @@ class ClaseHojasConteo extends TFModelo
     public function hojas($filtro = '', $filtroParams = array(), $limite = '')
     {
         // @ Objetivo
-        // Las hojas, la más reciente primero, con cuántos productos tienen y cuántos están contados.
+        // Las hojas, la más reciente primero, con cuántos productos tienen y cuántos tienen ya valor contado: guardado o terminado,
+        // como cuenta la pantalla de la hoja.
         // @ Parametros
         // $filtro, $filtroParams y $limite -> el WHERE, sus valores y el LIMIT del paginado de los listados.
         // El filtro del paginado puede traer su ORDER BY al final: va después del GROUP BY.
@@ -62,11 +63,11 @@ class ClaseHojasConteo extends TFModelo
             $filtro = substr($filtro, 0, $posicion);
         }
         $filas = $this->consulta(
-            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado = ?) AS contados,'
+            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
             . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
             . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
             . $filtro . ' GROUP BY t.id' . $orden . $limite,
-            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
+            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
         );
         return empty($filas['datos']) ? array() : $filas['datos'];
     }
