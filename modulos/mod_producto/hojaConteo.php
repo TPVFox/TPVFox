@@ -158,6 +158,14 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                             <?php } ?>
                         </div>
                     </div>
+                    <?php if (!empty($hoja['pedido'])) { ?>
+                    <div class="col-md-12">
+                        <div class="col-md-12">
+                            <label>Pedido:</label>
+                            <input type="text" size="45" value="<?php echo htmlspecialchars($hoja['pedido']); ?>" readonly>
+                        </div>
+                    </div>
+                    <?php } ?>
                     <div class="col-md-12">
                         <div class="col-md-6">
                             <label>Inicio del conteo:</label>

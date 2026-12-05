@@ -245,6 +245,7 @@ if ($verAjustes) {
                                 <th>Nº <?php echo $htmlOrdenarNumero; ?></th>
                                 <th>FECHA <?php echo $htmlOrdenarFecha; ?></th>
                                 <th>TIPO</th>
+                                <th>PEDIDO</th>
                                 <th>MOTIVO</th>
                                 <th>PRODUCTOS</th>
                                 <th>CONTADOS</th>
@@ -284,6 +285,7 @@ if ($verAjustes) {
                                     <td><?php echo (int) $hoja['id']; ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['Fecha']); ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['tipoConteo']); ?></td>
+                                    <td><?php echo htmlspecialchars((string) $hoja['pedido']); ?></td>
                                     <td><?php echo htmlspecialchars((string) $hoja['motivo']); ?></td>
                                     <td><?php echo (int) $hoja['productos']; ?></td>
                                     <td><?php echo (int) $hoja['contados']; ?></td>

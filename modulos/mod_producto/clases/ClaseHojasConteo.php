@@ -20,6 +20,17 @@ class ClaseHojasConteo extends TFModelo
     // Los motivos de un aplicado: por qué se corrige el stock con un conteo.
     const ORIGENES_APLICADO = array('Directo', 'Validación', 'Investigación');
 
+    private function sqlPedidoDeLaHoja($t)
+    {
+        // @ Objetivo
+        // La columna `pedido` de una hoja: el pedido del que viene, con su Nº y su proveedor, por la incidencia que se abrió al
+        // contarlo; «Pedido en preparación» si viene de un pedido sin guardar; y nada si no viene de un pedido.
+        return "COALESCE((SELECT CONCAT('Pedido', IFNULL(CONCAT(' nº ', p.Numpedpro), ''), IFNULL(CONCAT(' · ', pr.nombrecomercial), ''))"
+            . ' FROM modulo_incidencia i JOIN pedprot p ON p.id = i.id_documento LEFT JOIN proveedores pr ON pr.idProveedor = p.idProveedor'
+            . " WHERE i.num_incidencia = {$t}.idIncidencia AND i.dedonde = 'mod_compras' AND i.vista = 'pedido' LIMIT 1),"
+            . " IF({$t}.idPedidoTemporal > 0, 'Pedido en preparación', NULL)) AS pedido";
+    }
+
     public function hoja($id)
     {
         // @ Objetivo
@@ -27,7 +38,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Devolvemos
         //      array con la fila de la hoja, o null si no existe.
         $filas = $this->consulta(
-            'SELECT t.*, u.nombre AS creadoPor FROM stocksRegularizaciont t LEFT JOIN usuarios u ON u.id = t.idUsuario WHERE t.id = ?',
+            'SELECT t.*, u.nombre AS creadoPor, ' . $this->sqlPedidoDeLaHoja('t') . ' FROM stocksRegularizaciont t LEFT JOIN usuarios u ON u.id = t.idUsuario WHERE t.id = ?',
             array((int) $id)
         );
         return empty($filas['datos']) ? null : $filas['datos'][0];
@@ -63,7 +74,7 @@ class ClaseHojasConteo extends TFModelo
             $filtro = substr($filtro, 0, $posicion);
         }
         $filas = $this->consulta(
-            'SELECT t.*, SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
+            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
             . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
             . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
             . $filtro . ' GROUP BY t.id' . $orden . $limite,
