@@ -420,7 +420,7 @@ class ClaseHojasConteo extends TFModelo
             'cdetalle' => mb_substr((string) $datos['articulo_name'], 0, 100), 'iva' => (float) $datos['iva'], 'deConteo' => (int) $aplicado['id']);
         if ($tipo === self::TEMPORAL_COMPRAS) {
             return $comun + array('ncant' => $resto, 'nunidades' => $resto, 'ultimoCoste' => $coste, 'importe' => round($resto * $coste, 2),
-                'estado' => 'Activo', 'ref_prov' => '', 'idpedpro' => 0);
+                'estado' => 'Activo', 'ref_prov' => '');
         }
         $cantidad = -$resto;
         return $comun + array('ncant' => $cantidad, 'nunidades' => $cantidad, 'pvpSiva' => $coste,
@@ -572,7 +572,7 @@ class ClaseHojasConteo extends TFModelo
             return $this->crearTemporal($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda, 0);
         }
         $todas = array_merge((array) json_decode((string) $elegido['Productos'], true), $lineas);
-        $escrito = $this->consultaDML('UPDATE ' . $temporales . ' SET Productos = ? WHERE id = ?', array(json_encode($todas), (int) $elegido['id']));
+        $escrito = $this->consultaDML('UPDATE ' . $temporales . ' SET Productos = ? WHERE id = ?', array(json_encode($this->numerarLineas($todas)), (int) $elegido['id']));
         return $escrito === false ? false : (int) $elegido['id'];
     }
 
@@ -590,8 +590,13 @@ class ClaseHojasConteo extends TFModelo
             $comun = array('idArticulo' => (int) $fila['idArticulo'], 'cref' => $fila['cref'], 'ccodbar' => $fila['ccodbar'], 'cdetalle' => $fila['cdetalle'],
                 'ncant' => (float) $fila['ncant'], 'nunidades' => (float) $fila['nunidades'], 'iva' => (float) $fila['iva']);
             if ($tipo === self::TEMPORAL_COMPRAS) {
-                $lineas[] = $comun + array('ultimoCoste' => (float) $fila['costeSiva'], 'importe' => round((float) $fila['ncant'] * (float) $fila['costeSiva'], 2),
-                    'estado' => 'Activo', 'ref_prov' => $fila['ref_prov'], 'idpedpro' => (int) $fila['idpedpro']);
+                $linea = $comun + array('ultimoCoste' => (float) $fila['costeSiva'], 'importe' => round((float) $fila['ncant'] * (float) $fila['costeSiva'], 2),
+                    'estado' => 'Activo', 'ref_prov' => $fila['ref_prov']);
+                // Solo las que vienen de un pedido llevan su número: la pantalla del albarán busca el adjunto de cada uno
+                if ((int) $fila['idpedpro'] > 0) {
+                    $linea['idpedpro'] = (int) $fila['idpedpro'];
+                }
+                $lineas[] = $linea;
             } else {
                 $lineas[] = $comun + array('pvpSiva' => (float) $fila['pvpSiva'], 'precioCiva' => (float) $fila['precioCiva'],
                     'importe' => round((float) $fila['ncant'] * (float) $fila['pvpSiva'], 2), 'estadoLinea' => 'Activo', 'estado' => 'Activo', 'NumpedCli' => (int) $fila['NumpedCli']);
@@ -600,11 +605,25 @@ class ClaseHojasConteo extends TFModelo
         return $lineas;
     }
 
+    private function numerarLineas($lineas)
+    {
+        // @ Objetivo
+        // Las líneas de un temporal con su número de fila, 1, 2, 3… en su orden: la pantalla del albarán lo usa para
+        // dibujar la línea y para borrarla.
+        $numeradas = array();
+        foreach (array_values((array) $lineas) as $posicion => $linea) {
+            $linea['nfila'] = $posicion + 1;
+            $numeradas[] = $linea;
+        }
+        return $numeradas;
+    }
+
     private function crearTemporal($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda, $idAlbaran)
     {
         // @ Objetivo
         // Un temporal nuevo, para un albarán nuevo (`$idAlbaran` 0) o para modificar uno guardado, con la fecha del conteo.
         $fecha = $dia . ' 00:00:00';
+        $lineas = $this->numerarLineas($lineas);
         // Sin número de albarán, la columna se deja sin escribir: un albarán nuevo no lo tiene todavía
         if ($tipo === self::TEMPORAL_COMPRAS) {
             $columnas = 'Su_numero, estadoAlbPro, idTienda, idUsuario, Fecha, idProveedor, Productos, Pedidos';
