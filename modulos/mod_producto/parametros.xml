@@ -16,16 +16,14 @@ de la tabla modulos_configuracion los registros de este modulo
         <mostrar_lista nombre="t.idVirtuemart" descripcion="Id de la web">No</mostrar_lista>
         <iva_predeterminado>21.00</iva_predeterminado>
         <filtro nombre="seleccion_productos">No</filtro>
-        <!-- Identificador del cliente (que no es Especial) al que se documenta el consumo interno; 0, sin definir -->
+        <!-- Identificador del cliente (que no es Especial) al que se documenta el consumo interno; 0, sin definir. Cada local lo
+             pone en la configuración de las hojas de conteo -->
         <consumo_interno>0</consumo_interno>
-        <!-- Minutos que un producto queda reservado a quien lo cuenta desde el móvil -->
+        <!-- Minutos que un producto queda reservado a quien lo cuenta desde el móvil; cada local los cambia en su configuración -->
         <reserva_conteo_minutos>10</reserva_conteo_minutos>
-        <!-- La web de la tienda de la que sale la imagen del producto, por su EAN: dirección y token de esta instalación.
-             Vacío, no se piden imágenes. No subir el token al repositorio. -->
-        <imagenes_web>
-            <url></url>
-            <token></token>
-        </imagenes_web>
+        <!-- La web de la tienda de la que sale la imagen del producto, por su EAN. Cada local pone la suya, y su clave de
+             acceso, en la configuración de las hojas de conteo: se guardan en su base de datos, nunca en este fichero. -->
+        <imagenes_url></imagenes_url>
 	</configuracion>
 
 

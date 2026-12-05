@@ -180,15 +180,129 @@ class ClaseHojasConteo extends TFModelo
         return is_file($fichero) ? simplexml_load_file($fichero) : false;
     }
 
+    // La configuración de la hoja de conteo de cada local se guarda en modulos_configuracion con el usuario 0, como la de
+    // las tareas programadas: así el token de la web no está en el repositorio y cada local pone el suyo.
+    const CONFIGURACION_USUARIO = 0;
+    const CONFIGURACION_MODULO = 'mod_producto_conteo';
+
+    public function configuracionConteo()
+    {
+        // @ Objetivo
+        // La configuración de la hoja de conteo del local: los valores por defecto de parametros.xml y, encima, lo
+        // guardado del local. El token no tiene valor por defecto: solo se guarda en el local.
+        $xml = $this->parametros();
+        $configuracion = array(
+            'consumo_interno' => ($xml !== false && isset($xml->configuracion->consumo_interno)) ? (int) $xml->configuracion->consumo_interno : 0,
+            'reserva_conteo_minutos' => ($xml !== false && isset($xml->configuracion->reserva_conteo_minutos)) ? (int) $xml->configuracion->reserva_conteo_minutos : 10,
+            'imagenes_url' => ($xml !== false && isset($xml->configuracion->imagenes_url)) ? trim((string) $xml->configuracion->imagenes_url) : '',
+            'imagenes_token' => '',
+        );
+        $guardada = $this->consulta(
+            'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
+            array(self::CONFIGURACION_USUARIO, self::CONFIGURACION_MODULO)
+        );
+        $local = empty($guardada['datos']) ? null : json_decode($guardada['datos'][0]['configuracion'], true);
+        if (is_array($local)) {
+            foreach (array('consumo_interno', 'reserva_conteo_minutos') as $clave) {
+                if (isset($local[$clave])) {
+                    $configuracion[$clave] = (int) $local[$clave];
+                }
+            }
+            foreach (array('imagenes_url', 'imagenes_token') as $clave) {
+                if (isset($local[$clave])) {
+                    $configuracion[$clave] = (string) $local[$clave];
+                }
+            }
+        }
+        return $configuracion;
+    }
+
+    public function guardarConfiguracionConteo($datos)
+    {
+        // @ Objetivo
+        // Guardar la configuración de la hoja de conteo del local. Se comprueba cada valor y, si uno no vale, no se
+        // guarda nada. Un token vacío conserva el guardado; «quitar_token» lo borra.
+        // @ Devolvemos
+        // array('ok' => true) o array('ok' => false, 'error' => texto)
+        $url = isset($datos['imagenes_url']) ? trim((string) $datos['imagenes_url']) : '';
+        if ($url !== '' && !preg_match('#^https?://[^\s]+$#i', $url)) {
+            return array('ok' => false, 'error' => 'La web de las imágenes tiene que empezar por http:// o https://, o quedar vacía.');
+        }
+        $minutos = isset($datos['reserva_conteo_minutos']) ? trim((string) $datos['reserva_conteo_minutos']) : '';
+        if (!ctype_digit($minutos) || (int) $minutos < 1 || (int) $minutos > 240) {
+            return array('ok' => false, 'error' => 'Los minutos de la reserva tienen que ser un número entero de 1 a 240.');
+        }
+        $consumo = isset($datos['consumo_interno']) ? trim((string) $datos['consumo_interno']) : '0';
+        if (!ctype_digit($consumo)) {
+            return array('ok' => false, 'error' => 'El cliente del consumo interno tiene que ser su número, o 0 para ninguno.');
+        }
+        if ((int) $consumo > 0) {
+            $cliente = $this->consulta('SELECT estado FROM clientes WHERE idClientes = ?', array((int) $consumo));
+            if (empty($cliente['datos'])) {
+                return array('ok' => false, 'error' => 'El cliente del consumo interno no existe.');
+            }
+            if ($cliente['datos'][0]['estado'] === 'Especial') {
+                return array('ok' => false, 'error' => 'El cliente del consumo interno no puede ser un cliente Especial.');
+            }
+        }
+        $token = isset($datos['imagenes_token']) ? trim((string) $datos['imagenes_token']) : '';
+        if (!empty($datos['quitar_token'])) {
+            $token = '';
+        } elseif ($token === '') {
+            $token = $this->configuracionConteo()['imagenes_token'];
+        }
+        $nueva = json_encode(array(
+            'imagenes_url' => $url,
+            'imagenes_token' => $token,
+            'reserva_conteo_minutos' => (int) $minutos,
+            'consumo_interno' => (int) $consumo,
+        ));
+        $existe = $this->consulta(
+            'SELECT id FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
+            array(self::CONFIGURACION_USUARIO, self::CONFIGURACION_MODULO)
+        );
+        if (empty($existe['datos'])) {
+            $guardado = $this->consultaDML(
+                'INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (?, ?, ?, NOW())',
+                array(self::CONFIGURACION_USUARIO, self::CONFIGURACION_MODULO, $nueva)
+            );
+        } else {
+            $guardado = $this->consultaDML(
+                'UPDATE modulos_configuracion SET configuracion = ?, fecha = NOW() WHERE idusuario = ? AND nombre_modulo = ?',
+                array($nueva, self::CONFIGURACION_USUARIO, self::CONFIGURACION_MODULO)
+            );
+        }
+        if ($guardado === false) {
+            return array('ok' => false, 'error' => 'No se pudo guardar la configuración.');
+        }
+        return array('ok' => true);
+    }
+
+    public function configuracionParaPantalla()
+    {
+        // @ Objetivo
+        // Lo que enseña la pantalla de la configuración: si hay token, nunca su valor, y el nombre del cliente del
+        // consumo interno.
+        $configuracion = $this->configuracionConteo();
+        $nombre = '';
+        if ($configuracion['consumo_interno'] > 0) {
+            $cliente = $this->consulta('SELECT Nombre FROM clientes WHERE idClientes = ?', array($configuracion['consumo_interno']));
+            $nombre = empty($cliente['datos']) ? '' : $cliente['datos'][0]['Nombre'];
+        }
+        return array(
+            'imagenes_url' => $configuracion['imagenes_url'],
+            'hay_token' => $configuracion['imagenes_token'] !== '',
+            'reserva_conteo_minutos' => $configuracion['reserva_conteo_minutos'],
+            'consumo_interno' => $configuracion['consumo_interno'],
+            'nombre_consumo_interno' => $nombre,
+        );
+    }
+
     public function consumoInterno()
     {
         // @ Objetivo
-        // El cliente del consumo interno: el de `parametros.xml` de este módulo. 0 si no se ha definido.
-        $xml = $this->parametros();
-        if ($xml === false || !isset($xml->configuracion->consumo_interno)) {
-            return 0;
-        }
-        return (int) $xml->configuracion->consumo_interno;
+        // El cliente del consumo interno: el de la configuración del local. 0 si no se ha definido.
+        return $this->configuracionConteo()['consumo_interno'];
     }
 
     public function causasParaDocumentar()
@@ -1418,9 +1532,8 @@ class ClaseHojasConteo extends TFModelo
     private function minutosDeReserva()
     {
         // @ Objetivo
-        // Los minutos que un producto queda reservado a quien lo cuenta: los de los parámetros, 10 si no hay.
-        $xml = $this->parametros();
-        $minutos = ($xml !== false && isset($xml->configuracion->reserva_conteo_minutos)) ? (int) $xml->configuracion->reserva_conteo_minutos : 0;
+        // Los minutos que un producto queda reservado a quien lo cuenta: los de la configuración del local, 10 si no hay.
+        $minutos = $this->configuracionConteo()['reserva_conteo_minutos'];
         return $minutos > 0 ? $minutos : 10;
     }
 
@@ -1611,12 +1724,9 @@ class ClaseHojasConteo extends TFModelo
         // La imagen del producto, que pide el servidor a la web de la tienda por su código de barras: es una ayuda y puede
         // faltar. Solo vale si la búsqueda da un único producto. Sin configuración, sin imagen o ante cualquier fallo, vacía.
         // El token no sale de aquí.
-        $xml = $this->parametros();
-        if ($xml === false || !isset($xml->configuracion->imagenes_web)) {
-            return '';
-        }
-        $url = trim((string) $xml->configuracion->imagenes_web->url);
-        $token = trim((string) $xml->configuracion->imagenes_web->token);
+        $configuracion = $this->configuracionConteo();
+        $url = trim($configuracion['imagenes_url']);
+        $token = trim($configuracion['imagenes_token']);
         if ($url === '' || $token === '') {
             return '';
         }

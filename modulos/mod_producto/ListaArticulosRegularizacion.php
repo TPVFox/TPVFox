@@ -16,6 +16,7 @@ $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', 
 $puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
+$puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
 $hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO));
@@ -95,6 +96,9 @@ if ($verAjustes) {
                 echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php">Hojas de conteo</a>';
             } else {
                 echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a>';
+            }
+            if ($puedeConfigurar) {
+                echo '<a class="btn btn-default" href="ConfiguracionConteo.php">Configuración</a>';
             }
             ?>
             <div class="col-md-12">
