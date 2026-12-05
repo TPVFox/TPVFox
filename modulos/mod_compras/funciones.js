@@ -1035,10 +1035,10 @@ function contarPedido(idPedido, idTemporal){
                 if (confirm('Ya hay una hoja de conteo de este pedido. Añade ' + resultado.anadidos + ' productos y quita ' + resultado.quitados + ' sin contar. ¿Actualizar el conteo?')) {
                     actualizarConteoPedido(idPedido, idTemporal, resultado.id);
                 } else {
-                    window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id;
+                    window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
                 }
             } else {
-                window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id;
+                window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
             }
         },
         error      : function () {
@@ -1065,7 +1065,7 @@ function actualizarConteoPedido(idPedido, idTemporal, idHoja){
             if (resultado.error) {
                 abrirModal('Actualizar el conteo', resultado.error);
             } else {
-                window.location.href = '../mod_producto/hojaConteo.php?id=' + idHoja;
+                window.location.href = '../mod_producto/hojaConteo.php?id=' + idHoja + '&accion=editar';
             }
         },
         error      : function () {
