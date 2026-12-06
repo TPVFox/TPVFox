@@ -956,7 +956,7 @@ class ClaseHojasConteo extends TFModelo
             }
             if (!empty($aplicado['idIncidencia'])) {
                 $incidencias = new ClaseIncidencia(parent::getDbo());
-                $origen = $tipo === self::TEMPORAL_COMPRAS ? 'mod_compras' : 'mod_venta';
+                $origen = $tipo === self::TEMPORAL_COMPRAS ? 'mod_compras' : 'mod_ventas';
                 $vista = 'albaran';
                 $datos = json_encode(array('vista' => $vista, 'idReal' => (string) (int) $idAlbaran));
                 $texto = 'Documentado en el albarán nº ' . (int) $idAlbaran . ': ' . trim((string) $aplicado['resolucion']);

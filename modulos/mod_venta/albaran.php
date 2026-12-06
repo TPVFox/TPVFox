@@ -538,7 +538,7 @@ $html_accion = '<span>' . $a . '</span>';
         ?>
         <?php
         // Un albarán con incidencias: si documenta aplicados de conteo, su corrección desaparecería al modificarlo
-        $incidenciasAlbaran = ($idAlbaran > 0 && $accion !== 'ver') ? (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento($idAlbaran, 'mod_venta', 'albaran') : array();
+        $incidenciasAlbaran = ($idAlbaran > 0 && $accion !== 'ver') ? (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento($idAlbaran, 'mod_ventas', 'albaran') : array();
         if (!isset($incidenciasAlbaran['error']) && count($incidenciasAlbaran) > 0) {
             echo '<div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>';
         }
