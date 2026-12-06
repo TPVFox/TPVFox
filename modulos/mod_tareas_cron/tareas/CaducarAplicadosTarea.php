@@ -14,12 +14,12 @@ include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 class CaducarAplicadosTarea
 {
     // TQB/CC-2026-045: un aplicado que nadie atendió no se queda abierto para siempre
-    const DESCRIPCION = 'Anula los aplicados de un conteo cuya incidencia lleva más días abierta que el plazo; la incidencia sigue abierta con el texto';
+    const DESCRIPCION = 'Anula los aplicados de un conteo abiertos desde hace más días que el plazo; su incidencia sigue abierta con el texto';
 
     const TEXTO = 'Caducó a los {días} días sin averiguar qué pasó. Se anuló el aplicado nº {aplicado} del producto «{producto}» ({diferencia}, del conteo de la hoja nº {hoja} del {fecha}): el stock vuelve a como estaba antes de aplicarlo. Para decidir: vuelve a contar el producto (Reconteo en la lista de hojas), compara en su mayor el conteo de la hoja nº {hoja} con el nuevo y aplica el que corresponda desde su hoja. El conteo de la hoja nº {hoja} se puede volver a aplicar.';
 
     const CAMPOS = array(
-        array('nombre' => 'dias', 'etiqueta' => 'Días de la incidencia del aplicado sin resolver', 'tipo' => 'numero', 'defecto' => 28),
+        array('nombre' => 'dias', 'etiqueta' => 'Días desde que se aplicó, sin resolver', 'tipo' => 'numero', 'defecto' => 28),
         array('nombre' => 'texto', 'etiqueta' => 'Texto: admite {días}, {aplicado}, {producto}, {diferencia}, {hoja} y {fecha}', 'tipo' => 'textolargo', 'defecto' => self::TEXTO),
     );
 
@@ -34,7 +34,7 @@ class CaducarAplicadosTarea
     public function execute()
     {
         // @ Objetivo:
-        // Anular entero cada aplicado «Activo» cuya incidencia pasó el plazo, sin resolverla: el texto relleno es su
+        // Anular entero cada aplicado «Activo» que pasó el plazo desde que se aplicó, sin resolverla: el texto relleno es su
         // paso, firmado por quien activó la tarea. Uno que no se anula (en un temporal) se anota y se sigue; sin días
         // válidos, la tarea pasa a error sin anular nada.
         $tarea = $this->tarea->getTareaCron();

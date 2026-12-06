@@ -260,7 +260,8 @@ class ClaseHojasConteo extends TFModelo
     public function aplicadosCaducados($dias)
     {
         // @ Objetivo
-        // Los aplicados abiertos cuya incidencia tiene más de $dias días, para la tarea «Caducar aplicados»
+        // Los aplicados abiertos con incidencia que se aplicaron hace más de $dias días —uno vuelto a aplicar empieza su plazo
+        // de nuevo, TQB/CC-2026-047—, para la tarea «Caducar aplicados»
         // (TQB/CC-2026-045), con lo que dice su paso: el producto, lo que queda por anular con palabras, y la hoja y la
         // fecha del conteo del que salen.
         include_once dirname(__DIR__) . '/funciones.php';
@@ -268,7 +269,7 @@ class ClaseHojasConteo extends TFModelo
             'SELECT ap.id, a.articulo_name AS producto, ap.stockModif - ap.anulado AS resto, c.idstocksRegularizaciont AS hoja, c.fechaRegularizacion AS fechaConteo'
             . ' FROM stocksRegularizacion ap JOIN modulo_incidenciat i ON i.id = ap.idIncidencia'
             . ' JOIN articulos a ON a.idArticulo = ap.idArticulo LEFT JOIN stocksRegularizacion c ON c.id = ap.idConteo'
-            . ' WHERE ap.idstocksRegularizaciont IS NULL AND ap.estado = ? AND i.fecha_creacion < NOW() - INTERVAL ? DAY ORDER BY ap.id',
+            . ' WHERE ap.idstocksRegularizaciont IS NULL AND ap.estado = ? AND ap.fechaRegularizacion < NOW() - INTERVAL ? DAY ORDER BY ap.id',
             array(K_STOCKREGULARIZACION_ESTADO_ACTIVO, (int) $dias)
         );
         $caducados = array();
@@ -1507,12 +1508,28 @@ class ClaseHojasConteo extends TFModelo
         if ($aplicado === false) {
             return false;
         }
-        // Su incidencia: una por producto aplicado, de quien aplica, con el producto y la hoja como documentos
-        $incidencia = $this->abrirIncidencia(
-            'Averiguar la diferencia de ' . $linea['articulo_name'] . ' (' . $comprobado['diferencia'] . ') de la hoja nº ' . $linea['idstocksRegularizaciont']
-            . ', aplicada como ' . $origen . '.',
-            'producto', $linea['idArticulo'], $idUsuario, $idUsuario, array(array('hoja', $linea['idstocksRegularizaciont']), array('aplicado', $aplicado['insert_id']))
+        // Vuelto a aplicar, el conteo sigue en la incidencia de su último aplicado anulado: la reabre, con un paso que
+        // lleva el aplicado nuevo, y pasa a quien aplica (TQB/CC-2026-047)
+        $anterior = $this->consulta(
+            'SELECT idIncidencia FROM stocksRegularizacion WHERE idConteo = ? AND id <> ? AND estado = ? AND idIncidencia IS NOT NULL ORDER BY id DESC LIMIT 1',
+            array((int) $linea['id'], (int) $aplicado['insert_id'], K_STOCKREGULARIZACION_ESTADO_ANULADO)
         );
+        if (!empty($anterior['datos'])) {
+            $incidencia = (int) $anterior['datos'][0]['idIncidencia'];
+            $datos = json_encode(array('vista' => 'aplicado', 'idReal' => (string) (int) $aplicado['insert_id'], 'usuarioSelec' => (string) (int) $idUsuario));
+            $mensaje = 'Se volvió a aplicar el conteo de la hoja nº ' . $linea['idstocksRegularizaciont'] . ': aplicado nº ' . $aplicado['insert_id'] . ' (' . $comprobado['diferencia'] . ')';
+            $paso = (new ClaseIncidencia(parent::getDbo()))->addIncidencia('mod_producto', $datos, $mensaje, '0', $incidencia, false, (int) $idUsuario);
+            if (isset($paso['error'])) {
+                $incidencia = false;
+            }
+        } else {
+            // Su incidencia: una por producto aplicado, de quien aplica, con el producto y la hoja como documentos
+            $incidencia = $this->abrirIncidencia(
+                'Averiguar la diferencia de ' . $linea['articulo_name'] . ' (' . $comprobado['diferencia'] . ') de la hoja nº ' . $linea['idstocksRegularizaciont']
+                . ', aplicada como ' . $origen . '.',
+                'producto', $linea['idArticulo'], $idUsuario, $idUsuario, array(array('hoja', $linea['idstocksRegularizaciont']), array('aplicado', $aplicado['insert_id']))
+            );
+        }
         if ($incidencia === false || $this->consultaDML('UPDATE stocksRegularizacion SET idIncidencia = ? WHERE id = ?', array($incidencia, $aplicado['insert_id'])) === false) {
             return false;
         }
