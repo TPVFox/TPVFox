@@ -1746,15 +1746,20 @@ function peticionConteoMovil(parametros, alTerminar) {
 				respuesta = $.parseJSON(response);
 			} catch (e) {
 				if (!esImagen) {
+					colocarTarjetaConteoMovil();
 					alert('Respuesta no válida del servidor. Lo ya guardado se conserva.');
 				}
 				return;
+			}
+			if (!esImagen && !respuesta.ok) {
+				colocarTarjetaConteoMovil();
 			}
 			alTerminar(respuesta);
 		},
 		error: function () {
 			if (!esImagen) {
 				conteoMovil.enCurso = false;
+				colocarTarjetaConteoMovil();
 			}
 			alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
 		}
@@ -1775,6 +1780,7 @@ function siguienteConteoMovil(idHoja, despuesDe) {
 		}
 		if (respuesta.linea === null) {
 			conteoMovil.linea = null;
+			colocarTarjetaConteoMovil();
 			$('#tarjetaMovil').html('<div class="alert alert-success">No quedan productos por contar. Puedes dar la hoja por terminada desde el ordenador.</div>');
 			return;
 		}
@@ -1977,7 +1983,7 @@ function deslizarConteoMovil(desplazamiento) {
 
 // El movimiento del gesto (TQB/CC-2026-035) es una capa sobre lo anterior: ocupado = hay un gesto saliendo o una
 // tarjeta entrando; entra = el lado por el que entrará la tarjeta nueva
-var gestoConteoMovil = { activo: false, ocupado: false, x0: 0, y0: 0, entra: 0 };
+var gestoConteoMovil = { activo: false, ocupado: false, x0: 0, y0: 0, entra: 0, numero: 0 };
 
 function estiloConteoMovil(estilos) {
 	// @ Objetivo: poner el estilo de la tarjeta; si falla, la orden del gesto se ejecuta igual
@@ -2071,8 +2077,16 @@ function soltarGestoConteoMovil(x, y) {
 			volverConteoMovil();
 		}
 	}, 200);
-	// El plazo propio: pase lo que pase, la tarjeta acaba en su sitio sin esperar el aviso de fin de la transición
-	setTimeout(colocarTarjetaConteoMovil, 400);
+	// La tarjeta que salió espera fuera a la nueva, por lenta que sea la red: si volviera a su sitio a los 400 ms, se
+	// vería entrar la vieja por la izquierda. Si la orden falla se coloca al fallar; este plazo largo es la última
+	// salvaguarda —no depende del aviso de fin de la transición— y solo vale para este gesto
+	gestoConteoMovil.numero++;
+	var numero = gestoConteoMovil.numero;
+	setTimeout(function () {
+		if (gestoConteoMovil.numero === numero && gestoConteoMovil.ocupado) {
+			colocarTarjetaConteoMovil();
+		}
+	}, 10000);
 }
 
 function cancelarGestoConteoMovil() {
@@ -2098,4 +2112,12 @@ function entrarTarjetaConteoMovil() {
 	setTimeout(function () {
 		estiloConteoMovil({ transition: 'transform 200ms ease-out', transform: '' });
 	}, 0);
+	// Cuando la tarjeta ha entrado se libera el gesto
+	gestoConteoMovil.numero++;
+	var numero = gestoConteoMovil.numero;
+	setTimeout(function () {
+		if (gestoConteoMovil.numero === numero) {
+			colocarTarjetaConteoMovil();
+		}
+	}, 250);
 }
