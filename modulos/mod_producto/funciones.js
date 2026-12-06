@@ -2089,6 +2089,12 @@ function entrarTarjetaConteoMovil() {
 		return;
 	}
 	estiloConteoMovil({ transition: 'none', transform: 'translateX(' + (lado * 110) + '%)' });
+	// Sin leer la posición el navegador no llega a pintar el punto de partida y la tarjeta se desliza desde donde salió la anterior
+	try {
+		void document.getElementById('tarjetaMovil').offsetWidth;
+	} catch (error) {
+		console.log('Conteo móvil: no se pudo fijar el punto de entrada');
+	}
 	setTimeout(function () {
 		estiloConteoMovil({ transition: 'transform 200ms ease-out', transform: '' });
 	}, 0);
