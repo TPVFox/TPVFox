@@ -101,6 +101,16 @@ $testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
                     </select>
                     <small>Con «No», al guardar un pedido no sale la ventana de los productos de peso a 0: la hoja de 0 se crea a mano desde la lista de hojas.</small>
                 </div>
+                <div class="col-md-6 form-group">
+                    <label for="reconteo_dias">Días del reconteo:</label>
+                    <input type="number" class="form-control" name="reconteo_dias" id="reconteo_dias" min="1" max="90" value="<?php echo (int) $configuracion['reconteo_dias']; ?>" />
+                    <small>De 1 a 90. «Reconteo» en la lista de hojas, sin hojas marcadas, busca las diferencias de estos últimos días; se puede cambiar en la ventana.</small>
+                </div>
+                <div class="col-md-6 form-group">
+                    <label for="reconteo_productos">Productos del reconteo:</label>
+                    <input type="number" class="form-control" name="reconteo_productos" id="reconteo_productos" min="1" max="200" value="<?php echo (int) $configuracion['reconteo_productos']; ?>" />
+                    <small>De 1 a 200. Los productos que entran como mucho en ese reconteo, los más recientes; se puede cambiar en la ventana.</small>
+                </div>
                 <div class="col-md-12 form-group">
                     <label>«Qué pasó» predefinidos al documentar aplicados:</label>
                     <small>Cada fila es una opción de la lista de aplicados abiertos. Con una causa asociada, al elegirla la causa queda fija; sin causa, se elige al documentar. Para quitar una opción, vacía su fila. Hasta 20.</small>

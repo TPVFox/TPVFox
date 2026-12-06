@@ -415,6 +415,7 @@ switch ($pulsado) {
     case 'anularHojaConteo':
     case 'guardarMotivoHojaConteo':
     case 'crearHojaConteoDesdeInforme':
+    case 'reconteoHojaConteo':
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
@@ -433,6 +434,7 @@ switch ($pulsado) {
             'anularHojaConteo' => 'Anular',
             'guardarMotivoHojaConteo' => 'Crear',
             'crearHojaConteoDesdeInforme' => 'Crear',
+            'reconteoHojaConteo' => 'Crear',
         );
         $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
@@ -520,6 +522,14 @@ switch ($pulsado) {
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
+                break;
+            case 'reconteoHojaConteo':
+                // Sin hojas, las diferencias de los últimos días; con hojas, sus diferencias o las hojas enteras
+                $respuesta = $CHojas->reconteo($idTiendaHoja, $idUsuarioHoja,
+                    explode(',', isset($_POST['hojas']) ? (string) $_POST['hojas'] : ''),
+                    isset($_POST['modo']) ? (string) $_POST['modo'] : '',
+                    isset($_POST['dias']) ? trim((string) $_POST['dias']) : '',
+                    isset($_POST['productos']) ? trim((string) $_POST['productos']) : '');
                 break;
             case 'crearHojaConteoDesdeInforme':
                 // Desde un informe —hoy, POSStock—: sus productos, el porqué de cada uno y el tipo del informe.

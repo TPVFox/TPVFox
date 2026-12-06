@@ -111,6 +111,14 @@ if ($verAjustes) {
                 if ($puedeAnularHoja) {
                     echo '<button class="btn btn-default" onclick="anularHojasConteoMarcadas()">Anular</button>';
                 }
+                // Reconteo (TQB/CC-2026-043): sin hojas marcadas, las diferencias de los últimos días; con hojas, sus
+                // diferencias o las hojas enteras. La ventana sale con los días y productos de la configuración
+                if ($puedeCrearHoja) {
+                    $configuracionReconteo = $CHojas->configuracionConteo();
+                    echo '<script>var reconteoHojaConteo = {dias: ' . (int) $configuracionReconteo['reconteo_dias']
+                        . ', productos: ' . (int) $configuracionReconteo['reconteo_productos'] . '};</script>';
+                    echo '<button class="btn btn-default" onclick="reconteoHojasConteo()">Reconteo</button>';
+                }
                 if ($puedeCrearHoja && $seleccionados > 0) {
                     echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
                 }

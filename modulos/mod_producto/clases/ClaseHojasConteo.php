@@ -272,6 +272,8 @@ class ClaseHojasConteo extends TFModelo
     // las tareas programadas: así el token de la web no está en el repositorio y cada local pone el suyo.
     const CONFIGURACION_USUARIO = 0;
     const CONFIGURACION_MODULO = 'mod_producto_conteo';
+    // Los días y los productos del reconteo, de 1 a su máximo (TQB/CC-2026-043)
+    const RANGOS_RECONTEO = array('reconteo_dias' => 90, 'reconteo_productos' => 200);
 
     public function configuracionConteo()
     {
@@ -287,6 +289,8 @@ class ClaseHojasConteo extends TFModelo
             'max_aplicados_abiertos' => ($xml !== false && isset($xml->configuracion->max_aplicados_abiertos)) ? (int) $xml->configuracion->max_aplicados_abiertos : 1,
             'que_paso' => array(),
             'preguntar_ceros_pedido' => ($xml !== false && isset($xml->configuracion->preguntar_ceros_pedido) && in_array((string) $xml->configuracion->preguntar_ceros_pedido, array('0', '1'), true)) ? (int) $xml->configuracion->preguntar_ceros_pedido : 1,
+            'reconteo_dias' => ($xml !== false && isset($xml->configuracion->reconteo_dias)) ? (int) $xml->configuracion->reconteo_dias : 7,
+            'reconteo_productos' => ($xml !== false && isset($xml->configuracion->reconteo_productos)) ? (int) $xml->configuracion->reconteo_productos : 30,
         );
         $guardada = $this->consulta(
             'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -311,6 +315,12 @@ class ClaseHojasConteo extends TFModelo
             // La pregunta de los productos de peso a 0: sin el parámetro, o con un valor que no es 0 ni 1, rige «sí»
             if (isset($local['preguntar_ceros_pedido']) && in_array((string) $local['preguntar_ceros_pedido'], array('0', '1'), true)) {
                 $configuracion['preguntar_ceros_pedido'] = (int) $local['preguntar_ceros_pedido'];
+            }
+            // Los días y los productos del reconteo: un valor ilegible o fuera de su rango no se interpreta
+            foreach (self::RANGOS_RECONTEO as $clave => $maximo) {
+                if (isset($local[$clave]) && ctype_digit((string) $local[$clave]) && (int) $local[$clave] >= 1 && (int) $local[$clave] <= $maximo) {
+                    $configuracion[$clave] = (int) $local[$clave];
+                }
             }
             // Los «qué pasó» predefinidos: una lista ilegible, o una opción mal formada, no se interpreta
             if (isset($local['que_paso']) && is_array($local['que_paso'])) {
@@ -371,6 +381,19 @@ class ClaseHojasConteo extends TFModelo
             }
             $preguntarCeros = (int) $texto;
         }
+        // Los días y los productos del reconteo: sin el campo se conserva lo guardado; con él, un entero en su rango
+        $reconteo = array();
+        foreach (self::RANGOS_RECONTEO as $clave => $tope) {
+            $reconteo[$clave] = $this->configuracionConteo()[$clave];
+            if (array_key_exists($clave, $datos)) {
+                $texto = trim((string) $datos[$clave]);
+                if (!ctype_digit($texto) || (int) $texto < 1 || (int) $texto > $tope) {
+                    return array('ok' => false, 'error' => ($clave === 'reconteo_dias' ? 'Los días' : 'Los productos')
+                        . ' del reconteo tienen que ser un número entero de 1 a ' . $tope . '.');
+                }
+                $reconteo[$clave] = (int) $texto;
+            }
+        }
         // Los «qué pasó» predefinidos: sin el campo se conserva la lista; con él, cada fila vacía se descarta
         $quePaso = $this->configuracionConteo()['que_paso'];
         if (array_key_exists('que_paso', $datos)) {
@@ -393,6 +416,8 @@ class ClaseHojasConteo extends TFModelo
             'max_aplicados_abiertos' => $maximo,
             'que_paso' => $quePaso,
             'preguntar_ceros_pedido' => $preguntarCeros,
+            'reconteo_dias' => $reconteo['reconteo_dias'],
+            'reconteo_productos' => $reconteo['reconteo_productos'],
         ));
         $existe = $this->consulta(
             'SELECT id FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -497,6 +522,8 @@ class ClaseHojasConteo extends TFModelo
             'nombre_consumo_interno' => $nombre,
             'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
             'preguntar_ceros_pedido' => $configuracion['preguntar_ceros_pedido'],
+            'reconteo_dias' => $configuracion['reconteo_dias'],
+            'reconteo_productos' => $configuracion['reconteo_productos'],
             'que_paso' => $this->quePasoParaPantalla($configuracion),
         );
     }
@@ -1889,6 +1916,97 @@ class ClaseHojasConteo extends TFModelo
             }
             return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se anuló.', $idUsuario) ? array('ok' => true) : false;
         });
+    }
+
+    const TIPO_RECONTEO = 'Reconteo';
+
+    public function reconteo($idTienda, $idUsuario, $idsHojas, $modo, $dias, $productos)
+    {
+        // @ Objetivo
+        // Crear una hoja de reconteo, en creación, con cada producto una vez (TQB/CC-2026-043):
+        //  - sin hojas, los productos cuyo último conteo de los últimos $dias días no coincide, los más recientes
+        //    primero, hasta $productos;
+        //  - con hojas, todas contadas: en modo 'diferencias', sus productos cuyo último conteo en ellas no coincide;
+        //    en modo 'completo', todos sus productos. Sin límite: las hojas las ha elegido quien cuenta.
+        // El porqué de cada producto dice su diferencia y su hoja, o que es un reconteo completo de su hoja.
+        // @ Devolvemos
+        //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
+        include_once dirname(__DIR__) . '/funciones.php';
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsHojas))));
+        if (!in_array($modo, array('diferencias', 'completo'), true) || ($modo === 'completo' && count($ids) === 0)) {
+            return $this->rechazo('No se sabe qué recontar: elige las diferencias o las hojas enteras.');
+        }
+        foreach ($ids as $idHoja) {
+            $hoja = $this->hoja($idHoja);
+            if ($hoja === null || $hoja['estado'] !== self::HOJA_CONTADA) {
+                return $this->rechazo('Solo se recuentan hojas contadas: la nº ' . $idHoja
+                    . ($hoja === null ? ' no existe.' : ' está ' . $hoja['estado'] . '.'));
+            }
+        }
+        $limite = 0;
+        if (count($ids) === 0) {
+            foreach (array('reconteo_dias' => $dias, 'reconteo_productos' => $productos) as $clave => $valor) {
+                if (!ctype_digit((string) $valor) || (int) $valor < 1 || (int) $valor > self::RANGOS_RECONTEO[$clave]) {
+                    return $this->rechazo(($clave === 'reconteo_dias' ? 'Los días' : 'Los productos')
+                        . ' del reconteo tienen que ser un número entero de 1 a ' . self::RANGOS_RECONTEO[$clave] . '.');
+                }
+            }
+            $limite = (int) $productos;
+            // Los conteos de las hojas contadas de esos días, del más reciente al más antiguo
+            $filas = $this->consulta(
+                'SELECT r.idArticulo, r.stockModif, r.idstocksRegularizaciont AS idHoja FROM stocksRegularizacion r'
+                . ' JOIN stocksRegularizaciont t ON t.id = r.idstocksRegularizaciont'
+                . ' WHERE r.idTienda = ? AND r.estado = ? AND t.estado = ? AND r.fechaRegularizacion >= NOW() - INTERVAL ? DAY'
+                . ' ORDER BY r.fechaRegularizacion DESC, r.id DESC',
+                array((int) $idTienda, K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA, (int) $dias)
+            );
+        } elseif ($modo === 'diferencias') {
+            // Los conteos de las hojas marcadas, del más reciente al más antiguo
+            $filas = $this->consulta(
+                'SELECT r.idArticulo, r.stockModif, r.idstocksRegularizaciont AS idHoja FROM stocksRegularizacion r'
+                . ' WHERE r.idstocksRegularizaciont IN (' . implode(',', $ids) . ') AND r.estado = ?'
+                . ' ORDER BY r.fechaRegularizacion DESC, r.id DESC',
+                array(K_STOCKREGULARIZACION_ESTADO_CONTADO)
+            );
+        } else {
+            // Todos los productos de las hojas marcadas, en el orden en que se marcaron y se pusieron
+            $filas = array('datos' => array());
+            foreach ($ids as $idHoja) {
+                foreach ($this->productos($idHoja) as $linea) {
+                    $filas['datos'][] = array('idArticulo' => $linea['idArticulo'], 'stockModif' => null, 'idHoja' => $idHoja);
+                }
+            }
+        }
+        $elegidos = array();
+        $porQue = array();
+        $vistos = array();
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
+            $idArticulo = (int) $fila['idArticulo'];
+            if (isset($vistos[$idArticulo])) {
+                continue;
+            }
+            // De cada producto vale su primera fila: su último conteo, o su primera hoja en el reconteo completo
+            $vistos[$idArticulo] = true;
+            if ($modo === 'diferencias') {
+                $texto = textoDiferenciaHojaConteo($fila['stockModif']);
+                if ($texto === '' || $texto === 'Coincide') {
+                    continue;
+                }
+                $porQue[$idArticulo] = $texto . ', hoja nº ' . (int) $fila['idHoja'];
+            } else {
+                $porQue[$idArticulo] = 'Reconteo completo, hoja nº ' . (int) $fila['idHoja'];
+            }
+            $elegidos[] = $idArticulo;
+            if ($limite > 0 && count($elegidos) >= $limite) {
+                break;
+            }
+        }
+        if (count($elegidos) === 0) {
+            return $this->rechazo('No hay nada que recontar: ' . (count($ids) === 0
+                ? 'ningún producto tiene diferencia en su último conteo de esos días.'
+                : 'ningún producto de las hojas marcadas tiene diferencia.'));
+        }
+        return $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
     }
 
     public function conteosDelProducto($idArticulo, $idTienda, $fechaInicial, $fechaFinal)

@@ -25,6 +25,9 @@ de la tabla modulos_configuracion los registros de este modulo
         <preguntar_ceros_pedido>1</preguntar_ceros_pedido>
         <!-- Aplicados abiertos que admite un producto: 1 (como siempre) bloquea el producto; 0, sin tope; cada local lo cambia en su configuración -->
         <max_aplicados_abiertos>1</max_aplicados_abiertos>
+        <!-- El reconteo sin hojas marcadas: los días hacia atrás (1 a 90) y los productos como mucho (1 a 200); cada local los cambia en su configuración -->
+        <reconteo_dias>7</reconteo_dias>
+        <reconteo_productos>30</reconteo_productos>
         <!-- La web de la tienda de la que sale la imagen del producto, por su EAN. Cada local pone la suya, y su clave de
              acceso, en la configuración de las hojas de conteo: se guardan en su base de datos, nunca en este fichero. -->
         <imagenes_url></imagenes_url>

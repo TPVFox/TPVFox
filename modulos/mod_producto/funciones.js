@@ -1667,6 +1667,42 @@ function ponerAhoraHojaConteo() {
 	$('#fechaFinalHojaConteo').val(horaDeAhoraHojaConteo(horaServidorHojaConteo, Date.now() - cargadaHojaConteo));
 }
 
+function reconteoHojasConteo() {
+	// @ Objetivo: «Reconteo» de la lista de hojas (TQB/CC-2026-043): una ventana que dice qué se va a recontar.
+	// Sin hojas marcadas, las diferencias de los últimos días, hasta unos productos, con los valores de la
+	// configuración del local (reconteoHojaConteo); con hojas marcadas, elegir entre sus diferencias y las hojas enteras.
+	var hojas = leerChecked('check_hoja').map(function (marcada) { return marcada.value; }).join(',');
+	var contenido;
+	if (hojas === '') {
+		contenido = '<p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="90" value="' + parseInt(reconteoHojaConteo.dias, 10) + '"> días,'
+			+ ' hasta <input type="number" id="productosReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="200" value="' + parseInt(reconteoHojaConteo.productos, 10) + '"> productos.</p>'
+			+ '<p>De cada producto vale su último conteo: si coincide, no entra. Entran primero los más recientes.</p>';
+	} else {
+		contenido = '<p>Recontar las hojas marcadas:</p>'
+			+ '<div class="radio"><label><input type="radio" name="modoReconteo" value="diferencias" checked> Solo las diferencias de las hojas marcadas</label></div>'
+			+ '<div class="radio"><label><input type="radio" name="modoReconteo" value="completo"> Las hojas enteras</label></div>';
+	}
+	contenido += '<p>Se crea una hoja de conteo nueva con esos productos.</p>'
+		+ '<button type="button" class="btn btn-primary" onclick="enviarReconteoHojasConteo(\'' + hojas + '\')">Crear la hoja de reconteo</button>';
+	abrirModal('Reconteo', contenido);
+}
+
+function enviarReconteoHojasConteo(hojas) {
+	// @ Objetivo: «Crear la hoja de reconteo» de la ventana: manda lo elegido y abre la hoja creada para editarla
+	var parametros = { pulsado: 'reconteoHojaConteo', hojas: hojas };
+	if (hojas === '') {
+		parametros.modo = 'diferencias';
+		parametros.dias = $('#diasReconteo').val();
+		parametros.productos = $('#productosReconteo').val();
+	} else {
+		parametros.modo = $('input[name="modoReconteo"]:checked').val();
+	}
+	cerrarPopUp();
+	peticionHojaConteo(parametros, function (resultado) {
+		window.location.href = 'hojaConteo.php?id=' + resultado.id + '&accion=editar';
+	});
+}
+
 function anularHojasConteoMarcadas() {
 	// @ Objetivo: en la lista de hojas, anular las marcadas tras una confirmación, una tras otra; al acabar,
 	// recargar la lista
