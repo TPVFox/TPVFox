@@ -895,19 +895,20 @@ class ClaseHojasConteo extends TFModelo
         return true;
     }
 
-    public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false, $tipo = 'A mano', $porQue = array())
+    public function crear($idTienda, $idUsuario, $idsProductos, $vacia = false, $tipo = 'A mano', $porQue = array(), $responsable = 0)
     {
         // @ Objetivo
         // Crear una hoja en creación, con cada producto una vez y sin contar. Vacía, como un albarán nuevo, si
         // se pide así: los productos se añaden después. Desde un informe, con su tipo y el porqué de cada
-        // producto ($porQue, por su identificador).
+        // producto ($porQue, por su identificador). La incidencia de la hoja queda sin asignar o, con $responsable, a su
+        // nombre; quien llama ya ha comprobado que puede contar.
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsProductos))));
         if (count($ids) === 0 && !$vacia) {
             return $this->rechazo('No hay productos seleccionados para la hoja de conteo.');
         }
-        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids, $tipo, $porQue) {
+        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids, $tipo, $porQue, $responsable) {
             $hoja = $this->consultaDML(
                 'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), ?, ?, ?, ?)',
                 array((int) $idTienda, (int) $idUsuario, $tipo, self::HOJA_EN_CREACION)
@@ -926,8 +927,8 @@ class ClaseHojasConteo extends TFModelo
                     return false;
                 }
             }
-            // Su incidencia: contar la hoja, sin asignar, con la hoja como documento
-            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], 0, $idUsuario);
+            // Su incidencia: contar la hoja, sin asignar o a quien se haya elegido, con la hoja como documento
+            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], (int) $responsable, $idUsuario);
             if ($incidencia === false) {
                 return false;
             }
@@ -1436,7 +1437,7 @@ class ClaseHojasConteo extends TFModelo
     const TIPO_DE_UN_PEDIDO = 'De un pedido';
     const MOTIVO_CEROS = 'Productos de peso a 0';
 
-    public function contarPedido($idPedido, $idTemporal, $idTienda, $idUsuario)
+    public function contarPedido($idPedido, $idTemporal, $idTienda, $idUsuario, $responsable = 0)
     {
         // @ Objetivo
         // Contar desde un pedido de compras, guardado o en preparación: una hoja «De un pedido» con todos sus productos
@@ -1445,6 +1446,8 @@ class ClaseHojasConteo extends TFModelo
         // guarde (enlazarConPedido).
         // @ Devolvemos
         //      array ['ok' => true, 'id' => hoja, 'creada' => true/false] o ['ok' => false, 'motivo' => ..].
+        // $responsable (0, sin asignar) es quien se encarga de la incidencia de la hoja: tiene que ser una de las personas
+        // que pueden contar (personasParaContar); con una hoja ya abierta no se crea otra ni se cambia su responsable.
         $ids = $this->productosDelPedido($idPedido, $idTemporal);
         if ($ids === false) {
             return $this->rechazo('No existe el pedido.');
@@ -1452,14 +1455,18 @@ class ClaseHojasConteo extends TFModelo
         if (count($ids) === 0) {
             return $this->rechazo('El pedido no tiene productos que contar.');
         }
-        return $this->enTransaccion(function () use ($idPedido, $idTemporal, $idTienda, $idUsuario, $ids) {
+        $responsable = (int) $responsable;
+        if ($responsable !== 0 && !in_array($responsable, array_map('intval', array_column($this->personasParaContar(), 'id')), true)) {
+            return $this->rechazo('Esa persona no puede encargarse del conteo.');
+        }
+        return $this->enTransaccion(function () use ($idPedido, $idTemporal, $idTienda, $idUsuario, $ids, $responsable) {
             // El pedido se bloquea: dos pulsaciones a la vez esperan y la segunda encuentra la hoja ya creada
             $this->bloquearPedido($idPedido, $idTemporal);
             $abierta = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
             if ($abierta !== null) {
                 return array('ok' => true, 'id' => (int) $abierta['id'], 'creada' => false);
             }
-            $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO);
+            $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO, array(), $responsable);
             if (empty($hoja['ok'])) {
                 return false;
             }
@@ -1476,6 +1483,50 @@ class ClaseHojasConteo extends TFModelo
             }
             return array('ok' => true, 'id' => (int) $hoja['id'], 'creada' => true);
         });
+    }
+
+    public function estadoDelPedido($idPedido, $idTemporal, $idTienda)
+    {
+        // @ Objetivo
+        // La ventana de «Contar» del listado de pedidos: si el pedido tiene una hoja abierta y, con ella, lo que haría
+        // actualizarla. No crea nada.
+        // @ Devolvemos
+        //      array ['ok' => true, 'hoja' => null o ['id', 'anadidos', 'quitados']] o ['ok' => false, 'motivo' => ..].
+        $ids = $this->productosDelPedido($idPedido, $idTemporal);
+        if ($ids === false) {
+            return $this->rechazo('No existe el pedido.');
+        }
+        if (count($ids) === 0) {
+            return $this->rechazo('El pedido no tiene productos que contar.');
+        }
+        $abierta = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
+        if ($abierta === null) {
+            return array('ok' => true, 'hoja' => null);
+        }
+        $diferencia = $this->diferenciaConElPedido($idPedido, $idTemporal, $idTienda);
+        if (empty($diferencia['ok'])) {
+            return $diferencia;
+        }
+        return array('ok' => true, 'hoja' => array('id' => (int) $abierta['id'], 'anadidos' => $diferencia['anadidos'], 'quitados' => $diferencia['quitados']));
+    }
+
+    public function personasParaContar()
+    {
+        // @ Objetivo
+        // Las personas que se pueden elegir como responsables de contar una hoja: las activas con la acción de contar de
+        // las hojas de conteo.
+        // @ Devolvemos
+        //      lista de ['id', 'nombre'], por nombre.
+        $filas = $this->consulta(
+            'SELECT u.id, u.nombre FROM usuarios u WHERE u.estado = ? AND EXISTS (SELECT 1 FROM permisos p WHERE p.idUsuario = u.id'
+            . ' AND p.modulo = ? AND p.vista = ? AND p.accion = ? AND p.permiso = 1) ORDER BY u.nombre, u.id',
+            array('Activo', 'mod_producto', 'hojaConteo.php', 'Contar')
+        );
+        $personas = array();
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
+            $personas[] = array('id' => (int) $fila['id'], 'nombre' => (string) $fila['nombre']);
+        }
+        return $personas;
     }
 
     public function diferenciaConElPedido($idPedido, $idTemporal, $idTienda)

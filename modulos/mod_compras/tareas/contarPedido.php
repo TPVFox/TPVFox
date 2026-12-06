@@ -4,11 +4,13 @@
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 $idPedido = intval($_POST['idPedido']);
 $idTemporal = intval($_POST['idTemporal']);
+// Quien se encarga de la incidencia de la hoja: 0, sin asignar
+$responsable = isset($_POST['responsable']) ? intval($_POST['responsable']) : 0;
 if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
     $respuesta['error'] = 'No tiene permiso para crear hojas de conteo.';
 } else {
     $CHojas = new ClaseHojasConteo();
-    $contar = $CHojas->contarPedido($idPedido, $idTemporal, $Tienda['idTienda'], $Usuario['id']);
+    $contar = $CHojas->contarPedido($idPedido, $idTemporal, $Tienda['idTienda'], $Usuario['id'], $responsable);
     if (empty($contar['ok'])) {
         $respuesta['error'] = $contar['motivo'];
     } else {

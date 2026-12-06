@@ -258,12 +258,8 @@ function metodoClick(pulsado,adonde=''){
             repetirPedido(checkID[0]);
         break;
         case 'Contar':
-            // La hoja de conteo del pedido marcado
-            if (checkID.length >1 || checkID.length=== 0) {
-                alert ('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
-                return
-            }
-            contarPedido(checkID[0], 0);
+            // La ventana de «Contar»: el pedido marcado, o el aviso de que hay que marcar uno
+            contarDesdeElListado(checkID);
         break;
         case 'cambiarEstado':
             if (checkID.length=== 0) {
@@ -1042,6 +1038,88 @@ function contarPedido(idPedido, idTemporal){
             }
         },
         error      : function () {
+            abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
+        }
+    });
+}
+
+function escaparTextoDeLaVentana(texto){
+    // @ Objetivo: un texto de otra persona dentro del HTML de una ventana.
+    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function contarDesdeElListado(ids){
+    // @ Objetivo:
+    // «Contar» en el listado de pedidos (TQB/CC-2026-039): una ventana según lo marcado. Sin uno solo, avisa y ofrece la
+    // lista de hojas si se tiene permiso; con uno, pide su estado: sin hoja abierta, quién se encarga («Sin asignar» por
+    // defecto); con ella, el aviso de que ya existe y abrirla o actualizarla. No crea nada.
+    if (ids.length !== 1) {
+        var enlace = (typeof urlHojasDeConteo !== 'undefined')
+            ? '<p><a class="btn btn-default" href="' + escaparTextoDeLaVentana(urlHojasDeConteo) + '">Ver las hojas de conteo</a></p>' : '';
+        abrirModal('Contar un pedido', '<p>Para crear una hoja desde pedidos tienes que seleccionar un pedido. Puedes consultar el estado de las hojas de conteo aquí.</p>' + enlace);
+        return;
+    }
+    var idPedido = ids[0];
+    $.ajax({
+        data       : {"pulsado": 'estadoContarPedido', "idPedido": idPedido, "idTemporal": 0},
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado = $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Contar el pedido', escaparTextoDeLaVentana(resultado.error));
+            } else if (resultado.hoja) {
+                var hoja = resultado.hoja;
+                var html = '<p>Ya hay una hoja de conteo para este pedido.</p><p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + hoja.id + '&accion=editar">Abrir la hoja</a></p>';
+                if (hoja.anadidos > 0 || hoja.quitados > 0) {
+                    html += '<p>El pedido ha cambiado: actualizar el conteo añade ' + hoja.anadidos + ' productos y quita ' + hoja.quitados + ' sin contar.</p>'
+                        + '<p><button type="button" class="btn btn-default" onclick="actualizarConteoPedido(' + idPedido + ', 0, ' + hoja.id + ')">Actualizar el conteo</button></p>';
+                }
+                abrirModal('Contar el pedido', html);
+            } else {
+                var opciones = '<option value="0" selected>Sin asignar</option>';
+                (resultado.personas || []).forEach(function (persona) {
+                    opciones += '<option value="' + parseInt(persona.id, 10) + '">' + escaparTextoDeLaVentana(persona.nombre) + '</option>';
+                });
+                abrirModal('Contar el pedido', '<p>Quién se encarga del conteo. Sin asignar, la incidencia la ven todos los que ven incidencias.</p>'
+                    + '<select id="responsableConteo" class="form-control">' + opciones + '</select>'
+                    + '<p><button type="button" class="btn btn-primary" onclick="crearHojaDelPedido(' + idPedido + ', document.getElementById(\'responsableConteo\').value)">Crear la hoja</button></p>');
+            }
+        },
+        error      : function () {
+            abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
+        }
+    });
+}
+
+var creandoHojaDelPedido = false;
+
+function crearHojaDelPedido(idPedido, responsable){
+    // @ Objetivo:
+    // «Crear la hoja» de la ventana de contar: con quien se encarga como responsable de su incidencia. Una segunda
+    // pulsación con la orden en camino no la repite; si la hoja ya existía, lo dice y ofrece abrirla.
+    if (creandoHojaDelPedido) {
+        return;
+    }
+    creandoHojaDelPedido = true;
+    $.ajax({
+        data       : {"pulsado": 'contarPedido', "idPedido": idPedido, "idTemporal": 0, "responsable": parseInt(responsable, 10) || 0},
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            creandoHojaDelPedido = false;
+            var resultado = $.parseJSON(response);
+            if (resultado.error) {
+                abrirModal('Contar el pedido', escaparTextoDeLaVentana(resultado.error));
+            } else if (resultado.creada === false) {
+                abrirModal('Contar el pedido', '<p>La hoja ya existía: otra persona la acaba de crear. No se ha cambiado.</p>'
+                    + '<p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar">Abrir la hoja</a></p>');
+            } else {
+                window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
+            }
+        },
+        error      : function () {
+            creandoHojaDelPedido = false;
             abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
         }
     });

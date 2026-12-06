@@ -53,6 +53,10 @@ switch ($pulsado) {
         include $URLCom . '/modulos/mod_compras/tareas/contarPedido.php';
         break;
 
+    case 'estadoContarPedido':
+        include $URLCom . '/modulos/mod_compras/tareas/estadoContarPedido.php';
+        break;
+
     case 'actualizarConteoPedido':
         include $URLCom . '/modulos/mod_compras/tareas/actualizarConteoPedido.php';
         break;
