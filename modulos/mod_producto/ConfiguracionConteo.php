@@ -93,6 +93,14 @@ $testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
                     <input type="number" class="form-control" name="max_aplicados_abiertos" id="max_aplicados_abiertos" min="0" max="50" value="<?php echo (int) $configuracion['max_aplicados_abiertos']; ?>" />
                     <small>1: un aplicado abierto bloquea el producto hasta que se explique. 2 a 50: el producto admite hasta ese número, pero no se aplica un conteo si ya se aplicó el producto desde que empezó su hoja. 0: sin tope.</small>
                 </div>
+                <div class="col-md-6 form-group">
+                    <label for="preguntar_ceros_pedido">Preguntar por los productos de peso a 0 al guardar un pedido:</label>
+                    <select class="form-control" name="preguntar_ceros_pedido" id="preguntar_ceros_pedido">
+                        <option value="1"<?php echo (int) $configuracion['preguntar_ceros_pedido'] === 1 ? ' selected' : ''; ?>>Sí</option>
+                        <option value="0"<?php echo (int) $configuracion['preguntar_ceros_pedido'] === 0 ? ' selected' : ''; ?>>No</option>
+                    </select>
+                    <small>Con «No», al guardar un pedido no sale la ventana de los productos de peso a 0: la hoja de 0 se crea a mano desde la lista de hojas.</small>
+                </div>
                 <div class="col-md-12 form-group">
                     <label>«Qué pasó» predefinidos al documentar aplicados:</label>
                     <small>Cada fila es una opción de la lista de aplicados abiertos. Con una causa asociada, al elegirla la causa queda fija; sin causa, se elige al documentar. Para quitar una opción, vacía su fila. Hasta 20.</small>

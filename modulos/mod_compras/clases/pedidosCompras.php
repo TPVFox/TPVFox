@@ -839,9 +839,14 @@ class PedidosCompras extends ClaseCompras
     {
         // @ Objetivo
         // Si el pedido guardado tiene productos de peso que se pueden dar por llegados a 0, se apunta para
-        // preguntarlo en el listado. No crea nada: preguntar no condiciona el pedido.
+        // preguntarlo en el listado. No crea nada: preguntar no condiciona el pedido. Si el local ha desactivado la
+        // pregunta en la configuración del conteo, no se apunta.
         try {
-            if (count((new ClaseHojasConteo())->productosDePesoDelPedido($idPedido, $idTienda)) > 0) {
+            $conteo = new ClaseHojasConteo();
+            if ($conteo->configuracionConteo()['preguntar_ceros_pedido'] !== 1) {
+                return;
+            }
+            if (count($conteo->productosDePesoDelPedido($idPedido, $idTienda)) > 0) {
                 $_SESSION['preguntaCeros'] = (int) $idPedido;
             }
         } catch (Exception $e) {

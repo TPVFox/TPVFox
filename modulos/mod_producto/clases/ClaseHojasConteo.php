@@ -212,6 +212,7 @@ class ClaseHojasConteo extends TFModelo
             'imagenes_token' => '',
             'max_aplicados_abiertos' => ($xml !== false && isset($xml->configuracion->max_aplicados_abiertos)) ? (int) $xml->configuracion->max_aplicados_abiertos : 1,
             'que_paso' => array(),
+            'preguntar_ceros_pedido' => ($xml !== false && isset($xml->configuracion->preguntar_ceros_pedido) && in_array((string) $xml->configuracion->preguntar_ceros_pedido, array('0', '1'), true)) ? (int) $xml->configuracion->preguntar_ceros_pedido : 1,
         );
         $guardada = $this->consulta(
             'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -232,6 +233,10 @@ class ClaseHojasConteo extends TFModelo
             // Un máximo ilegible o fuera de 0 a 50 no se interpreta: rige el de por defecto
             if (isset($local['max_aplicados_abiertos']) && ctype_digit((string) $local['max_aplicados_abiertos']) && (int) $local['max_aplicados_abiertos'] <= 50) {
                 $configuracion['max_aplicados_abiertos'] = (int) $local['max_aplicados_abiertos'];
+            }
+            // La pregunta de los productos de peso a 0: sin el parámetro, o con un valor que no es 0 ni 1, rige «sí»
+            if (isset($local['preguntar_ceros_pedido']) && in_array((string) $local['preguntar_ceros_pedido'], array('0', '1'), true)) {
+                $configuracion['preguntar_ceros_pedido'] = (int) $local['preguntar_ceros_pedido'];
             }
             // Los «qué pasó» predefinidos: una lista ilegible, o una opción mal formada, no se interpreta
             if (isset($local['que_paso']) && is_array($local['que_paso'])) {
@@ -283,6 +288,15 @@ class ClaseHojasConteo extends TFModelo
             }
             $maximo = (int) $texto;
         }
+        // La pregunta de los productos de peso a 0: sin el campo se conserva lo guardado; con él, 0 o 1
+        $preguntarCeros = $this->configuracionConteo()['preguntar_ceros_pedido'];
+        if (array_key_exists('preguntar_ceros_pedido', $datos)) {
+            $texto = trim((string) $datos['preguntar_ceros_pedido']);
+            if ($texto !== '0' && $texto !== '1') {
+                return array('ok' => false, 'error' => 'La pregunta de los productos de peso a 0 tiene que ser sí o no.');
+            }
+            $preguntarCeros = (int) $texto;
+        }
         // Los «qué pasó» predefinidos: sin el campo se conserva la lista; con él, cada fila vacía se descarta
         $quePaso = $this->configuracionConteo()['que_paso'];
         if (array_key_exists('que_paso', $datos)) {
@@ -304,6 +318,7 @@ class ClaseHojasConteo extends TFModelo
             'consumo_interno' => (int) $consumo,
             'max_aplicados_abiertos' => $maximo,
             'que_paso' => $quePaso,
+            'preguntar_ceros_pedido' => $preguntarCeros,
         ));
         $existe = $this->consulta(
             'SELECT id FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -407,6 +422,7 @@ class ClaseHojasConteo extends TFModelo
             'consumo_interno' => $configuracion['consumo_interno'],
             'nombre_consumo_interno' => $nombre,
             'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
+            'preguntar_ceros_pedido' => $configuracion['preguntar_ceros_pedido'],
             'que_paso' => $this->quePasoParaPantalla($configuracion),
         );
     }
