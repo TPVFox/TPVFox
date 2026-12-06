@@ -1188,8 +1188,11 @@ class ClaseHojasConteo extends TFModelo
                 $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario);
                 $stockFinal = 'stockFinal = NULL';
                 if ($valor !== null) {
-                    $stockFinal = 'stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
+                    // Lo contado con tarjeta y cambiado aquí deja de ser de tarjeta: sin su hora, al aplicar se mira toda
+                    // la hoja (TQB/CC-2026-046). Va antes que stockFinal, que aún tiene lo de la tarjeta.
+                    $stockFinal = 'fechaConteo = IF(stockFinal <=> ?, fechaConteo, NULL), stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
                     array_unshift($parametros, (int) $idTiendaHoja);
+                    array_unshift($parametros, $valor);
                     array_unshift($parametros, $valor);
                 }
                 $linea = $this->consultaDML(
@@ -1431,7 +1434,15 @@ class ClaseHojasConteo extends TFModelo
                 return array('motivo' => 'Otro aplicado de este producto se hizo desde que empezó la hoja: cuéntalo otra vez.');
             }
         }
-        if ($this->movimientoDuranteElConteo($linea['idArticulo'], $idTienda, $linea['inicioHoja'], $linea['finHoja'])) {
+        // Contado con tarjeta, se comparó con el stock del momento de guardarlo: solo cuenta el rato en que su tarjeta
+        // estuvo abierta. Si no, toda la hoja (TQB/CC-2026-046).
+        $desde = $linea['inicioHoja'];
+        $hasta = $linea['finHoja'];
+        if (!empty($linea['cuentaDesde']) && !empty($linea['fechaConteo'])) {
+            $desde = $linea['cuentaDesde'];
+            $hasta = $linea['fechaConteo'];
+        }
+        if ($this->movimientoDuranteElConteo($linea['idArticulo'], $idTienda, $desde, $hasta)) {
             return array('motivo' => 'Durante el conteo hubo un movimiento de este producto: cuéntalo otro día.');
         }
         return array('linea' => $linea, 'diferencia' => $diferencia);
@@ -2325,7 +2336,8 @@ class ClaseHojasConteo extends TFModelo
             $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
             $stockAhora = empty($stock['datos']) ? 0 : (float) $stock['datos'][0]['stockOn'];
             $guardada = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?, cuentaDesde = NULL,'
+                // La hora en que se abrió la tarjeta se queda: con la de ahora, da el rato en que se contó (TQB/CC-2026-046)
+                'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?,'
                 . ' conteoAnterior = ?, actualizado_en = NOW() WHERE id = ?',
                 array($stockAhora, (float) $valor, (int) $idUsuario, (string) $anterior, (int) $idLinea)
             );
