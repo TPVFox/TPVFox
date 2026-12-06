@@ -176,15 +176,18 @@ class ClaseHojasConteo extends TFModelo
         return !empty($filas['datos']) && (int) $filas['datos'][0]['total'] > 0;
     }
 
-    public function anularAplicado($idLinea, $unidades, $texto, $idUsuario)
+    public function anularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad = false)
     {
         // @ Objetivo
         // Anular un aplicado abierto, entero o en parte: se deshace la diferencia, no el valor —al stock de hoy se
         // le resta lo anulado—. Entero, el aplicado pasa a «Anulado» y su incidencia se resuelve con lo escrito;
         // en parte, sigue abierto con lo que queda y su incidencia recibe un paso.
+        // Por caducidad (la tarea «Caducar aplicados», TQB/CC-2026-045), entero: el texto es el paso tal cual y la
+        // incidencia sigue abierta, para que su responsable se entere.
         // @ Parametros
         //      $unidades -> unidades a anular con el signo del aplicado; vacío, todas las que quedan.
         //      $texto -> qué pasó; obligatorio.
+        //      $porCaducidad -> true solo desde la tarea.
         $texto = trim((string) $texto);
         if ($texto === '') {
             return $this->rechazo('Hay que escribir qué pasó.');
@@ -192,7 +195,7 @@ class ClaseHojasConteo extends TFModelo
         if (!is_numeric($idLinea) || (int) $idLinea <= 0) {
             return $this->rechazo('No existe ese aplicado.');
         }
-        return $this->enTransaccion(function () use ($idLinea, $unidades, $texto, $idUsuario) {
+        return $this->enTransaccion(function () use ($idLinea, $unidades, $texto, $idUsuario, $porCaducidad) {
             // Se bloquea la fila: dos personas a la vez no anulan dos veces
             $filas = $this->consulta(
                 'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
@@ -239,14 +242,42 @@ class ClaseHojasConteo extends TFModelo
             }
             if (!empty($aplicado['idIncidencia'])) {
                 $mensaje = $entero ? 'Anulado el aplicado: ' . $texto : 'Anuladas ' . $anular . ' unidades del aplicado: ' . $texto;
+                $resuelta = $entero ? '1' : '0';
+                if ($porCaducidad) {
+                    $mensaje = $texto;
+                    $resuelta = '0';
+                }
                 $incidencias = new ClaseIncidencia(parent::getDbo());
-                $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $entero ? '1' : '0', (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
                 if (isset($paso['error'])) {
                     return false;
                 }
             }
             return array('ok' => true);
         });
+    }
+
+    public function aplicadosCaducados($dias)
+    {
+        // @ Objetivo
+        // Los aplicados abiertos cuya incidencia tiene más de $dias días, para la tarea «Caducar aplicados»
+        // (TQB/CC-2026-045), con lo que dice su paso: el producto, lo que queda por anular con palabras, y la hoja y la
+        // fecha del conteo del que salen.
+        include_once dirname(__DIR__) . '/funciones.php';
+        $filas = $this->consulta(
+            'SELECT ap.id, a.articulo_name AS producto, ap.stockModif - ap.anulado AS resto, c.idstocksRegularizaciont AS hoja, c.fechaRegularizacion AS fechaConteo'
+            . ' FROM stocksRegularizacion ap JOIN modulo_incidenciat i ON i.id = ap.idIncidencia'
+            . ' JOIN articulos a ON a.idArticulo = ap.idArticulo LEFT JOIN stocksRegularizacion c ON c.id = ap.idConteo'
+            . ' WHERE ap.idstocksRegularizaciont IS NULL AND ap.estado = ? AND i.fecha_creacion < NOW() - INTERVAL ? DAY ORDER BY ap.id',
+            array(K_STOCKREGULARIZACION_ESTADO_ACTIVO, (int) $dias)
+        );
+        $caducados = array();
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
+            $fila['diferencia'] = textoDiferenciaHojaConteo($fila['resto']);
+            $fila['fecha'] = empty($fila['fechaConteo']) ? '' : date('d/m/Y', strtotime($fila['fechaConteo']));
+            $caducados[] = $fila;
+        }
+        return $caducados;
     }
 
     // El fichero de parámetros; vacío, el del módulo. Las pruebas ponen el suyo.
@@ -1382,7 +1413,8 @@ class ClaseHojasConteo extends TFModelo
         if (abs($diferencia) < 0.0005) {
             return array('motivo' => 'El producto no tiene diferencia que aplicar.');
         }
-        $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ? FOR UPDATE', array((int) $idLinea));
+        // Un aplicado anulado entero ya no cuenta: el conteo se puede volver a aplicar (TQB/CC-2026-045)
+        $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ? AND estado <> ? FOR UPDATE', array((int) $idLinea, K_STOCKREGULARIZACION_ESTADO_ANULADO));
         if (!empty($yaAplicado['datos'])) {
             return array('motivo' => 'Ese conteo ya se aplicó.');
         }

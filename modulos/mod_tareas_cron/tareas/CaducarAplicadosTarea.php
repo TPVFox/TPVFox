@@ -1,0 +1,71 @@
+<?php
+
+if (!isset($URLCom)) {
+    $URLCom = realpath(__DIR__ . '/../../../');
+}
+
+include_once $URLCom . '/clases/ClaseTFModelo.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/MTareasCron.php';
+include_once $URLCom . '/modulos/mod_tareas_cron/clases/DiarioCron.php';
+include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
+include_once $URLCom . '/modulos/claseModeloP.php';
+include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+
+class CaducarAplicadosTarea
+{
+    // TQB/CC-2026-045: un aplicado que nadie atendió no se queda abierto para siempre
+    const DESCRIPCION = 'Anula los aplicados de un conteo cuya incidencia lleva más días abierta que el plazo; la incidencia sigue abierta con el texto';
+
+    const TEXTO = 'Caducó a los {días} días sin averiguar qué pasó. Se anuló el aplicado nº {aplicado} del producto «{producto}» ({diferencia}, del conteo de la hoja nº {hoja} del {fecha}): el stock vuelve a como estaba antes de aplicarlo. Para decidir: vuelve a contar el producto (Reconteo en la lista de hojas), compara en su mayor el conteo de la hoja nº {hoja} con el nuevo y aplica el que corresponda desde su hoja. El conteo de la hoja nº {hoja} se puede volver a aplicar.';
+
+    const CAMPOS = array(
+        array('nombre' => 'dias', 'etiqueta' => 'Días de la incidencia del aplicado sin resolver', 'tipo' => 'numero', 'defecto' => 28),
+        array('nombre' => 'texto', 'etiqueta' => 'Texto: admite {días}, {aplicado}, {producto}, {diferencia}, {hoja} y {fecha}', 'tipo' => 'texto', 'defecto' => self::TEXTO),
+    );
+
+    protected MTareasCron $tarea;
+
+    public function __construct(int $tareaid = 0)
+    {
+        $this->tarea = new MTareasCron();
+        $this->tarea->find($tareaid);
+    }
+
+    public function execute()
+    {
+        // @ Objetivo:
+        // Anular entero cada aplicado «Activo» cuya incidencia pasó el plazo, sin resolverla: el texto relleno es su
+        // paso, firmado por quien activó la tarea. Uno que no se anula (en un temporal) se anota y se sigue; sin días
+        // válidos, la tarea pasa a error sin anular nada.
+        $tarea = $this->tarea->getTareaCron();
+        $id = (int) $tarea['id'];
+        $parametros = json_decode((string) $tarea['parametros'], true);
+        $dias = is_array($parametros) && isset($parametros['dias']) && is_numeric($parametros['dias']) ? (int) $parametros['dias'] : 0;
+        if ($dias < 1) {
+            DiarioCron::log('Caducar aplicados: la tarea no tiene un número de días válido', $id, 'error');
+            $this->tarea->updateEstado(MTareasCron::ESTADO_ERROR_EN_PROCESO, $id);
+            return;
+        }
+        $texto = isset($parametros['texto']) && trim((string) $parametros['texto']) !== '' ? (string) $parametros['texto'] : self::TEXTO;
+        $firma = (int) $tarea['id_usuario_activa'];
+        if (!$this->tarea->usuarioActivo($firma)) {
+            $firma = 1;
+        }
+        $hojas = new ClaseHojasConteo();
+        foreach ($hojas->aplicadosCaducados($dias) as $fila) {
+            $paso = strtr($texto, array(
+                '{días}' => (string) $dias,
+                '{aplicado}' => (string) $fila['id'],
+                '{producto}' => (string) $fila['producto'],
+                '{diferencia}' => (string) $fila['diferencia'],
+                '{hoja}' => (string) $fila['hoja'],
+                '{fecha}' => (string) $fila['fecha'],
+            ));
+            $anulado = $hojas->anularAplicado($fila['id'], '', $paso, $firma, true);
+            if (empty($anulado['ok'])) {
+                $motivo = isset($anulado['motivo']) ? $anulado['motivo'] : 'no se pudo escribir';
+                DiarioCron::log('Caducar aplicados: no se anuló el aplicado nº ' . $fila['id'] . ': ' . $motivo, $id, 'error');
+            }
+        }
+    }
+}

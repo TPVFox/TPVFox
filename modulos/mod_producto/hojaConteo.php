@@ -68,7 +68,9 @@ foreach ($productos as $producto) {
 $quedaPorAplicar = false;
 $aplicadosAbiertosHoja = 0;
 foreach ($productos as $producto) {
-    if ((int) $producto['aplicado'] === 0 && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
+    // Un conteo cuyo aplicado se anuló entero se puede volver a aplicar (TQB/CC-2026-045)
+    if (((int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO)
+        && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
         && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) {
         $quedaPorAplicar = true;
     }
@@ -370,7 +372,10 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                                 echo htmlspecialchars($textoAplicado);
                                             }
                                             ?>
-                                        <?php } elseif ($aplicar && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
+                                        <?php } ?>
+                                        <?php // Sin aplicado, o con el último anulado entero, se puede aplicar (TQB/CC-2026-045) ?>
+                                        <?php if ($aplicar && ((int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO)
+                                            && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
                                             && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) { ?>
                                             <button type="button" class="btn btn-xs btn-warning" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)">Aplicar</button>
                                         <?php } ?>
