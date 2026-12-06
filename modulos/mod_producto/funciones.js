@@ -1667,6 +1667,23 @@ function ponerAhoraHojaConteo() {
 	$('#fechaFinalHojaConteo').val(horaDeAhoraHojaConteo(horaServidorHojaConteo, Date.now() - cargadaHojaConteo));
 }
 
+function deshacerAnulacionHojaConteo(idHoja) {
+	// @ Objetivo: deshacer la anulación de la hoja (TQB/CC-2026-044): pide la razón, obligatoria, que reabre su incidencia;
+	// la hoja vuelve al estado en que estaba y se recarga
+	var razon = prompt('¿Por qué se deshace la anulación? La razón queda en la incidencia de la hoja.');
+	if (razon === null) {
+		return;
+	}
+	razon = String(razon).trim();
+	if (razon === '') {
+		alert('Escribe la razón para deshacer la anulación.');
+		return;
+	}
+	peticionHojaConteo({ pulsado: 'deshacerAnulacionHojaConteo', id: idHoja, razon: razon }, function () {
+		location.reload();
+	});
+}
+
 function reconteoHojasConteo() {
 	// @ Objetivo: «Reconteo» de la lista de hojas (TQB/CC-2026-043): una ventana que dice qué se va a recontar.
 	// Sin hojas marcadas, las diferencias de los últimos días, hasta unos productos, con los valores de la

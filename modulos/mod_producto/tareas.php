@@ -416,6 +416,7 @@ switch ($pulsado) {
     case 'guardarMotivoHojaConteo':
     case 'crearHojaConteoDesdeInforme':
     case 'reconteoHojaConteo':
+    case 'deshacerAnulacionHojaConteo':
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
@@ -435,6 +436,7 @@ switch ($pulsado) {
             'guardarMotivoHojaConteo' => 'Crear',
             'crearHojaConteoDesdeInforme' => 'Crear',
             'reconteoHojaConteo' => 'Crear',
+            'deshacerAnulacionHojaConteo' => 'Anular',
         );
         $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
@@ -522,6 +524,9 @@ switch ($pulsado) {
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
+                break;
+            case 'deshacerAnulacionHojaConteo':
+                $respuesta = $CHojas->deshacerAnulacion($idHoja, isset($_POST['razon']) ? (string) $_POST['razon'] : '', $idUsuarioHoja);
                 break;
             case 'reconteoHojaConteo':
                 // Sin hojas, las diferencias de los últimos días; con hojas, sus diferencias o las hojas enteras

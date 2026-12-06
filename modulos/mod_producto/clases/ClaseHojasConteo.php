@@ -1892,8 +1892,8 @@ class ClaseHojasConteo extends TFModelo
     public function anular($id, $idUsuario)
     {
         // @ Objetivo
-        // Anular la hoja: se abandona sin rellenar, o se quita una contada mal contada. La hoja pasa a
-        // Anulada y sus productos a Borrado; lo contado se conserva y no se borra ninguna fila.
+        // Anular la hoja: se abandona sin rellenar, o se quita una contada mal contada. Solo cambia la cabecera,
+        // que pasa a Anulada: sus productos quedan como estaban, para poder deshacer la anulación (TQB/CC-2026-044).
         $hoja = $this->hoja($id);
         $anulables = array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA);
         if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
@@ -1903,18 +1903,78 @@ class ClaseHojasConteo extends TFModelo
             if ($this->tieneAplicados($id)) {
                 return $this->rechazo('La hoja nº ' . (int) $id . ' tiene aplicados: anúlalos antes desde Aplicados abiertos.');
             }
-            $lineas = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE idstocksRegularizaciont = ? AND estado <> ?',
-                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)
-            );
             $estado = $this->consultaDML(
                 'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
                 array(self::HOJA_ANULADA, (int) $idUsuario, (int) $id)
             );
-            if ($lineas === false || $estado === false) {
+            if ($estado === false) {
                 return false;
             }
             return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se anuló.', $idUsuario) ? array('ok' => true) : false;
+        });
+    }
+
+    public function deshacerAnulacion($id, $razon, $idUsuario)
+    {
+        // @ Objetivo
+        // Deshacer la anulación de una hoja (TQB/CC-2026-044): vuelve al estado en que estaba, que dicen sus propios datos
+        // —con un producto contado, Contada (no se termina una hoja sin contar nada); con hora de inicio, En conteo; si no,
+        // En creación—, y la razón, obligatoria, reabre su incidencia. Solo cambia la cabecera.
+        // No se deshace la de una hoja anulada antes de este cambio, cuyos productos pasaron todos a Borrado, ni la que
+        // volvería a estar abierta junto a otra hoja abierta del mismo pedido.
+        $razon = trim((string) $razon);
+        if ($razon === '') {
+            return $this->rechazo('Escribe por qué se deshace la anulación.');
+        }
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_ANULADA) {
+            return $this->rechazo('Solo se deshace la anulación de una hoja anulada.');
+        }
+        $lineas = $this->consulta(
+            'SELECT COUNT(*) AS todas, SUM(estado <> ?) AS vivas, SUM(estado = ?) AS contadas FROM stocksRegularizacion WHERE idstocksRegularizaciont = ?',
+            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id)
+        );
+        $lineas = $lineas['datos'][0];
+        if ((int) $lineas['todas'] > 0 && (int) $lineas['vivas'] === 0) {
+            return $this->rechazo('Esta hoja se anuló antes de que se pudiera deshacer: sus productos ya no guardan cómo estaban.');
+        }
+        if ((int) $lineas['contadas'] > 0) {
+            $estado = self::HOJA_CONTADA;
+        } elseif (!empty($hoja['fechaInicio'])) {
+            $estado = self::HOJA_EN_CONTEO;
+        } else {
+            $estado = self::HOJA_EN_CREACION;
+        }
+        if ($estado !== self::HOJA_CONTADA && $hoja['tipoConteo'] === self::TIPO_DE_UN_PEDIDO) {
+            // Otra hoja abierta del mismo pedido: por su temporal, o por el pedido como documento de su incidencia
+            $otra = $this->consulta(
+                'SELECT h.id FROM stocksRegularizaciont h WHERE h.id <> ? AND h.tipoConteo = ? AND h.estado IN (?, ?)'
+                . ' AND ((? > 0 AND h.idPedidoTemporal = ?) OR h.id IN (SELECT h2.id FROM stocksRegularizaciont h2'
+                . ' JOIN modulo_incidencia i ON i.num_incidencia = h2.idIncidencia WHERE i.dedonde = ? AND i.vista = ? AND i.id_documento IN'
+                . ' (SELECT i3.id_documento FROM modulo_incidencia i3 WHERE i3.num_incidencia = ? AND i3.dedonde = ? AND i3.vista = ?))) LIMIT 1',
+                array((int) $id, self::TIPO_DE_UN_PEDIDO, self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO,
+                    (int) $hoja['idPedidoTemporal'], (int) $hoja['idPedidoTemporal'], 'mod_compras', 'pedido',
+                    (int) $hoja['idIncidencia'], 'mod_compras', 'pedido')
+            );
+            if (!empty($otra['datos'])) {
+                return $this->rechazo('El pedido ya tiene otra hoja abierta, la nº ' . (int) $otra['datos'][0]['id'] . ': anúlala antes o cuenta con ella.');
+            }
+        }
+        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja, $estado, $razon) {
+            $cambiada = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ? AND estado = ?',
+                array($estado, (int) $idUsuario, (int) $id, self::HOJA_ANULADA)
+            );
+            if ($cambiada === false) {
+                return false;
+            }
+            if (empty($hoja['idIncidencia'])) {
+                return array('ok' => true);
+            }
+            // La razón reabre la incidencia de la hoja, por el punto único de alta
+            $incidencias = new ClaseIncidencia(parent::getDbo());
+            $paso = $incidencias->addIncidencia('mod_producto', '{}', 'Se deshizo la anulación: ' . $razon, '0', (int) $hoja['idIncidencia'], false, (int) $idUsuario);
+            return isset($paso['error']) ? false : array('ok' => true);
         });
     }
 

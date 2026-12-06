@@ -145,6 +145,10 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php if ($anulable && $puedeAnular) { ?>
                         <button type="button" class="btn btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
                     <?php } ?>
+                    <?php // Una hoja anulada vuelve a su estado con una razón, que reabre su incidencia (TQB/CC-2026-044) ?>
+                    <?php if ($hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_ANULADA && $puedeAnular) { ?>
+                        <button type="button" class="btn btn-default" onclick="deshacerAnulacionHojaConteo(<?php echo (int) $hoja['id']; ?>)">Deshacer la anulación</button>
+                    <?php } ?>
                 </div>
             </div>
             <div class="row">
