@@ -20,7 +20,7 @@ class CaducarAplicadosTarea
 
     const CAMPOS = array(
         array('nombre' => 'dias', 'etiqueta' => 'Días de la incidencia del aplicado sin resolver', 'tipo' => 'numero', 'defecto' => 28),
-        array('nombre' => 'texto', 'etiqueta' => 'Texto: admite {días}, {aplicado}, {producto}, {diferencia}, {hoja} y {fecha}', 'tipo' => 'texto', 'defecto' => self::TEXTO),
+        array('nombre' => 'texto', 'etiqueta' => 'Texto: admite {días}, {aplicado}, {producto}, {diferencia}, {hoja} y {fecha}', 'tipo' => 'textolargo', 'defecto' => self::TEXTO),
     );
 
     protected MTareasCron $tarea;

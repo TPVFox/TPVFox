@@ -86,6 +86,10 @@ function htmlCampoTarea($clase, $campo, $valor, $usuarios)
         case 'numero':
             $html = $etiqueta . '<input type="number" class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
             break;
+        case 'textolargo':
+            // Un texto que no cabe en una línea, como el de «Caducar aplicados» (TQB/CC-2026-045)
+            $html = $etiqueta . '<textarea class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" rows="5">' . escapar($valor) . '</textarea>';
+            break;
         case 'fecha':
             $html = $etiqueta . '<input type="date" class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '" value="' . escapar($valor) . '" />';
             break;
