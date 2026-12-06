@@ -1528,6 +1528,21 @@ function borrarAjusteAntiguo(idLinea) {
 	});
 }
 
+function elegirQuePaso() {
+	// @ Objetivo: con un «qué pasó» predefinido que lleva su causa, el desplegable de causa se pone en ella y se bloquea;
+	// con uno sin causa, o con «Otro», se elige. El servidor toma la causa de la opción, no de la petición.
+	var elegida = $('#quePasoDocumentar option:selected');
+	if (elegida.length === 0) {
+		return;
+	}
+	var causa = elegida.attr('data-causa');
+	if (causa) {
+		$('#causaDocumentar').val(causa).prop('disabled', true);
+	} else {
+		$('#causaDocumentar').prop('disabled', false);
+	}
+}
+
 function documentarAplicados() {
 	// @ Objetivo: llevar los aplicados marcados al albarán Especial de la causa elegida y del día del conteo
 	var marcados = leerChecked('check_aplicado');
@@ -1541,8 +1556,9 @@ function documentarAplicados() {
 	}
 	var causa = $('#causaDocumentar').val();
 	var texto = $('#textoDocumentar').val();
-	console.log('documentarAplicados', ids.join(','), causa);
-	peticionHojaConteo({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto }, function () {
+	var opcion = $('#quePasoDocumentar').length ? $('#quePasoDocumentar').val() : 0;
+	console.log('documentarAplicados', ids.join(','), causa, opcion);
+	peticionHojaConteo({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto, opcion: opcion }, function () {
 		location.reload();
 	});
 }

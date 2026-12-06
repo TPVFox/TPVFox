@@ -209,6 +209,7 @@ class ClaseHojasConteo extends TFModelo
             'imagenes_url' => ($xml !== false && isset($xml->configuracion->imagenes_url)) ? trim((string) $xml->configuracion->imagenes_url) : '',
             'imagenes_token' => '',
             'max_aplicados_abiertos' => ($xml !== false && isset($xml->configuracion->max_aplicados_abiertos)) ? (int) $xml->configuracion->max_aplicados_abiertos : 1,
+            'que_paso' => array(),
         );
         $guardada = $this->consulta(
             'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -229,6 +230,15 @@ class ClaseHojasConteo extends TFModelo
             // Un máximo ilegible o fuera de 0 a 50 no se interpreta: rige el de por defecto
             if (isset($local['max_aplicados_abiertos']) && ctype_digit((string) $local['max_aplicados_abiertos']) && (int) $local['max_aplicados_abiertos'] <= 50) {
                 $configuracion['max_aplicados_abiertos'] = (int) $local['max_aplicados_abiertos'];
+            }
+            // Los «qué pasó» predefinidos: una lista ilegible, o una opción mal formada, no se interpreta
+            if (isset($local['que_paso']) && is_array($local['que_paso'])) {
+                foreach ($local['que_paso'] as $opcion) {
+                    if (is_array($opcion) && isset($opcion['id'], $opcion['texto']) && (int) $opcion['id'] > 0 && trim((string) $opcion['texto']) !== '') {
+                        $configuracion['que_paso'][] = array('id' => (int) $opcion['id'], 'texto' => (string) $opcion['texto'],
+                            'causa' => isset($opcion['causa']) ? (string) $opcion['causa'] : '');
+                    }
+                }
             }
         }
         return $configuracion;
@@ -271,6 +281,14 @@ class ClaseHojasConteo extends TFModelo
             }
             $maximo = (int) $texto;
         }
+        // Los «qué pasó» predefinidos: sin el campo se conserva la lista; con él, cada fila vacía se descarta
+        $quePaso = $this->configuracionConteo()['que_paso'];
+        if (array_key_exists('que_paso', $datos)) {
+            $quePaso = $this->quePasoParaGuardar($datos['que_paso'], (int) $consumo > 0);
+            if (is_string($quePaso)) {
+                return array('ok' => false, 'error' => $quePaso);
+            }
+        }
         $token = isset($datos['imagenes_token']) ? trim((string) $datos['imagenes_token']) : '';
         if (!empty($datos['quitar_token'])) {
             $token = '';
@@ -283,6 +301,7 @@ class ClaseHojasConteo extends TFModelo
             'reserva_conteo_minutos' => (int) $minutos,
             'consumo_interno' => (int) $consumo,
             'max_aplicados_abiertos' => $maximo,
+            'que_paso' => $quePaso,
         ));
         $existe = $this->consulta(
             'SELECT id FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -305,6 +324,69 @@ class ClaseHojasConteo extends TFModelo
         return array('ok' => true);
     }
 
+    private function quePasoParaGuardar($filas, $hayConsumo)
+    {
+        // @ Objetivo
+        // Comprobar los «qué pasó» predefinidos que llegan del formulario: hasta 20, cada uno con un texto de 1 a 100
+        // caracteres y, si se quiere, una causa válida. Una fila vacía se descarta; una fila con identificador conocido
+        // lo conserva, y las demás reciben el siguiente.
+        // @ Devolvemos
+        //      la lista lista para guardar, o el texto del error.
+        if (!is_array($filas)) {
+            return 'Los «qué pasó» predefinidos no tienen el formato esperado.';
+        }
+        $conocidos = array();
+        foreach ($this->configuracionConteo()['que_paso'] as $opcion) {
+            $conocidos[$opcion['id']] = true;
+        }
+        $siguiente = $conocidos ? max(array_keys($conocidos)) + 1 : 1;
+        $lista = array();
+        $usados = array();
+        foreach ($filas as $fila) {
+            $texto = is_array($fila) && isset($fila['texto']) ? trim((string) $fila['texto']) : '';
+            $causa = is_array($fila) && isset($fila['causa']) ? trim((string) $fila['causa']) : '';
+            if ($texto === '' && $causa === '') {
+                continue;
+            }
+            if ($texto === '' || mb_strlen($texto) > 100) {
+                return 'Cada «qué pasó» predefinido tiene que llevar un texto de 1 a 100 caracteres.';
+            }
+            if (!$this->causaDeOpcionValida($causa, $hayConsumo)) {
+                return 'La causa de «' . $texto . '» no existe o no es un proveedor o cliente Especial.';
+            }
+            $id = is_array($fila) && isset($fila['id']) && ctype_digit((string) $fila['id']) ? (int) $fila['id'] : 0;
+            if ($id <= 0 || !isset($conocidos[$id]) || isset($usados[$id])) {
+                $id = $siguiente++;
+            }
+            $usados[$id] = true;
+            $lista[] = array('id' => $id, 'texto' => $texto, 'causa' => $causa);
+        }
+        if (count($lista) > 20) {
+            return 'Los «qué pasó» predefinidos son 20 como máximo.';
+        }
+        return $lista;
+    }
+
+    private function causaDeOpcionValida($causa, $hayConsumo)
+    {
+        // @ Objetivo
+        // La causa de un «qué pasó» predefinido: vacía, el consumo interno si está definido, o un proveedor o un cliente
+        // que existe y está en estado Especial.
+        if ($causa === '') {
+            return true;
+        }
+        if ($causa === 'consumo:0') {
+            return (bool) $hayConsumo;
+        }
+        if (!preg_match('/^(proveedor|cliente):([0-9]+)$/', $causa, $partes)) {
+            return false;
+        }
+        $fila = $partes[1] === 'proveedor'
+            ? $this->consulta('SELECT estado FROM proveedores WHERE idProveedor = ?', array((int) $partes[2]))
+            : $this->consulta('SELECT estado FROM clientes WHERE idClientes = ?', array((int) $partes[2]));
+        return !empty($fila['datos']) && $fila['datos'][0]['estado'] === 'Especial';
+    }
+
     public function configuracionParaPantalla()
     {
         // @ Objetivo
@@ -323,7 +405,20 @@ class ClaseHojasConteo extends TFModelo
             'consumo_interno' => $configuracion['consumo_interno'],
             'nombre_consumo_interno' => $nombre,
             'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
+            'que_paso' => $this->quePasoParaPantalla($configuracion),
         );
+    }
+
+    private function quePasoParaPantalla($configuracion)
+    {
+        // @ Objetivo
+        // Los «qué pasó» predefinidos con lo que la pantalla necesita: si su causa todavía vale y cómo se llama.
+        $lista = array();
+        foreach ($configuracion['que_paso'] as $opcion) {
+            $opcion['causa_valida'] = $this->causaDeOpcionValida($opcion['causa'], $configuracion['consumo_interno'] > 0);
+            $lista[] = $opcion;
+        }
+        return $lista;
     }
 
     public function consumoInterno()
@@ -456,7 +551,7 @@ class ClaseHojasConteo extends TFModelo
             'estadoLinea' => 'Activo', 'estado' => 'Activo', 'NumpedCli' => 0);
     }
 
-    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda)
+    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda, $idOpcion = 0)
     {
         // @ Objetivo
         // Llevar aplicados abiertos al albarán temporal de su causa: una causa —un proveedor o un cliente en estado
@@ -465,7 +560,26 @@ class ClaseHojasConteo extends TFModelo
         // es guardar el albarán (`documentarPorTemporal`).
         // @ Parametros
         //      $causa -> 'proveedor', 'cliente' o 'consumo'; $idCausa el proveedor o el cliente (el consumo, el de parametros.xml).
+        //      $idOpcion -> un «qué pasó» predefinido de la configuración del local: su texto va primero, el comentario
+        //      ($texto) detrás, y su causa, si la tiene, sustituye a la recibida. 0 es «Otro»: el texto escrito.
         $texto = trim((string) $texto);
+        if ((int) $idOpcion > 0) {
+            $elegida = null;
+            foreach ($this->configuracionConteo()['que_paso'] as $opcion) {
+                if ($opcion['id'] === (int) $idOpcion) {
+                    $elegida = $opcion;
+                }
+            }
+            if ($elegida === null) {
+                return $this->rechazo('Esa opción de qué pasó ya no está en la configuración.');
+            }
+            $texto = $elegida['texto'] . ($texto !== '' ? ' — ' . $texto : '');
+            if ($elegida['causa'] !== '') {
+                $partes = explode(':', $elegida['causa']);
+                $causa = $partes[0];
+                $idCausa = (int) $partes[1];
+            }
+        }
         $ids = array_values(array_unique(array_filter(array_map('intval', (array) $idsAplicados))));
         if ($texto === '') {
             return $this->rechazo('Hay que escribir qué pasó.');

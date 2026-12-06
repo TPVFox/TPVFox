@@ -152,13 +152,25 @@ if ($verAjustes) {
                     <?php if ($puedeDocumentarAplicado) { ?>
                         <!-- Documentar los marcados: el albarán Especial de la causa, con la fecha del conteo -->
                         <div class="form-inline" style="margin-bottom:8px">
+                            <?php $quePasoDocumentar = (new ClaseHojasConteo())->configuracionConteo()['que_paso']; ?>
+                            <?php if (count($quePasoDocumentar) > 0) { ?>
+                                <select id="quePasoDocumentar" class="form-control" title="Qué pasó" onchange="elegirQuePaso()">
+                                    <?php foreach ($quePasoDocumentar as $opcion) { ?>
+                                        <option value="<?php echo (int) $opcion['id']; ?>" data-causa="<?php echo htmlspecialchars($opcion['causa']); ?>"><?php echo htmlspecialchars($opcion['texto']); ?></option>
+                                    <?php } ?>
+                                    <option value="0" data-causa="">Otro (escribe qué pasó)</option>
+                                </select>
+                            <?php } ?>
                             <select id="causaDocumentar" class="form-control" title="Causa">
                                 <?php foreach ((new ClaseHojasConteo())->causasParaDocumentar() as $causa) { ?>
                                     <option value="<?php echo htmlspecialchars($causa['valor']); ?>"><?php echo htmlspecialchars($causa['texto']); ?></option>
                                 <?php } ?>
                             </select>
-                            <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="Qué pasó">
+                            <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="<?php echo count($quePasoDocumentar) > 0 ? 'Comentario (obligatorio con «Otro»)' : 'Qué pasó'; ?>">
                             <button type="button" class="btn btn-primary" onclick="documentarAplicados()">Documentar los marcados</button>
+                            <?php if (count($quePasoDocumentar) > 0) { ?>
+                                <script>$(document).ready(function () { elegirQuePaso(); });</script>
+                            <?php } ?>
                         </div>
                     <?php } ?>
                     <table class="table table-bordered table-hover">

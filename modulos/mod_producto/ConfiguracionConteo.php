@@ -1,7 +1,7 @@
 <?php
 // @ Objetivo
 // La configuración de las hojas de conteo de este local: la web y la clave de las imágenes, los minutos de la reserva al
-// contar desde el móvil y el cliente del consumo interno. Se guarda en la base de datos del local, no en parametros.xml.
+// contar desde el móvil, el cliente del consumo interno, el máximo de aplicados abiertos y los «qué pasó» predefinidos. Se guarda en la base de datos del local, no en parametros.xml.
 // La clave de la web nunca se enseña: solo se escribe una nueva o se quita.
 include_once './../../inicial.php';
 require_once $URLCom . '/clases/exigirSesion.php';
@@ -92,6 +92,36 @@ $testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
                     <label for="max_aplicados_abiertos">Máximo de aplicados abiertos por producto:</label>
                     <input type="number" class="form-control" name="max_aplicados_abiertos" id="max_aplicados_abiertos" min="0" max="50" value="<?php echo (int) $configuracion['max_aplicados_abiertos']; ?>" />
                     <small>1: un aplicado abierto bloquea el producto hasta que se explique. 2 a 50: el producto admite hasta ese número, pero no se aplica un conteo si ya se aplicó el producto desde que empezó su hoja. 0: sin tope.</small>
+                </div>
+                <div class="col-md-12 form-group">
+                    <label>«Qué pasó» predefinidos al documentar aplicados:</label>
+                    <small>Cada fila es una opción de la lista de aplicados abiertos. Con una causa asociada, al elegirla la causa queda fija; sin causa, se elige al documentar. Para quitar una opción, vacía su fila. Hasta 20.</small>
+                    <?php
+                    $causasConfiguracion = $CHojas->causasParaDocumentar();
+                    $filasQuePaso = $configuracion['que_paso'];
+                    $enBlanco = min(3, max(0, 20 - count($filasQuePaso)));
+                    for ($i = 0; $i < $enBlanco; $i++) {
+                        $filasQuePaso[] = array('id' => '', 'texto' => '', 'causa' => '', 'causa_valida' => true);
+                    }
+                    foreach ($filasQuePaso as $i => $fila) { ?>
+                        <div class="row" style="margin-top:4px">
+                            <div class="col-md-6">
+                                <input type="hidden" name="que_paso[<?php echo $i; ?>][id]" value="<?php echo escapar((string) $fila['id']); ?>" />
+                                <input type="text" class="form-control" name="que_paso[<?php echo $i; ?>][texto]" maxlength="100" placeholder="Qué pasó" value="<?php echo escapar($fila['texto']); ?>" />
+                            </div>
+                            <div class="col-md-6">
+                                <select class="form-control" name="que_paso[<?php echo $i; ?>][causa]">
+                                    <option value="">Sin causa asociada: se elige al documentar</option>
+                                    <?php foreach ($causasConfiguracion as $causa) { ?>
+                                        <option value="<?php echo escapar($causa['valor']); ?>"<?php echo $causa['valor'] === $fila['causa'] ? ' selected' : ''; ?>><?php echo escapar($causa['texto']); ?></option>
+                                    <?php } ?>
+                                    <?php if (!$fila['causa_valida']) { ?>
+                                        <option value="<?php echo escapar($fila['causa']); ?>" selected>Esta causa ya no vale: elige otra o quítala</option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                        </div>
+                    <?php } ?>
                 </div>
             </div>
         </form>

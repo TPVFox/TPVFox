@@ -553,7 +553,8 @@ switch ($pulsado) {
         }
         $partesCausa = explode(':', isset($_POST['causa']) ? (string) $_POST['causa'] : '');
         $respuesta = (new ClaseHojasConteo())->documentar(isset($_POST['ids']) ? explode(',', (string) $_POST['ids']) : array(), $partesCausa[0],
-            isset($partesCausa[1]) ? (int) $partesCausa[1] : 0, isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id'], $_SESSION['tiendaTpv']['idTienda']);
+            isset($partesCausa[1]) ? (int) $partesCausa[1] : 0, isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id'], $_SESSION['tiendaTpv']['idTienda'],
+            isset($_POST['opcion']) ? (int) $_POST['opcion'] : 0);
         break;
 
     case 'anularAplicado':
