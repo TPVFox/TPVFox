@@ -35,17 +35,21 @@ $sePuedeContar = $hoja !== null && $puedeContar
         <?php } else { ?>
             <h4 class="text-center">Hoja de conteo nº <?php echo (int) $hoja['id']; ?></h4>
             <p class="text-center"><a href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>&accion=editar">Ver la hoja</a></p>
-            <div id="tarjetaMovil" class="text-center"></div>
+            <p id="etiquetaGestoMovil" class="text-center text-muted" style="height:1.5em"></p>
+            <div id="tarjetaMovil" class="text-center" style="touch-action: pan-y"></div>
             <script>
-                // El gesto se mide de un extremo a otro de la tarjeta; ningún gesto guarda.
-                var inicioGesto = 0;
+                // El gesto se mide de un extremo a otro de la tarjeta y la tarjeta sigue al dedo; ningún gesto guarda.
                 var tarjeta = document.getElementById('tarjetaMovil');
                 tarjeta.addEventListener('touchstart', function (e) {
-                    inicioGesto = e.changedTouches[0].clientX;
+                    empezarGestoConteoMovil(e.changedTouches[0].clientX, e.changedTouches[0].clientY, e.target);
+                });
+                tarjeta.addEventListener('touchmove', function (e) {
+                    moverGestoConteoMovil(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
                 });
                 tarjeta.addEventListener('touchend', function (e) {
-                    deslizarConteoMovil(e.changedTouches[0].clientX - inicioGesto);
+                    soltarGestoConteoMovil(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
                 });
+                tarjeta.addEventListener('touchcancel', cancelarGestoConteoMovil);
                 siguienteConteoMovil(<?php echo (int) $hoja['id']; ?>);
                 precargarImagenesConteoMovil(<?php echo (int) $hoja['id']; ?>);
             </script>

@@ -1800,6 +1800,7 @@ function pintarTarjetaConteoMovil(linea) {
 	$('#nombreMovil').text(linea.articulo_name);
 	$('#eanMovil').text(linea.codBarras);
 	$('#cantidadMovil').val(linea.contado !== undefined ? linea.contado : '');
+	entrarTarjetaConteoMovil();
 }
 
 function pedirImagenConteoMovil(linea) {
@@ -1949,11 +1950,146 @@ function volverConteoMovil() {
 	pedirImagenConteoMovil(anterior);
 }
 
+function decidirGestoConteoMovil(dx, dy, hayAnterior) {
+	// @ Objetivo: qué hace un arrastre: 60 píxeles o más a la izquierda salta; a la derecha vuelve si hay tarjeta
+	// anterior; uno más vertical que horizontal (desplazar la página) o más corto no hace nada
+	if (Math.abs(dy) > Math.abs(dx)) {
+		return 'nada';
+	}
+	if (dx <= -60) {
+		return 'saltar';
+	}
+	if (dx >= 60 && hayAnterior) {
+		return 'volver';
+	}
+	return 'nada';
+}
+
 function deslizarConteoMovil(desplazamiento) {
 	// @ Objetivo: el gesto de la tarjeta; a la izquierda salta, a la derecha vuelve; uno corto no hace nada y ninguno guarda
-	if (desplazamiento <= -60) {
+	var gesto = decidirGestoConteoMovil(desplazamiento, 0, true);
+	if (gesto === 'saltar') {
 		saltarConteoMovil();
-	} else if (desplazamiento >= 60) {
+	} else if (gesto === 'volver') {
 		volverConteoMovil();
 	}
+}
+
+// El movimiento del gesto (TQB/CC-2026-035) es una capa sobre lo anterior: ocupado = hay un gesto saliendo o una
+// tarjeta entrando; entra = el lado por el que entrará la tarjeta nueva
+var gestoConteoMovil = { activo: false, ocupado: false, x0: 0, y0: 0, entra: 0 };
+
+function estiloConteoMovil(estilos) {
+	// @ Objetivo: poner el estilo de la tarjeta; si falla, la orden del gesto se ejecuta igual
+	try {
+		$('#tarjetaMovil').css(estilos);
+	} catch (error) {
+		console.log('Conteo móvil: el movimiento no se pudo aplicar');
+	}
+}
+
+function etiquetaGestoConteoMovil(texto) {
+	try {
+		$('#etiquetaGestoMovil').text(texto);
+	} catch (error) {
+		console.log('Conteo móvil: la etiqueta no se pudo poner');
+	}
+}
+
+function sinMovimientoConteoMovil() {
+	// @ Objetivo: si el aparato pide menos movimiento, no hay transiciones
+	return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function colocarTarjetaConteoMovil() {
+	// @ Objetivo: la tarjeta en su sitio, sin giro y con la etiqueta vacía; se libera el gesto
+	estiloConteoMovil({ transition: 'transform 200ms ease-out', transform: '' });
+	etiquetaGestoConteoMovil('');
+	gestoConteoMovil.activo = false;
+	gestoConteoMovil.ocupado = false;
+	gestoConteoMovil.entra = 0;
+}
+
+function empezarGestoConteoMovil(x, y, objetivo) {
+	// @ Objetivo: empieza el arrastre, salvo sobre el campo, los botones, los selectores o los enlaces, o si hay otro
+	// gesto en curso
+	if (gestoConteoMovil.ocupado) {
+		return;
+	}
+	for (var elemento = objetivo; elemento; elemento = elemento.parentNode) {
+		if (/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(elemento.tagName)) {
+			return;
+		}
+	}
+	gestoConteoMovil.activo = true;
+	gestoConteoMovil.x0 = x;
+	gestoConteoMovil.y0 = y;
+	if (!sinMovimientoConteoMovil()) {
+		estiloConteoMovil({ transition: 'none' });
+	}
+}
+
+function moverGestoConteoMovil(x, y) {
+	// @ Objetivo: la tarjeta sigue al dedo en horizontal, con un giro, y enseña lo que hará; un arrastre vertical no la mueve
+	if (!gestoConteoMovil.activo || sinMovimientoConteoMovil()) {
+		return;
+	}
+	var dx = x - gestoConteoMovil.x0;
+	var dy = y - gestoConteoMovil.y0;
+	if (Math.abs(dy) > Math.abs(dx)) {
+		return;
+	}
+	estiloConteoMovil({ transform: 'translateX(' + dx + 'px) rotate(' + (dx / 20) + 'deg)' });
+	etiquetaGestoConteoMovil(dx < 0 ? 'Saltar' : (dx > 0 && conteoMovil.vistos.length > 0 ? 'Volver' : ''));
+}
+
+function soltarGestoConteoMovil(x, y) {
+	// @ Objetivo: al soltar, un gesto corto devuelve la tarjeta a su sitio; uno largo la saca por su lado y, tras la
+	// salida, ejecuta saltar o volver (las órdenes de los botones); la tarjeta nueva entra por el lado contrario
+	if (!gestoConteoMovil.activo) {
+		return;
+	}
+	var dx = x - gestoConteoMovil.x0;
+	var gesto = decidirGestoConteoMovil(dx, y - gestoConteoMovil.y0, conteoMovil.vistos.length > 0);
+	gestoConteoMovil.activo = false;
+	if (sinMovimientoConteoMovil()) {
+		deslizarConteoMovil(gesto === 'saltar' ? -60 : (gesto === 'volver' ? 60 : 0));
+		return;
+	}
+	if (gesto === 'nada' || conteoMovil.enCurso) {
+		colocarTarjetaConteoMovil();
+		return;
+	}
+	var lado = dx < 0 ? -1 : 1;
+	gestoConteoMovil.ocupado = true;
+	gestoConteoMovil.entra = -lado;
+	estiloConteoMovil({ transition: 'transform 200ms ease-in', transform: 'translateX(' + (lado * 110) + '%) rotate(' + (lado * 8) + 'deg)' });
+	setTimeout(function () {
+		if (gesto === 'saltar') {
+			saltarConteoMovil();
+		} else {
+			volverConteoMovil();
+		}
+	}, 200);
+	// El plazo propio: pase lo que pase, la tarjeta acaba en su sitio sin esperar el aviso de fin de la transición
+	setTimeout(colocarTarjetaConteoMovil, 400);
+}
+
+function cancelarGestoConteoMovil() {
+	// @ Objetivo: el sistema cancela el toque: la tarjeta vuelve a su sitio sin ejecutar nada
+	if (gestoConteoMovil.activo) {
+		colocarTarjetaConteoMovil();
+	}
+}
+
+function entrarTarjetaConteoMovil() {
+	// @ Objetivo: la tarjeta nueva entra por el lado contrario al de la salida
+	var lado = gestoConteoMovil.entra;
+	if (lado === 0) {
+		return;
+	}
+	estiloConteoMovil({ transition: 'none', transform: 'translateX(' + (lado * 110) + '%)' });
+	setTimeout(function () {
+		estiloConteoMovil({ transition: 'transform 200ms ease-out', transform: '' });
+	}, 0);
 }
