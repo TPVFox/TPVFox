@@ -1943,7 +1943,10 @@ function volverConteoMovil() {
 	if (conteoMovil.vistos.length === 0) {
 		return;
 	}
-	pintarTarjetaConteoMovil(conteoMovil.vistos.pop());
+	var anterior = conteoMovil.vistos.pop();
+	pintarTarjetaConteoMovil(anterior);
+	// La imagen vuelve a ponerse: la precarga ya la tiene guardada y no se pide otra vez
+	pedirImagenConteoMovil(anterior);
 }
 
 function deslizarConteoMovil(desplazamiento) {
