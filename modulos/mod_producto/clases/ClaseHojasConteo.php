@@ -52,7 +52,8 @@ class ClaseHojasConteo extends TFModelo
         $filas = $this->consulta(
             'SELECT r.*, a.articulo_name, (SELECT COUNT(*) FROM stocksRegularizacion ap WHERE ap.idConteo = r.id) AS aplicado,'
             . ' (SELECT ap.id FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS idAplicado,'
-            . ' (SELECT ap.estado FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS estadoAplicado'
+            . ' (SELECT ap.estado FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS estadoAplicado,'
+            . ' (SELECT ap.idIncidencia FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS incidenciaAplicado'
             . ' FROM stocksRegularizacion r'
             . ' JOIN articulos a ON a.idArticulo = r.idArticulo'
             . ' WHERE r.idstocksRegularizaciont = ? AND r.estado <> ? ORDER BY r.id',
@@ -76,9 +77,7 @@ class ClaseHojasConteo extends TFModelo
             $filtro = substr($filtro, 0, $posicion);
         }
         $filas = $this->consulta(
-            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ','
-            . ' (SELECT ru.nombre FROM modulo_incidenciat ci JOIN usuarios ru ON ru.id = ci.id_responsable WHERE ci.id = t.idIncidencia) AS responsable,'
-            . ' SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
+            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
             . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
             . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
             . $filtro . ' GROUP BY t.id' . $orden . $limite,

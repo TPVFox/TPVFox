@@ -1652,6 +1652,21 @@ function verHojaConteoMarcada(accion) {
 	window.location.href = './hojaConteo.php?id=' + marcadas[0].value + '&accion=' + accion;
 }
 
+function horaDeAhoraHojaConteo(horaServidor, transcurrido) {
+	// @ Objetivo: la hora de ahora en el reloj del servidor —la de la página al cargarla más lo transcurrido—, al minuto,
+	// como la pide la caja de la hora de fin ('AAAA-MM-DDTHH:MM'). Se cuenta en UTC para no mover la hora por la zona.
+	var partes = String(horaServidor).split(/[- :]/).map(Number);
+	var ahora = new Date(Date.UTC(partes[0], partes[1] - 1, partes[2], partes[3], partes[4], partes[5] || 0) + transcurrido);
+	var dos = function (n) { return (n < 10 ? '0' : '') + n; };
+	return ahora.getUTCFullYear() + '-' + dos(ahora.getUTCMonth() + 1) + '-' + dos(ahora.getUTCDate())
+		+ 'T' + dos(ahora.getUTCHours()) + ':' + dos(ahora.getUTCMinutes());
+}
+
+function ponerAhoraHojaConteo() {
+	// @ Objetivo: «Ahora» junto a la hora de fin: escribe la hora de ahora del servidor
+	$('#fechaFinalHojaConteo').val(horaDeAhoraHojaConteo(horaServidorHojaConteo, Date.now() - cargadaHojaConteo));
+}
+
 function anularHojasConteoMarcadas() {
 	// @ Objetivo: en la lista de hojas, anular las marcadas tras una confirmación, una tras otra; al acabar,
 	// recargar la lista

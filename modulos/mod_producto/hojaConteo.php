@@ -190,6 +190,12 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                             <?php if ($contar) { ?>
                                 <input type="datetime-local" id="fechaFinalHojaConteo"
                                     value="<?php echo $hoja['fechaFinal'] === null ? '' : htmlspecialchars(str_replace(' ', 'T', substr($hoja['fechaFinal'], 0, 16))); ?>">
+                                <?php
+                                // «Ahora» con el reloj del servidor, el que comprueba que la hora de fin no sea posterior a este momento
+                                $horaServidor = $BDTpv->query('SELECT NOW()')->fetch_row()[0];
+                                ?>
+                                <script>var horaServidorHojaConteo = '<?php echo htmlspecialchars((string) $horaServidor); ?>'; var cargadaHojaConteo = Date.now();</script>
+                                <button type="button" class="btn btn-default btn-sm" onclick="ponerAhoraHojaConteo()">Ahora</button>
                             <?php } else { ?>
                                 <input type="text" size="16" value="<?php echo htmlspecialchars((string) $hoja['fechaFinal']); ?>" readonly>
                             <?php } ?>
@@ -340,7 +346,19 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
                                         <?php } ?>
                                         <?php if ((int) $producto['aplicado'] > 0) { ?>
-                                            <a href="ListaArticulosRegularizacion.php?id=<?php echo (int) $producto['idAplicado']; ?>">Aplicado: <?php echo htmlspecialchars(mb_strtolower((string) $producto['estadoAplicado']) === 'activo' ? 'abierto' : mb_strtolower((string) $producto['estadoAplicado'])); ?></a>
+                                            <?php
+                                            // Abierto, a su fila de la lista, donde se resuelve; documentado o anulado, a su incidencia, donde
+                                            // quedan el albarán y qué pasó; sin incidencia, solo el texto
+                                            $abiertoLinea = $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+                                            $textoAplicado = 'Aplicado: ' . ($abiertoLinea ? 'abierto' : mb_strtolower((string) $producto['estadoAplicado']));
+                                            if ($abiertoLinea) {
+                                                echo '<a href="ListaArticulosRegularizacion.php?id=' . (int) $producto['idAplicado'] . '">' . htmlspecialchars($textoAplicado) . '</a>';
+                                            } elseif (!empty($producto['incidenciaAplicado'])) {
+                                                echo '<a href="../mod_incidencias/incidencia.php?id=' . (int) $producto['incidenciaAplicado'] . '">' . htmlspecialchars($textoAplicado) . '</a>';
+                                            } else {
+                                                echo htmlspecialchars($textoAplicado);
+                                            }
+                                            ?>
                                         <?php } elseif ($aplicar && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
                                             && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) { ?>
                                             <button type="button" class="btn btn-xs btn-warning" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)">Aplicar</button>

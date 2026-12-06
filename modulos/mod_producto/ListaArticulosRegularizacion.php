@@ -99,18 +99,21 @@ if ($verAjustes) {
         <div class="col-sm-3">
             <h4> Opciones generales</h4>
             <?php
-            if ($puedeCrearHoja) {
-                echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
-            }
-            echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'ver'" . ')">Ver</button>';
-            if ($puedeCrearHoja || $puedeContarHoja) {
-                echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'editar'" . ')">Modificar</button>';
-            }
-            if ($puedeAnularHoja) {
-                echo '<button class="btn btn-default" onclick="anularHojasConteoMarcadas()">Anular</button>';
-            }
-            if ($puedeCrearHoja && $seleccionados > 0) {
-                echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
+            // Las opciones que obran sobre una hoja marcada, solo donde se marcan hojas: no en la vista de aplicados
+            if (!$verAjustes) {
+                if ($puedeCrearHoja) {
+                    echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
+                }
+                echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'ver'" . ')">Ver</button>';
+                if ($puedeCrearHoja || $puedeContarHoja) {
+                    echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'editar'" . ')">Modificar</button>';
+                }
+                if ($puedeAnularHoja) {
+                    echo '<button class="btn btn-default" onclick="anularHojasConteoMarcadas()">Anular</button>';
+                }
+                if ($puedeCrearHoja && $seleccionados > 0) {
+                    echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
+                }
             }
             if ($verAjustes) {
                 echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php">Hojas de conteo</a>';
@@ -126,12 +129,10 @@ if ($verAjustes) {
                 <table class="table table-striped table-hover">
                     <thead>
                         <tr>
-                            <th></th>
                             <th>Nº</th>
-                            <th>Fecha</th>
                             <th>Tipo</th>
-                            <th>Responsable</th>
                             <th>Estado</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -139,15 +140,15 @@ if ($verAjustes) {
                         foreach ($hojasAbiertas as $abierta) {
                             // Para seguir con ella: se abre para editar, y la hoja decide ver o editar con el permiso
                             $url = 'hojaConteo.php?id=' . (int) $abierta['id'] . '&accion=editar';
-                            $tipoAbierta = (string) $abierta['tipoConteo'] . (empty($abierta['pedido']) ? '' : ' · ' . (string) $abierta['pedido']);
+                            $tdl = '<td style="cursor:pointer" onclick="redireccionA(' . "'" . $url . "'" . ')">';
                         ?>
                             <tr class="hojaAbierta">
-                                <td><a href="<?php echo htmlspecialchars($url); ?>" title="Abrir la hoja"><span class="glyphicon glyphicon-pencil"></span> Abrir</a></td>
-                                <td><?php echo (int) $abierta['id']; ?></td>
-                                <td><?php echo htmlspecialchars(substr((string) $abierta['Fecha'], 0, 10)); ?></td>
-                                <td><?php echo htmlspecialchars($tipoAbierta); ?></td>
-                                <td><?php echo (string) $abierta['responsable'] === '' ? 'Sin asignar' : htmlspecialchars((string) $abierta['responsable']); ?></td>
-                                <td><?php echo htmlspecialchars((string) $abierta['estado']); ?></td>
+                                <?php
+                                echo $tdl . (int) $abierta['id'] . '</td>'
+                                    . $tdl . htmlspecialchars((string) $abierta['tipoConteo']) . '</td>'
+                                    . $tdl . htmlspecialchars((string) $abierta['estado']) . '</td>';
+                                ?>
+                                <td><a href="<?php echo htmlspecialchars($url); ?>" title="Abrir la hoja"><span class="glyphicon glyphicon-pencil"></span></a></td>
                             </tr>
                         <?php
                         }
@@ -171,8 +172,9 @@ if ($verAjustes) {
                     $cerrado = $Productos[0];
                     $Productos = array();
                     $estadoCerrado = $cerrado['estado'] === K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO ? 'documentado' : mb_strtolower((string) $cerrado['estado']);
-                    echo '<div class="alert alert-info">Este aplicado ya está ' . htmlspecialchars($estadoCerrado)
-                        . ((string) $cerrado['idAlbaran'] !== '' ? ' (albarán ' . htmlspecialchars((string) $cerrado['idAlbaran']) . ')' : '') . '.'
+                    // El albarán y qué pasó quedan en su incidencia: se enlaza, si la tiene
+                    echo '<div class="alert alert-info">Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.'
+                        . ($cerrado['numIncidencia'] !== null ? ' <a href="../mod_incidencias/incidencia.php?id=' . (int) $cerrado['numIncidencia'] . '">Ver su incidencia nº ' . (int) $cerrado['numIncidencia'] . '</a> ·' : '')
                         . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
                 } elseif ($idAplicadoPedido > 0 && count($Productos) === 0) {
                     echo '<div class="alert alert-info">No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
