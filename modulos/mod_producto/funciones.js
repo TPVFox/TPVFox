@@ -2011,13 +2011,13 @@ function colocarTarjetaConteoMovil() {
 }
 
 function empezarGestoConteoMovil(x, y, objetivo) {
-	// @ Objetivo: empieza el arrastre, salvo sobre el campo, los botones, los selectores o los enlaces, o si hay otro
-	// gesto en curso
+	// @ Objetivo: empieza el arrastre, salvo sobre el campo, los selectores o los enlaces, o si hay otro gesto en curso.
+	// Sobre los botones sí: ocupan casi toda la tarjeta y un toque sin arrastrar sigue pulsándolos
 	if (gestoConteoMovil.ocupado) {
 		return;
 	}
 	for (var elemento = objetivo; elemento; elemento = elemento.parentNode) {
-		if (/^(INPUT|BUTTON|SELECT|TEXTAREA|A)$/.test(elemento.tagName)) {
+		if (/^(INPUT|SELECT|TEXTAREA|A)$/.test(elemento.tagName)) {
 			return;
 		}
 	}
