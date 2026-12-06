@@ -50,8 +50,7 @@ $sePuedeContar = $hoja !== null && $puedeContar
                     soltarGestoConteoMovil(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
                 });
                 tarjeta.addEventListener('touchcancel', cancelarGestoConteoMovil);
-                siguienteConteoMovil(<?php echo (int) $hoja['id']; ?>);
-                precargarImagenesConteoMovil(<?php echo (int) $hoja['id']; ?>);
+                entrarConteoMovil(<?php echo (int) $hoja['id']; ?>);
             </script>
         <?php } ?>
     </div>

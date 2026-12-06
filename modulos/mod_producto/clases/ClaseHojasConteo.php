@@ -2052,7 +2052,11 @@ class ClaseHojasConteo extends TFModelo
             foreach ($this->productosEnElOrdenDeLaHoja($idHoja) as $producto) {
                 $orden[] = (int) $producto['idArticulo'];
             }
-            return array('ok' => true, 'productos' => $orden);
+            // Si el local tiene imágenes configuradas, para que el navegador sepa si hay algo que esperar; sin dar la
+            // dirección ni el token
+            $configuracion = $this->configuracionConteo();
+            $conImagenes = trim($configuracion['imagenes_url']) !== '' && trim($configuracion['imagenes_token']) !== '';
+            return array('ok' => true, 'productos' => $orden, 'conImagenes' => $conImagenes);
         }
         $deLaHoja = array();
         foreach ($this->productos($idHoja) as $producto) {

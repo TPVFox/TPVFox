@@ -1718,7 +1718,7 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja) {
 // La tarjeta guarda lo contado en cuanto se pulsa «Guardar y siguiente»; el stock y la hora los pone el servidor.
 // Deslizar a la izquierda salta el producto y a la derecha vuelve al anterior; ningún gesto guarda.
 
-var conteoMovil = { idHoja: 0, linea: null, vistos: [], enCurso: false, imagenes: {}, precargadas: [] };
+var conteoMovil = { idHoja: 0, linea: null, vistos: [], enCurso: false, imagenes: {}, precargadas: [], precargando: false, precargaDetenida: false, primeraPedida: false, totalCarga: 0, hechosCarga: 0 };
 
 function peticionConteoMovil(parametros, alTerminar) {
 	// @ Objetivo: enviar una orden de la tarjeta y entregar la respuesta; si no se puede comunicar o la respuesta no
@@ -1832,10 +1832,54 @@ function enseñarImagenConteoMovil(idArticulo, imagen) {
 	}
 }
 
-function precargarImagenesConteoMovil(idHoja) {
+function entrarConteoMovil(idHoja) {
+	// @ Objetivo: la entrada al modo tarjetas. No se pide la primera tarjeta: se lanza la precarga de las imágenes y,
+	// si hay algo que esperar, se enseña la espera con su avance; la primera tarjeta sale al terminar, o antes si la
+	// persona pulsa «Empezar sin esperar». Una sola precarga a la vez
+	if (conteoMovil.precargando) {
+		return;
+	}
+	conteoMovil.idHoja = idHoja;
+	conteoMovil.precargando = true;
+	conteoMovil.precargaDetenida = false;
+	conteoMovil.primeraPedida = false;
+	precargarImagenesConteoMovil(idHoja, true);
+}
+
+function primeraTarjetaConteoMovil() {
+	// @ Objetivo: pedir la primera tarjeta, una sola vez por entrada
+	if (conteoMovil.primeraPedida) {
+		return;
+	}
+	conteoMovil.primeraPedida = true;
+	siguienteConteoMovil(conteoMovil.idHoja);
+}
+
+function finPrecargaConteoMovil() {
+	// @ Objetivo: la precarga de la entrada terminó, o falló: se libera y sale la primera tarjeta
+	conteoMovil.precargando = false;
+	primeraTarjetaConteoMovil();
+}
+
+function empezarSinEsperarConteoMovil() {
+	// @ Objetivo: «Empezar sin esperar»: la precarga se detiene (no se pide ninguna tanda más, porque las peticiones de
+	// la misma persona esperan unas a otras y la tarjeta no respondería) y sale la primera tarjeta; cada tarjeta pide
+	// su imagen como siempre
+	conteoMovil.precargaDetenida = true;
+	finPrecargaConteoMovil();
+}
+
+function enseñarEsperaConteoMovil(total) {
+	$('#tarjetaMovil').html('<div class="alert alert-info"><p>Preparando las imágenes…</p><p id="avanceCargaMovil"></p>'
+		+ '<button type="button" class="btn btn-default btn-lg btn-block" onclick="empezarSinEsperarConteoMovil()">Empezar sin esperar</button></div>');
+	$('#avanceCargaMovil').text('0 de ' + total);
+}
+
+function precargarImagenesConteoMovil(idHoja, entrando) {
 	// @ Objetivo: al entrar en el modo tarjetas, pedir la lista de productos de la hoja en el orden de las tarjetas y
-	// después sus imágenes por tandas de 10, una tanda cada vez, y precargarlas en el navegador. Corre aparte de las
-	// órdenes de la tarjeta y nunca avisa: ante cualquier fallo se detiene y la tarjeta pide su imagen como siempre
+	// después sus imágenes por tandas de 10, una tanda cada vez, y precargarlas en el navegador. Nunca avisa: ante
+	// cualquier fallo se detiene y la tarjeta pide su imagen como siempre. Con entrando, además espera: si hay
+	// imágenes que cargar enseña el avance, y al terminar o fallar (también la lista) sale la primera tarjeta
 	$.ajax({
 		data: { pulsado: 'imagenesConteoMovil', id: idHoja },
 		url: 'tareas.php',
@@ -1844,18 +1888,48 @@ function precargarImagenesConteoMovil(idHoja) {
 			try {
 				var respuesta = $.parseJSON(response);
 				if (respuesta.ok && respuesta.productos) {
-					precargarTandaImagenesConteoMovil(idHoja, respuesta.productos);
+					if (entrando) {
+						var faltan = 0;
+						for (var i = 0; i < respuesta.productos.length; i++) {
+							if (!conteoMovil.imagenes.hasOwnProperty(respuesta.productos[i])) {
+								faltan++;
+							}
+						}
+						if (respuesta.conImagenes === false) {
+							finPrecargaConteoMovil();
+							return;
+						}
+						if (faltan > 0) {
+							conteoMovil.totalCarga = faltan;
+							conteoMovil.hechosCarga = 0;
+							enseñarEsperaConteoMovil(faltan);
+						}
+					}
+					precargarTandaImagenesConteoMovil(idHoja, respuesta.productos, entrando);
+				} else if (entrando) {
+					finPrecargaConteoMovil();
 				}
 			} catch (e) {
 				console.log('Conteo móvil: la lista de la precarga no es válida');
+				if (entrando) {
+					finPrecargaConteoMovil();
+				}
+			}
+		},
+		error: function () {
+			if (entrando) {
+				finPrecargaConteoMovil();
 			}
 		}
 	});
 }
 
-function precargarTandaImagenesConteoMovil(idHoja, pendientes) {
+function precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando) {
 	// @ Objetivo: pedir la siguiente tanda de imágenes, guardarlas por producto y precargarlas; las que ya se tienen
-	// no se piden otra vez
+	// no se piden otra vez. Con entrando, cuenta el avance y, al acabar o fallar, deja salir la primera tarjeta
+	if (conteoMovil.precargaDetenida) {
+		return;
+	}
 	var tanda = [];
 	while (pendientes.length > 0 && tanda.length < 10) {
 		var idArticulo = pendientes.shift();
@@ -1864,6 +1938,9 @@ function precargarTandaImagenesConteoMovil(idHoja, pendientes) {
 		}
 	}
 	if (tanda.length === 0) {
+		if (entrando) {
+			finPrecargaConteoMovil();
+		}
 		return;
 	}
 	$.ajax({
@@ -1874,6 +1951,9 @@ function precargarTandaImagenesConteoMovil(idHoja, pendientes) {
 			try {
 				var respuesta = $.parseJSON(response);
 				if (!respuesta.ok) {
+					if (entrando) {
+						finPrecargaConteoMovil();
+					}
 					return;
 				}
 				for (var idProducto in respuesta.imagenes) {
@@ -1890,9 +1970,21 @@ function precargarTandaImagenesConteoMovil(idHoja, pendientes) {
 						enseñarImagenConteoMovil(conteoMovil.linea.idArticulo, imagen);
 					}
 				}
-				precargarTandaImagenesConteoMovil(idHoja, pendientes);
+				if (entrando && !conteoMovil.precargaDetenida && !conteoMovil.primeraPedida) {
+					conteoMovil.hechosCarga += tanda.length;
+					$('#avanceCargaMovil').text(conteoMovil.hechosCarga + ' de ' + conteoMovil.totalCarga);
+				}
+				precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando);
 			} catch (e) {
 				console.log('Conteo móvil: una tanda de la precarga no es válida');
+				if (entrando) {
+					finPrecargaConteoMovil();
+				}
+			}
+		},
+		error: function () {
+			if (entrando) {
+				finPrecargaConteoMovil();
 			}
 		}
 	});
