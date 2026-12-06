@@ -1702,10 +1702,28 @@ function verConteosMayor() {
 	}
 }
 
-function imprimirHojaConteo(modo, ids, titulo, idHoja) {
+function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion) {
 	// @ Objetivo: imprimir la hoja para contar en papel, con la hoja de conteo impresa de informes, desde la hoja
 	// o desde la lista: «Para contar» (modo 'ciega') o «Con el stock» (modo 'normal'); ids son los productos de la
-	// hoja, titulo su nombre e idHoja su número, que lleva su tipo y su motivo a la cabecera
+	// hoja, titulo su nombre e idHoja su número, que lleva su tipo y su motivo a la cabecera.
+	// Una hoja en creación (enCreacion) se imprime para contarla ya: con el visto bueno, primero se empieza el
+	// conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
+	if (enCreacion) {
+		if (!confirm('Solo imprime si vas a contar ahora. Al imprimir, la hoja pasa a En conteo y ya no se pueden añadir ni quitar productos.\n\n¿Vas a hacer el conteo?')) {
+			return;
+		}
+		peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja }, function () {
+			enviarImpresionHojaConteo(modo, ids, titulo, idHoja, function () {
+				location.reload();
+			});
+		});
+		return;
+	}
+	enviarImpresionHojaConteo(modo, ids, titulo, idHoja);
+}
+
+function enviarImpresionHojaConteo(modo, ids, titulo, idHoja, alTerminar) {
+	// @ Objetivo: pedir el PDF de la hoja y abrirlo; si va bien y hay alTerminar, seguir con él
 	console.log('Hoja de conteo: imprimir ' + modo);
 	$.post('../mod_informes/tareas.php', {
 		pulsado: 'imprimirHojaRapidaConteoPDF',
@@ -1720,6 +1738,9 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja) {
 			$('#avisoHojaConteo .alert').text(resp.error);
 		} else if (resp.url) {
 			window.open(resp.url, '_blank');
+			if (alTerminar) {
+				alTerminar();
+			}
 		}
 	}, 'json');
 }
