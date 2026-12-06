@@ -183,6 +183,8 @@ class ClaseHojasConteo extends TFModelo
 
     // La respuesta de la web de las imágenes; vacía, se pide de verdad. Las pruebas ponen la suya.
     public $respuestaWeb = null;
+    // Una prueba la sustituye: recibe un grupo de direcciones y da la respuesta de cada una, con las mismas claves
+    public $respuestaVariasWeb = null;
 
     private function parametros()
     {
@@ -1990,6 +1992,18 @@ class ClaseHojasConteo extends TFModelo
         // La imagen del producto, que pide el servidor a la web de la tienda por su código de barras: es una ayuda y puede
         // faltar. Solo vale si la búsqueda da un único producto. Sin configuración, sin imagen o ante cualquier fallo, vacía.
         // El token no sale de aquí.
+        $url = $this->urlDeLaImagen($idArticulo);
+        if ($url === '') {
+            return '';
+        }
+        return $this->imagenDeLaRespuesta($this->pedirALaWeb($url));
+    }
+
+    private function urlDeLaImagen($idArticulo)
+    {
+        // @ Objetivo
+        // La dirección que se pide a la web por la imagen de un producto, con su EAN y el token del local. Vacía sin
+        // dirección o sin token, o si el producto no tiene código de barras.
         $configuracion = $this->configuracionConteo();
         $url = trim($configuracion['imagenes_url']);
         $token = trim($configuracion['imagenes_token']);
@@ -2002,13 +2016,122 @@ class ClaseHojasConteo extends TFModelo
         }
         $ean = $codigo['datos'][0]['codBarras'];
         $parametros = array(substr(md5(date('Y-m-d')), 0, 16) => $token, 'section' => $ean, 'keyword' => $ean);
-        $respuesta = $this->pedirALaWeb(rtrim($url, '/') . '/results,1-4?' . http_build_query($parametros));
+        return rtrim($url, '/') . '/results,1-4?' . http_build_query($parametros);
+    }
+
+    private function imagenDeLaRespuesta($respuesta)
+    {
+        // @ Objetivo
+        // La imagen que trae la respuesta de la web: solo si da un único producto; vacía ante cualquier otra cosa.
         $datos = is_string($respuesta) ? json_decode($respuesta, true) : null;
         if (!is_array($datos) || !isset($datos['products']) || !is_array($datos['products']) || count($datos['products']) !== 1) {
             return '';
         }
         $imagen = isset($datos['products'][0]['image']) ? $datos['products'][0]['image'] : '';
         return is_string($imagen) ? $imagen : '';
+    }
+
+    public function imagenesDeLaHoja($idHoja, $ids = null, $idTienda = null)
+    {
+        // @ Objetivo
+        // La precarga de las imágenes al contar con tarjetas. Sin $ids, los productos sin contar de la hoja en el orden
+        // de las tarjetas, sin tocar la web. Con $ids —hasta 10, y solo los que son productos de la hoja—, la imagen de
+        // cada uno, pedida a la web de 4 en 4; la que falla va vacía y no impide las demás. Solo lee: no reserva ni
+        // cambia nada. $idTienda, si llega, tiene que ser la de la hoja.
+        // @ Devolvemos
+        //      array ok y productos (los identificadores) o imagenes (identificador => dirección), o el motivo.
+        $hoja = $this->hoja($idHoja);
+        if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
+            return $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
+        }
+        if ($idTienda !== null && (int) $hoja['idTienda'] !== (int) $idTienda) {
+            return $this->rechazo('Esa hoja es de otra tienda.');
+        }
+        if ($ids === null) {
+            $orden = array();
+            foreach ($this->productosEnElOrdenDeLaHoja($idHoja) as $producto) {
+                $orden[] = (int) $producto['idArticulo'];
+            }
+            return array('ok' => true, 'productos' => $orden);
+        }
+        $deLaHoja = array();
+        foreach ($this->productos($idHoja) as $producto) {
+            $deLaHoja[(int) $producto['idArticulo']] = true;
+        }
+        $pedidos = array();
+        foreach (array_slice(array_unique(array_map('intval', (array) $ids)), 0, 10) as $idArticulo) {
+            if (isset($deLaHoja[$idArticulo])) {
+                $pedidos[] = $idArticulo;
+            }
+        }
+        $direcciones = array();
+        $imagenes = array();
+        foreach ($pedidos as $idArticulo) {
+            $imagenes[$idArticulo] = '';
+            $url = $this->urlDeLaImagen($idArticulo);
+            if ($url !== '') {
+                $direcciones[$idArticulo] = $url;
+            }
+        }
+        foreach ($this->pedirVariasALaWeb($direcciones) as $idArticulo => $respuesta) {
+            $imagenes[$idArticulo] = $this->imagenDeLaRespuesta($respuesta);
+        }
+        return array('ok' => true, 'imagenes' => $imagenes);
+    }
+
+    private function pedirVariasALaWeb($urls)
+    {
+        // @ Objetivo
+        // Pedir varias direcciones a la web, de 4 en 4 para no saturarla: cada grupo, a la vez. Da la respuesta de cada
+        // una con su clave, o false si no respondió.
+        $respuestas = array();
+        foreach (array_chunk($urls, 4, true) as $grupo) {
+            if (is_callable($this->respuestaVariasWeb)) {
+                $hechas = call_user_func($this->respuestaVariasWeb, $grupo);
+            } elseif (is_callable($this->respuestaWeb)) {
+                $hechas = array();
+                foreach ($grupo as $clave => $url) {
+                    $hechas[$clave] = call_user_func($this->respuestaWeb, $url);
+                }
+            } else {
+                $hechas = $this->pedirGrupoALaWeb($grupo);
+            }
+            foreach ($grupo as $clave => $url) {
+                $respuestas[$clave] = isset($hechas[$clave]) ? $hechas[$clave] : false;
+            }
+        }
+        return $respuestas;
+    }
+
+    private function pedirGrupoALaWeb($grupo)
+    {
+        // @ Objetivo
+        // Pedir a la vez un grupo de direcciones, con tres segundos de tiempo máximo cada una.
+        $multi = curl_multi_init();
+        $manejadores = array();
+        foreach ($grupo as $clave => $url) {
+            $ch = curl_init($url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'TPVFox');
+            curl_multi_add_handle($multi, $ch);
+            $manejadores[$clave] = $ch;
+        }
+        do {
+            $estado = curl_multi_exec($multi, $activos);
+            if ($activos > 0) {
+                curl_multi_select($multi, 0.5);
+            }
+        } while ($activos > 0 && $estado === CURLM_OK);
+        $respuestas = array();
+        foreach ($manejadores as $clave => $ch) {
+            $respuesta = curl_multi_getcontent($ch);
+            $respuestas[$clave] = ($respuesta !== null && $respuesta !== '' && curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200) ? $respuesta : false;
+            curl_multi_remove_handle($multi, $ch);
+            curl_close($ch);
+        }
+        curl_multi_close($multi);
+        return $respuestas;
     }
 
     private function pedirALaWeb($url)

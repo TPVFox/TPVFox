@@ -47,6 +47,7 @@ $sePuedeContar = $hoja !== null && $puedeContar
                     deslizarConteoMovil(e.changedTouches[0].clientX - inicioGesto);
                 });
                 siguienteConteoMovil(<?php echo (int) $hoja['id']; ?>);
+                precargarImagenesConteoMovil(<?php echo (int) $hoja['id']; ?>);
             </script>
         <?php } ?>
     </div>

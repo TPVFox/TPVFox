@@ -411,6 +411,7 @@ switch ($pulsado) {
     case 'guardarConteoMovil':
     case 'saltarConteoMovil':
     case 'imagenConteoMovil':
+    case 'imagenesConteoMovil':
     case 'anularHojaConteo':
     case 'guardarMotivoHojaConteo':
     case 'crearHojaConteoDesdeInforme':
@@ -428,6 +429,7 @@ switch ($pulsado) {
             'guardarConteoMovil' => 'Contar',
             'saltarConteoMovil' => 'Contar',
             'imagenConteoMovil' => 'Contar',
+            'imagenesConteoMovil' => 'Contar',
             'anularHojaConteo' => 'Anular',
             'guardarMotivoHojaConteo' => 'Crear',
             'crearHojaConteoDesdeInforme' => 'Crear',
@@ -511,6 +513,10 @@ switch ($pulsado) {
                 break;
             case 'imagenConteoMovil':
                 $respuesta = array('ok' => true, 'imagen' => $CHojas->imagenDelProducto((int) $_POST['idArticulo']));
+                break;
+            case 'imagenesConteoMovil':
+                // La precarga de las imágenes: sin ids, los productos de la hoja; con ids, sus imágenes. Solo lee.
+                $respuesta = $CHojas->imagenesDeLaHoja($idHoja, isset($_POST['ids']) ? array_filter(explode(',', (string) $_POST['ids']), 'strlen') : null, $idTiendaHoja);
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
