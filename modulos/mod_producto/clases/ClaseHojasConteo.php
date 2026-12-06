@@ -208,6 +208,7 @@ class ClaseHojasConteo extends TFModelo
             'reserva_conteo_minutos' => ($xml !== false && isset($xml->configuracion->reserva_conteo_minutos)) ? (int) $xml->configuracion->reserva_conteo_minutos : 10,
             'imagenes_url' => ($xml !== false && isset($xml->configuracion->imagenes_url)) ? trim((string) $xml->configuracion->imagenes_url) : '',
             'imagenes_token' => '',
+            'max_aplicados_abiertos' => ($xml !== false && isset($xml->configuracion->max_aplicados_abiertos)) ? (int) $xml->configuracion->max_aplicados_abiertos : 1,
         );
         $guardada = $this->consulta(
             'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -224,6 +225,10 @@ class ClaseHojasConteo extends TFModelo
                 if (isset($local[$clave])) {
                     $configuracion[$clave] = (string) $local[$clave];
                 }
+            }
+            // Un máximo ilegible o fuera de 0 a 50 no se interpreta: rige el de por defecto
+            if (isset($local['max_aplicados_abiertos']) && ctype_digit((string) $local['max_aplicados_abiertos']) && (int) $local['max_aplicados_abiertos'] <= 50) {
+                $configuracion['max_aplicados_abiertos'] = (int) $local['max_aplicados_abiertos'];
             }
         }
         return $configuracion;
@@ -257,6 +262,15 @@ class ClaseHojasConteo extends TFModelo
                 return array('ok' => false, 'error' => 'El cliente del consumo interno no puede ser un cliente Especial.');
             }
         }
+        // Sin el campo en el formulario se conserva el guardado; con él, tiene que ser un entero de 0 a 50
+        $maximo = $this->configuracionConteo()['max_aplicados_abiertos'];
+        if (array_key_exists('max_aplicados_abiertos', $datos)) {
+            $texto = trim((string) $datos['max_aplicados_abiertos']);
+            if (!ctype_digit($texto) || (int) $texto > 50) {
+                return array('ok' => false, 'error' => 'El máximo de aplicados abiertos por producto tiene que ser un número entero de 0 a 50.');
+            }
+            $maximo = (int) $texto;
+        }
         $token = isset($datos['imagenes_token']) ? trim((string) $datos['imagenes_token']) : '';
         if (!empty($datos['quitar_token'])) {
             $token = '';
@@ -268,6 +282,7 @@ class ClaseHojasConteo extends TFModelo
             'imagenes_token' => $token,
             'reserva_conteo_minutos' => (int) $minutos,
             'consumo_interno' => (int) $consumo,
+            'max_aplicados_abiertos' => $maximo,
         ));
         $existe = $this->consulta(
             'SELECT id FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
@@ -307,6 +322,7 @@ class ClaseHojasConteo extends TFModelo
             'reserva_conteo_minutos' => $configuracion['reserva_conteo_minutos'],
             'consumo_interno' => $configuracion['consumo_interno'],
             'nombre_consumo_interno' => $nombre,
+            'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
         );
     }
 
@@ -1136,13 +1152,42 @@ class ClaseHojasConteo extends TFModelo
         if (!empty($yaAplicado['datos'])) {
             return array('motivo' => 'Ese conteo ya se aplicó.');
         }
-        if (count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda, true)) > 0) {
+        $maximo = $this->configuracionConteo()['max_aplicados_abiertos'];
+        $abiertos = count($this->aplicadosAbiertos($linea['idArticulo'], $idTienda, true));
+        if ($maximo === 1 && $abiertos > 0) {
             return array('motivo' => 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
+        }
+        if ($maximo !== 1) {
+            if ($maximo > 0 && $abiertos >= $maximo) {
+                return array('motivo' => 'El producto ya tiene ' . $abiertos . ' aplicados abiertos, el máximo del local: hay que resolver alguno antes de aplicar otro.');
+            }
+            if ($this->aplicadoDesdeElInicio($linea['idArticulo'], $idTienda, $linea['inicioHoja'])) {
+                return array('motivo' => 'Otro aplicado de este producto se hizo desde que empezó la hoja: cuéntalo otra vez.');
+            }
         }
         if ($this->movimientoDuranteElConteo($linea['idArticulo'], $idTienda, $linea['inicioHoja'], $linea['finHoja'])) {
             return array('motivo' => 'Durante el conteo hubo un movimiento de este producto: cuéntalo otro día.');
         }
         return array('linea' => $linea, 'diferencia' => $diferencia);
+    }
+
+    private function aplicadoDesdeElInicio($idArticulo, $idTienda, $inicio)
+    {
+        // @ Objetivo
+        // Con más de un aplicado abierto permitido: saber si el producto tiene un aplicado —abierto o ya documentado, sin
+        // hoja, y no anulado entero— hecho desde la hora de inicio de la hoja. Esa corrección ya cuenta la misma diferencia
+        // y el conteo la corregiría dos veces. Sin hora de inicio no hay desde cuándo comprobar.
+        // @ Devolvemos
+        //      true si lo hay.
+        if (empty($inicio)) {
+            return false;
+        }
+        $filas = $this->consulta(
+            'SELECT id FROM stocksRegularizacion WHERE idArticulo = ? AND idTienda = ? AND idstocksRegularizaciont IS NULL'
+            . ' AND estado IN (?, ?) AND stockModif - anulado <> 0 AND fechaRegularizacion >= ? LIMIT 1',
+            array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO, $inicio)
+        );
+        return !empty($filas['datos']);
     }
 
     private function movimientoDuranteElConteo($idArticulo, $idTienda, $inicio, $fin)

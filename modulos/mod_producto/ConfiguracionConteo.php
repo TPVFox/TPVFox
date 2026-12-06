@@ -88,6 +88,11 @@ $testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
                     <input type="number" class="form-control" name="consumo_interno" id="consumo_interno" min="0" value="<?php echo (int) $configuracion['consumo_interno']; ?>" />
                     <small><?php echo $configuracion['consumo_interno'] > 0 ? escapar($configuracion['nombre_consumo_interno']) : '0: sin consumo interno'; ?>. No puede ser un cliente Especial.</small>
                 </div>
+                <div class="col-md-6 form-group">
+                    <label for="max_aplicados_abiertos">Máximo de aplicados abiertos por producto:</label>
+                    <input type="number" class="form-control" name="max_aplicados_abiertos" id="max_aplicados_abiertos" min="0" max="50" value="<?php echo (int) $configuracion['max_aplicados_abiertos']; ?>" />
+                    <small>1: un aplicado abierto bloquea el producto hasta que se explique. 2 a 50: el producto admite hasta ese número, pero no se aplica un conteo si ya se aplicó el producto desde que empezó su hoja. 0: sin tope.</small>
+                </div>
             </div>
         </form>
     </div>

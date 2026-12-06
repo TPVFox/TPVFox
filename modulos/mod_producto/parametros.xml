@@ -21,6 +21,8 @@ de la tabla modulos_configuracion los registros de este modulo
         <consumo_interno>0</consumo_interno>
         <!-- Minutos que un producto queda reservado a quien lo cuenta desde el móvil; cada local los cambia en su configuración -->
         <reserva_conteo_minutos>10</reserva_conteo_minutos>
+        <!-- Aplicados abiertos que admite un producto: 1 (como siempre) bloquea el producto; 0, sin tope; cada local lo cambia en su configuración -->
+        <max_aplicados_abiertos>1</max_aplicados_abiertos>
         <!-- La web de la tienda de la que sale la imagen del producto, por su EAN. Cada local pone la suya, y su clave de
              acceso, en la configuración de las hojas de conteo: se guardan en su base de datos, nunca en este fichero. -->
         <imagenes_url></imagenes_url>
