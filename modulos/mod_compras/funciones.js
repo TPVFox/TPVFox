@@ -1083,7 +1083,7 @@ function contarDesdeElListado(ids){
                 });
                 abrirModal('Contar el pedido', '<p>Quién se encarga del conteo. Sin asignar, la incidencia la ven todos los que ven incidencias.</p>'
                     + '<select id="responsableConteo" class="form-control">' + opciones + '</select>'
-                    + '<p><button type="button" class="btn btn-primary" onclick="crearHojaDelPedido(' + idPedido + ', document.getElementById(\'responsableConteo\').value)">Crear la hoja</button></p>');
+                    + '<p style="margin-top:15px"><button type="button" class="btn btn-primary" onclick="crearHojaDelPedido(' + idPedido + ', document.getElementById(\'responsableConteo\').value)">Crear la hoja</button></p>');
             }
         },
         error      : function () {
