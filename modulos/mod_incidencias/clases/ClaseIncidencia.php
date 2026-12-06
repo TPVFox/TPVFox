@@ -34,6 +34,8 @@ class ClaseIncidencia
 		'mod_producto' => array(
 			'producto' => array('nombre' => 'Producto', 'enlace' => 'modulos/mod_producto/producto.php', 'tabla' => 'articulos', 'clave' => 'idArticulo', 'numero' => null, 'columnaTercero' => null, 'tercero' => null, 'columnaNombre' => 'd.articulo_name'),
 			'hoja' => array('nombre' => 'Hoja de conteo', 'enlace' => 'modulos/mod_producto/hojaConteo.php', 'tabla' => 'stocksRegularizaciont', 'clave' => 'id', 'numero' => 'id', 'columnaTercero' => null, 'tercero' => null, 'columnaNombre' => "''"),
+			// Un aplicado: su enlace abre la lista de aplicados en su fila, o dice su estado si ya no está abierto
+			'aplicado' => array('nombre' => 'Aplicado', 'enlace' => 'modulos/mod_producto/ListaArticulosRegularizacion.php', 'tabla' => 'stocksRegularizacion', 'clave' => 'id', 'numero' => 'id', 'columnaTercero' => null, 'tercero' => null, 'columnaNombre' => "''"),
 		),
 		'mod_proveedores' => array(
 			'proveedor' => array('nombre' => 'Proveedor', 'enlace' => 'modulos/mod_proveedor/proveedor.php', 'tabla' => 'proveedores', 'clave' => 'idProveedor', 'numero' => null, 'columnaTercero' => 'idProveedor', 'tercero' => 'idProveedor'),

@@ -50,7 +50,9 @@ class ClaseHojasConteo extends TFModelo
         // Los productos de la hoja que no están borrados, con su nombre y si su conteo ya se aplicó, en el orden en que
         // se pusieron.
         $filas = $this->consulta(
-            'SELECT r.*, a.articulo_name, (SELECT COUNT(*) FROM stocksRegularizacion ap WHERE ap.idConteo = r.id) AS aplicado'
+            'SELECT r.*, a.articulo_name, (SELECT COUNT(*) FROM stocksRegularizacion ap WHERE ap.idConteo = r.id) AS aplicado,'
+            . ' (SELECT ap.id FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS idAplicado,'
+            . ' (SELECT ap.estado FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS estadoAplicado'
             . ' FROM stocksRegularizacion r'
             . ' JOIN articulos a ON a.idArticulo = r.idArticulo'
             . ' WHERE r.idstocksRegularizaciont = ? AND r.estado <> ? ORDER BY r.id',
@@ -74,7 +76,9 @@ class ClaseHojasConteo extends TFModelo
             $filtro = substr($filtro, 0, $posicion);
         }
         $filas = $this->consulta(
-            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
+            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ','
+            . ' (SELECT ru.nombre FROM modulo_incidenciat ci JOIN usuarios ru ON ru.id = ci.id_responsable WHERE ci.id = t.idIncidencia) AS responsable,'
+            . ' SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
             . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
             . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
             . $filtro . ' GROUP BY t.id' . $orden . $limite,
@@ -95,11 +99,82 @@ class ClaseHojasConteo extends TFModelo
         return empty($filas['datos']) ? 0 : (int) $filas['datos'][0]['total'];
     }
 
-    public function borrarAjusteAntiguo($idLinea, $texto = '', $idUsuario = 0)
+    public function aplicadosDeLaLista($filtro = '', $filtroParams = array(), $limite = '', $idHoja = 0, $idAplicado = 0)
     {
         // @ Objetivo
-        // «Borrar ajuste antiguo» es anular el aplicado entero: deshace su efecto en el stock y guarda lo escrito.
-        return $this->anularAplicado($idLinea, '', $texto, $idUsuario);
+        // Los aplicados de la lista, en una consulta: cada uno con su producto, la hoja de su conteo y la cabecera de su
+        // incidencia con el nombre de su responsable. Sin un aplicado pedido, solo los abiertos.
+        // @ Parametros
+        // $filtro, $filtroParams y $limite -> el WHERE, sus valores y el LIMIT del paginado de los listados.
+        // $idHoja -> solo los de esa hoja, exacta. $idAplicado -> solo ese aplicado, en cualquier estado.
+        $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
+        $filas = $this->consulta(
+            'SELECT regu.*, arts.articulo_name, TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias,'
+            . ' t.id AS idHoja, t.estado AS estadoHoja, t.tipoConteo AS tipoHoja,'
+            . ' c.id AS numIncidencia, c.estado AS estadoIncidencia, r.nombre AS responsable'
+            . ' FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
+            . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo LEFT JOIN stocksRegularizaciont t ON t.id = l.idstocksRegularizaciont'
+            . ' LEFT JOIN modulo_incidenciat c ON c.id = regu.idIncidencia LEFT JOIN usuarios r ON r.id = c.id_responsable'
+            . $donde['sql'] . ' ORDER BY regu.id' . $limite,
+            $donde['params']
+        );
+        return empty($filas['datos']) ? array() : $filas['datos'];
+    }
+
+    public function contarAplicadosDeLaLista($filtro = '', $filtroParams = array(), $idHoja = 0, $idAplicado = 0)
+    {
+        // @ Objetivo
+        // Cuántos aplicados da aplicadosDeLaLista() con las mismas condiciones, para el paginado y el enlace de la hoja.
+        $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
+        $filas = $this->consulta(
+            'SELECT COUNT(*) AS total FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
+            . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo' . $donde['sql'],
+            $donde['params']
+        );
+        return empty($filas['datos']) ? 0 : (int) $filas['datos'][0]['total'];
+    }
+
+    private function dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado)
+    {
+        // @ Objetivo
+        // Las condiciones de la lista de aplicados: sin hoja propia —los aplicados no son líneas de una hoja—; abiertos,
+        // o el pedido; la hoja exacta de su conteo; y la búsqueda del paginado, sin su orden.
+        $posicion = strpos($filtro, ' ORDER BY ');
+        if ($posicion !== false) {
+            $filtro = substr($filtro, 0, $posicion);
+        }
+        $sql = ' WHERE regu.idstocksRegularizaciont IS NULL';
+        $params = array();
+        if ((int) $idAplicado > 0) {
+            $sql .= ' AND regu.id = ?';
+            $params[] = (int) $idAplicado;
+        } else {
+            $sql .= ' AND regu.estado = ?';
+            $params[] = K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+        }
+        if ((int) $idHoja > 0) {
+            $sql .= ' AND l.idstocksRegularizaciont = ?';
+            $params[] = (int) $idHoja;
+        }
+        $filtro = trim($filtro);
+        if (strpos($filtro, 'WHERE ') === 0) {
+            $sql .= ' AND ' . substr($filtro, 6);
+            $params = array_merge($params, $filtroParams);
+        }
+        return array('sql' => $sql, 'params' => $params);
+    }
+
+    public function tieneAplicados($idHoja)
+    {
+        // @ Objetivo
+        // Si alguna línea de la hoja tiene un aplicado abierto o documentado: esa hoja no se anula, porque su corrección
+        // del stock se quedaría sin su conteo. Uno anulado ya deshizo la suya.
+        $filas = $this->consulta(
+            'SELECT COUNT(*) AS total FROM stocksRegularizacion ap JOIN stocksRegularizacion l ON l.id = ap.idConteo'
+            . ' WHERE l.idstocksRegularizaciont = ? AND ap.estado IN (?, ?)',
+            array((int) $idHoja, K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO)
+        );
+        return !empty($filas['datos']) && (int) $filas['datos'][0]['total'] > 0;
     }
 
     public function anularAplicado($idLinea, $unidades, $texto, $idUsuario)
@@ -1367,7 +1442,7 @@ class ClaseHojasConteo extends TFModelo
         $incidencia = $this->abrirIncidencia(
             'Averiguar la diferencia de ' . $linea['articulo_name'] . ' (' . $comprobado['diferencia'] . ') de la hoja nº ' . $linea['idstocksRegularizaciont']
             . ', aplicada como ' . $origen . '.',
-            'producto', $linea['idArticulo'], $idUsuario, $idUsuario, array(array('hoja', $linea['idstocksRegularizaciont']))
+            'producto', $linea['idArticulo'], $idUsuario, $idUsuario, array(array('hoja', $linea['idstocksRegularizaciont']), array('aplicado', $aplicado['insert_id']))
         );
         if ($incidencia === false || $this->consultaDML('UPDATE stocksRegularizacion SET idIncidencia = ? WHERE id = ?', array($incidencia, $aplicado['insert_id'])) === false) {
             return false;
@@ -1799,6 +1874,9 @@ class ClaseHojasConteo extends TFModelo
             return $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
         }
         return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
+            if ($this->tieneAplicados($id)) {
+                return $this->rechazo('La hoja nº ' . (int) $id . ' tiene aplicados: anúlalos antes desde Aplicados abiertos.');
+            }
             $lineas = $this->consultaDML(
                 'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE idstocksRegularizaciont = ? AND estado <> ?',
                 array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_BORRADO)

@@ -26,7 +26,9 @@ $puedeAplicar = isset($ClasePermisos) && $ClasePermisos->getAccion('regularizar'
 $enCreacion = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION;
 $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO;
 $aplicar = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA && $puedeAplicar;
-$anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true);
+// Una hoja con aplicados abiertos o documentados no se anula: su corrección del stock se quedaría sin su conteo
+$anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true)
+    && !$CHojas->tieneAplicados((int) $hoja['id']);
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
 $accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
 if ($accion === 'editar' && !(($enCreacion && $puedeCrear) || ($enConteo && $puedeContar))) {
@@ -60,6 +62,18 @@ foreach ($productos as $producto) {
                 $resumen['sobran'] += $diferencia;
             }
         }
+    }
+}
+// Lo que queda por aplicar —contado, con diferencia y sin aplicado, como el botón de la línea— y sus aplicados abiertos
+$quedaPorAplicar = false;
+$aplicadosAbiertosHoja = 0;
+foreach ($productos as $producto) {
+    if ((int) $producto['aplicado'] === 0 && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
+        && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) {
+        $quedaPorAplicar = true;
+    }
+    if ($producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
+        $aplicadosAbiertosHoja++;
     }
 }
 $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] . ' - ' . $accion);
@@ -113,7 +127,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                 </div>
                 <div class="col-md-4 text-right">
-                    <?php if ($aplicar) { ?>
+                    <?php if ($aplicar && $quedaPorAplicar) { ?>
                         <select id="origenAplicado" title="Por qué se aplica">
                             <?php foreach (ClaseHojasConteo::ORIGENES_APLICADO as $origen) { ?>
                                 <option value="<?php echo $origen; ?>"><?php echo $origen; ?></option>
@@ -259,6 +273,9 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                 <tr><td>Sin contar</td><td><?php echo (int) ($resumen['productos'] - $resumen['contados']); ?></td></tr>
                                 <tr><td>Unidades que faltan</td><td><?php echo cantidadHojaConteo($resumen['faltan']); ?></td></tr>
                                 <tr><td>Unidades que sobran</td><td><?php echo cantidadHojaConteo($resumen['sobran']); ?></td></tr>
+                                <?php if ($aplicadosAbiertosHoja > 0) { ?>
+                                    <tr><td colspan="2" class="text-right"><a href="ListaArticulosRegularizacion.php?ajustes=1&amp;hoja=<?php echo (int) $hoja['id']; ?>">Ver sus aplicados abiertos (<?php echo $aplicadosAbiertosHoja; ?>)</a></td></tr>
+                                <?php } ?>
                             </tbody>
                         </table>
                 </div>
@@ -322,8 +339,8 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                             <a class="glyphicon glyphicon-trash" title="Quitar de la hoja"
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
                                         <?php } ?>
-                                        <?php if ($aplicar && (int) $producto['aplicado'] > 0) { ?>
-                                            Aplicado
+                                        <?php if ((int) $producto['aplicado'] > 0) { ?>
+                                            <a href="ListaArticulosRegularizacion.php?id=<?php echo (int) $producto['idAplicado']; ?>">Aplicado: <?php echo htmlspecialchars(mb_strtolower((string) $producto['estadoAplicado']) === 'activo' ? 'abierto' : mb_strtolower((string) $producto['estadoAplicado'])); ?></a>
                                         <?php } elseif ($aplicar && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
                                             && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) { ?>
                                             <button type="button" class="btn btn-xs btn-warning" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)">Aplicar</button>

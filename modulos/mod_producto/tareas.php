@@ -539,17 +539,6 @@ switch ($pulsado) {
         }
         break;
 
-    case 'borrarAjusteAntiguo':
-        // Un ajuste antiguo de la lista de hojas queda «Borrado», con la acción Borrar de la lista.
-        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) != 1) {
-            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para borrar ajustes antiguos.');
-            break;
-        }
-        $respuesta = (new ClaseHojasConteo())->borrarAjusteAntiguo(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0,
-            isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id']);
-        break;
-
     case 'documentarAplicados':
         // Llevar aplicados abiertos al albarán Especial de su causa y del día del conteo; la acción Documentar de las hojas.
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';

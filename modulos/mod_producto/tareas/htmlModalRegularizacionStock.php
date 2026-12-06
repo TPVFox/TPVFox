@@ -6,7 +6,7 @@ $html = '
     <table>
         <tr>
             <td colspan="2">
-                <h5>Stock de ' . $Producto['articulo_name'] . '</h5>
+                <h5>Stock de ' . htmlspecialchars((string) $Producto['articulo_name']) . '</h5>
             </td>
         </tr>
         <tr>

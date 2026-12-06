@@ -1,5 +1,12 @@
 $(function ()
     {
+        // «Listado Mayor» de la lista de aplicados: el mayor del año de su producto, como el enlace de su ficha
+        $(".boton-mayor").on("click", function (event) {
+            event.stopPropagation();
+            event.preventDefault();
+            var data = $(event.currentTarget).data();
+            window.open('./DetalleMayor.php?idArticulo=' + parseInt(data.idarticulo, 10), '_blank');
+        });
         $(".boton-regularizar").on("click", function (event) {
             event.stopPropagation();
             event.preventDefault();
@@ -1514,18 +1521,6 @@ function escribirProductoSeleccionado(campo, cref, cdetalle, ctipoIva, ccodebar,
 	// documentos de compras; en la hoja de conteo se añade a la hoja
 	cerrarPopUp();
 	anadirUnProductoHojaConteo(id);
-}
-
-function borrarAjusteAntiguo(idLinea) {
-	// @ Objetivo: borrar un ajuste antiguo de la lista de hojas de conteo es anularlo: se deshace su efecto en
-	// el stock, y se pide qué pasó
-	var texto = prompt('Se deshace el ajuste en el stock. ¿Qué pasó?');
-	if (texto === null) {
-		return;
-	}
-	peticionHojaConteo({ pulsado: 'borrarAjusteAntiguo', idLinea: idLinea, texto: texto }, function () {
-		location.reload();
-	});
 }
 
 function elegirQuePaso() {

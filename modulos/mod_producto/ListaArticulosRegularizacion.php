@@ -2,29 +2,49 @@
 // @ Objetivo
 // La lista de hojas de conteo, como la lista de albaranes de compras: a la izquierda las opciones generales y
 // las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. Con ?ajustes=1, la
-// derecha enseña los ajustes antiguos —las regularizaciones hechas desde la ficha del producto—.
+// derecha enseña los aplicados abiertos, con su incidencia y su hoja, paginados; ?hoja=N, los de esa hoja; ?id=N, ese
+// aplicado, que es el enlace del documento «Aplicado» de su incidencia.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include_once './clases/ClaseHojasConteo.php';
 include_once $URLCom . '/plugins/paginacion/ClasePaginacion.php';
 $CHojas = new ClaseHojasConteo();
-$verAjustes = isset($_GET['ajustes']) && $_GET['ajustes'] === '1';
+$idAplicadoPedido = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+$idHojaPedida = isset($_GET['hoja']) ? (int) $_GET['hoja'] : 0;
+$verAjustes = (isset($_GET['ajustes']) && $_GET['ajustes'] === '1') || $idAplicadoPedido > 0;
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
 $puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
-$puedeBorrarAjuste = isset($ClasePermisos) && $ClasePermisos->getAccion('Borrar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
 $hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO));
 
 if ($verAjustes) {
-    include './clases/ClaseRegularizaciones.php';
-    $alArticulo = new alArticulosRegularizacion();
-    $Productos = $alArticulo->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name', 'TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias']);
+    // ===========    Paginacion y buscar por producto, como en los listados  ====================== //
+    $NPaginado = new PluginClasePaginacion(__FILE__);
+    $parametrosAplicados = array('ajustes' => '1');
+    if ($idHojaPedida > 0) {
+        $parametrosAplicados['hoja'] = $idHojaPedida;
+    }
+    $NPaginado->AnahadirLinkBase(http_build_query($parametrosAplicados) . '&');
+    $NPaginado->SetCamposControler(array('arts.articulo_name'));
+    $filtro = $NPaginado->GetFiltroWhere('OR');
+    $filtroParams = $NPaginado->GetFiltroParams();
+    $CantidadRegistros = $CHojas->contarAplicadosDeLaLista($filtro, $filtroParams, $idHojaPedida, $idAplicadoPedido);
+    $NPaginado->SetCantidadRegistros($CantidadRegistros);
+    $htmlPG = $NPaginado->htmlPaginado();
+    // El formulario de buscar lleva la vista y la hoja: un GET no manda los parámetros de su action
+    $ocultosAplicados = '';
+    foreach ($parametrosAplicados as $nombre => $valor) {
+        $ocultosAplicados .= '<input type="hidden" name="' . $nombre . '" value="' . htmlspecialchars((string) $valor) . '">';
+    }
+    $htmlBuscar = str_replace('<input type="submit"', $ocultosAplicados . '<input type="submit"', $NPaginado->htmlBuscar());
+    $Productos = $CHojas->aplicadosDeLaLista($filtro, $filtroParams, $NPaginado->GetLimitConsulta(), $idHojaPedida, $idAplicadoPedido);
+    // =================================================== //
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
     $NPaginado = new PluginClasePaginacion(__FILE__);
@@ -106,32 +126,28 @@ if ($verAjustes) {
                 <table class="table table-striped table-hover">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Nº</th>
+                            <th>Fecha</th>
                             <th>Tipo</th>
+                            <th>Responsable</th>
                             <th>Estado</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php
                         foreach ($hojasAbiertas as $abierta) {
+                            // Para seguir con ella: se abre para editar, y la hoja decide ver o editar con el permiso
                             $url = 'hojaConteo.php?id=' . (int) $abierta['id'] . '&accion=editar';
-                            $tdl = '<td style="cursor:pointer" onclick="redireccionA(' . "'" . $url . "'" . ')">';
+                            $tipoAbierta = (string) $abierta['tipoConteo'] . (empty($abierta['pedido']) ? '' : ' · ' . (string) $abierta['pedido']);
                         ?>
                             <tr class="hojaAbierta">
-                                <?php
-                                echo $tdl . (int) $abierta['id'] . '</td>'
-                                    . $tdl . htmlspecialchars((string) $abierta['tipoConteo']) . '</td>'
-                                    . $tdl . htmlspecialchars((string) $abierta['estado']) . '</td>';
-                                if ($puedeAnularHoja) {
-                                ?>
-                                    <td>
-                                        <a title="Anular la hoja" onclick="anularHojaConteo(<?php echo (int) $abierta['id']; ?>)">
-                                            <span class="glyphicon glyphicon-trash"></span>
-                                        </a>
-                                    </td>
-                                <?php
-                                }
-                                ?>
+                                <td><a href="<?php echo htmlspecialchars($url); ?>" title="Abrir la hoja"><span class="glyphicon glyphicon-pencil"></span> Abrir</a></td>
+                                <td><?php echo (int) $abierta['id']; ?></td>
+                                <td><?php echo htmlspecialchars(substr((string) $abierta['Fecha'], 0, 10)); ?></td>
+                                <td><?php echo htmlspecialchars($tipoAbierta); ?></td>
+                                <td><?php echo (string) $abierta['responsable'] === '' ? 'Sin asignar' : htmlspecialchars((string) $abierta['responsable']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $abierta['estado']); ?></td>
                             </tr>
                         <?php
                         }
@@ -143,35 +159,64 @@ if ($verAjustes) {
         <div class="col-md-9">
             <div id="avisoHojaConteo"></div>
             <?php if ($verAjustes) { ?>
-                <!-- LOS APLICADOS ABIERTOS: las regularizaciones activas sin hoja —los ajustes de la ficha y los conteos
-                     aplicados— que corrigieron el stock y falta resolver -->
-                <h3> Aplicados abiertos </h3>
+                <!-- LOS APLICADOS ABIERTOS: las regularizaciones activas sin hoja —los conteos aplicados y los ajustes
+                     antiguos— que corrigieron el stock y falta resolver, con su incidencia y la hoja de su conteo -->
+                <h3><?php echo $idHojaPedida > 0 ? 'Aplicados de la hoja nº ' . $idHojaPedida : ' Aplicados abiertos '; ?></h3>
+                <?php if ($idHojaPedida > 0) { ?>
+                    <p><a href="ListaArticulosRegularizacion.php?ajustes=1">Ver todos los aplicados abiertos</a></p>
+                <?php } ?>
+                <?php
+                // El enlace de un aplicado que ya no está abierto: se dice qué pasó con él
+                if ($idAplicadoPedido > 0 && count($Productos) === 1 && $Productos[0]['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
+                    $cerrado = $Productos[0];
+                    $Productos = array();
+                    $estadoCerrado = $cerrado['estado'] === K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO ? 'documentado' : mb_strtolower((string) $cerrado['estado']);
+                    echo '<div class="alert alert-info">Este aplicado ya está ' . htmlspecialchars($estadoCerrado)
+                        . ((string) $cerrado['idAlbaran'] !== '' ? ' (albarán ' . htmlspecialchars((string) $cerrado['idAlbaran']) . ')' : '') . '.'
+                        . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
+                } elseif ($idAplicadoPedido > 0 && count($Productos) === 0) {
+                    echo '<div class="alert alert-info">No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
+                }
+                ?>
                 <div>
-                    <form action="ordenar">
-                    </form>
                     <?php if ($puedeDocumentarAplicado) { ?>
                         <!-- Documentar los marcados: el albarán Especial de la causa, con la fecha del conteo -->
+                        <p>Marca los aplicados en la tabla y documenta aquí.</p>
                         <div class="form-inline" style="margin-bottom:8px">
                             <?php $quePasoDocumentar = (new ClaseHojasConteo())->configuracionConteo()['que_paso']; ?>
                             <?php if (count($quePasoDocumentar) > 0) { ?>
-                                <select id="quePasoDocumentar" class="form-control" title="Qué pasó" onchange="elegirQuePaso()">
-                                    <?php foreach ($quePasoDocumentar as $opcion) { ?>
-                                        <option value="<?php echo (int) $opcion['id']; ?>" data-causa="<?php echo htmlspecialchars($opcion['causa']); ?>"><?php echo htmlspecialchars($opcion['texto']); ?></option>
-                                    <?php } ?>
-                                    <option value="0" data-causa="">Otro (escribe qué pasó)</option>
-                                </select>
+                                <div class="form-group">
+                                    <label for="quePasoDocumentar">Qué pasó</label>
+                                    <select id="quePasoDocumentar" class="form-control" onchange="elegirQuePaso()">
+                                        <?php foreach ($quePasoDocumentar as $opcion) { ?>
+                                            <option value="<?php echo (int) $opcion['id']; ?>" data-causa="<?php echo htmlspecialchars($opcion['causa']); ?>"><?php echo htmlspecialchars($opcion['texto']); ?></option>
+                                        <?php } ?>
+                                        <option value="0" data-causa="">Otro (escribe qué pasó)</option>
+                                    </select>
+                                </div>
                             <?php } ?>
-                            <select id="causaDocumentar" class="form-control" title="Causa">
-                                <?php foreach ((new ClaseHojasConteo())->causasParaDocumentar() as $causa) { ?>
-                                    <option value="<?php echo htmlspecialchars($causa['valor']); ?>"><?php echo htmlspecialchars($causa['texto']); ?></option>
-                                <?php } ?>
-                            </select>
-                            <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="<?php echo count($quePasoDocumentar) > 0 ? 'Comentario (obligatorio con «Otro»)' : 'Qué pasó'; ?>">
-                            <button type="button" class="btn btn-primary" onclick="documentarAplicados()">Documentar los marcados</button>
+                            <div class="form-group">
+                                <label for="causaDocumentar">Causa</label>
+                                <select id="causaDocumentar" class="form-control">
+                                    <?php foreach ((new ClaseHojasConteo())->causasParaDocumentar() as $causa) { ?>
+                                        <option value="<?php echo htmlspecialchars($causa['valor']); ?>"><?php echo htmlspecialchars($causa['texto']); ?></option>
+                                    <?php } ?>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="textoDocumentar"><?php echo count($quePasoDocumentar) > 0 ? 'Comentario' : 'Qué pasó'; ?></label>
+                                <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="<?php echo count($quePasoDocumentar) > 0 ? 'Obligatorio con «Otro»' : 'Escribe qué pasó'; ?>">
+                            </div>
+                            <button type="button" class="btn btn-primary" style="margin-top:10px" onclick="documentarAplicados()">Documentar los marcados</button>
                             <?php if (count($quePasoDocumentar) > 0) { ?>
                                 <script>$(document).ready(function () { elegirQuePaso(); });</script>
                             <?php } ?>
                         </div>
+                    <?php } ?>
+                    <?php if ($idAplicadoPedido === 0) { ?>
+                        <p>-Aplicados encontrados: <?php echo (int) $CantidadRegistros; ?></p>
+                        <?php echo $htmlPG; ?>
+                        <?php echo $htmlBuscar; ?>
                     <?php } ?>
                     <table class="table table-bordered table-hover">
                         <thead>
@@ -183,8 +228,8 @@ if ($verAjustes) {
                                 <th>Stock inicial</th>
                                 <th>Modificacion</th>
                                 <th>stock final</th>
-                                <th>idUsuario</th>
-                                <th>idAlbaran</th>
+                                <th>Incidencia</th>
+                                <th>Hoja</th>
                                 <th>Estado</th>
                                 <th>Motivo</th>
                                 <th>Días</th>
@@ -192,43 +237,50 @@ if ($verAjustes) {
                             </tr>
                         </thead>
                         <?php
-                        if (isset($Productos)) {
-                            foreach ($Productos as $producto) {
-                                // Un aplicado documentado en un albarán temporal sin guardar: se dice cuál y se enlaza; no se
-                                // marca ni se anula, lo que documenta es guardar ese albarán
-                                $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
+                        foreach ($Productos as $producto) {
+                            // Un aplicado documentado en un albarán temporal sin guardar: se dice cuál y se enlaza; no se
+                            // marca ni se anula, lo que documenta es guardar ese albarán
+                            $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
+                            $abierto = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
                         ?>
-                                <tr>
-                                    <td><?php if ($puedeDocumentarAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
-                                        <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
+                            <tr>
+                                <td><?php if ($puedeDocumentarAplicado && $abierto) { ?>
+                                    <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
+                                <?php } ?></td>
+                                <td><?php echo (int) $producto['id']; ?></td>
+                                <td><?php echo htmlspecialchars((string) $producto['articulo_name']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $producto['fechaRegularizacion']); ?></td>
+                                <td><?php echo number_format($producto['stockActual'], 2); ?></td>
+                                <td><?php echo number_format($producto['stockModif'], 2); ?></td>
+                                <td><?php echo number_format($producto['stockFinal'], 2); ?></td>
+                                <td><?php if ($producto['numIncidencia'] !== null) { ?>
+                                        <a href="../mod_incidencias/incidencia.php?id=<?php echo (int) $producto['numIncidencia']; ?>">nº <?php echo (int) $producto['numIncidencia']; ?></a>
+                                        <br><?php echo (string) $producto['responsable'] === '' ? 'Sin asignar' : htmlspecialchars((string) $producto['responsable']); ?>
+                                        <br><?php echo htmlspecialchars((string) $producto['estadoIncidencia']); ?>
+                                    <?php } else { ?>
+                                        —
                                     <?php } ?></td>
-                                    <td><?php echo (int) $producto['id']; ?></td>
-                                    <td><?php echo htmlspecialchars((string) $producto['articulo_name']); ?></td>
-                                    <td><?php echo htmlspecialchars((string) $producto['fechaRegularizacion']); ?></td>
-                                    <td><?php echo number_format($producto['stockActual'], 2); ?></td>
-                                    <td><?php echo number_format($producto['stockModif'], 2); ?></td>
-                                    <td><?php echo number_format($producto['stockFinal'], 2); ?></td>
-                                    <td><?php echo (int) $producto['idUsuario']; ?></td>
-                                    <td><?php echo htmlspecialchars((string) $producto['idAlbaran']); ?></td>
-                                    <td><?php echo htmlspecialchars((string) $producto['estado']); ?>
-                                        <?php if ($enTemporal !== null) { ?>
-                                            <br>En el albarán temporal nº <a href="<?php echo htmlspecialchars($enTemporal['enlace']); ?>"><?php echo (int) $enTemporal['id']; ?></a> de <?php echo htmlspecialchars($enTemporal['tipo']); ?>, sin guardar
-                                        <?php } ?></td>
-                                    <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
-                                    <td><?php echo (int) $producto['dias']; ?></td>
-                                    <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
-                                        <?php if ($puedeAnularAplicado && $enTemporal === null && $producto['estado'] === 'Activo' && $producto['idstocksRegularizaciont'] === null) { ?>
-                                            <button type="button" class="btn btn-sm btn-warning"
-                                                onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
-                                        <?php } ?>
-                                        <?php if ($puedeBorrarAjuste) { ?>
-                                            <a class="glyphicon glyphicon-trash" title="Borrar el ajuste"
-                                                onclick="borrarAjusteAntiguo(<?php echo (int) $producto['id']; ?>)"></a>
-                                        <?php } ?>
-                                    </td>
-                                </tr>
+                                <td><?php if ($producto['idHoja'] !== null) { ?>
+                                        <a href="hojaConteo.php?id=<?php echo (int) $producto['idHoja']; ?>">nº <?php echo (int) $producto['idHoja']; ?></a>
+                                        <br><?php echo htmlspecialchars((string) $producto['tipoHoja']); ?>
+                                        <?php echo $producto['estadoHoja'] === ClaseHojasConteo::HOJA_ANULADA ? '<br>(anulada)' : ''; ?>
+                                    <?php } else { ?>
+                                        Ajuste antiguo
+                                    <?php } ?></td>
+                                <td><?php echo htmlspecialchars((string) $producto['estado']); ?>
+                                    <?php if ($enTemporal !== null) { ?>
+                                        <br>En el albarán temporal nº <a href="<?php echo htmlspecialchars($enTemporal['enlace']); ?>"><?php echo (int) $enTemporal['id']; ?></a> de <?php echo htmlspecialchars($enTemporal['tipo']); ?>, sin guardar
+                                    <?php } ?></td>
+                                <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
+                                <td><?php echo (int) $producto['dias']; ?></td>
+                                <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
+                                    <?php if ($puedeAnularAplicado && $abierto) { ?>
+                                        <button type="button" class="btn btn-sm btn-warning"
+                                            onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
+                                    <?php } ?>
+                                </td>
+                            </tr>
                         <?php
-                            }
                         }
                         ?>
                     </table>
