@@ -182,7 +182,7 @@ class ClaseHojasConteo extends TFModelo
         // Anular un aplicado abierto, entero o en parte: se deshace la diferencia, no el valor —al stock de hoy se
         // le resta lo anulado—. Entero, el aplicado pasa a «Anulado» y su incidencia se resuelve con lo escrito;
         // en parte, sigue abierto con lo que queda y su incidencia recibe un paso.
-        // Por caducidad (la tarea «Caducar aplicados», TQB/CC-2026-045), entero: el texto es el paso tal cual y la
+        // Por caducidad (la tarea «Caducar aplicados»), entero: el texto es el paso tal cual y la
         // incidencia sigue abierta, para que su responsable se entere.
         // @ Parametros
         //      $unidades -> unidades a anular con el signo del aplicado; vacío, todas las que quedan.
@@ -262,7 +262,7 @@ class ClaseHojasConteo extends TFModelo
                 $resuelta = '0';
             }
             if (!$entero && !$porCaducidad) {
-                // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto (TQB/CC-2026-051)
+                // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto
                 if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
                     return false;
                 }
@@ -281,9 +281,8 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Los aplicados abiertos con incidencia que se aplicaron hace más de $dias días —uno vuelto a aplicar empieza su plazo
-        // de nuevo, TQB/CC-2026-047—, para la tarea «Caducar aplicados»
-        // (TQB/CC-2026-045), con lo que dice su paso: el producto, lo que queda por anular con palabras, y la hoja y la
-        // fecha del conteo del que salen.
+        // de nuevo—, para la tarea «Caducar aplicados», con lo que dice su paso: el producto, lo que queda por anular
+        // con palabras, y la hoja y la fecha del conteo del que salen.
         include_once dirname(__DIR__) . '/funciones.php';
         $filas = $this->consulta(
             'SELECT ap.id, a.articulo_name AS producto, ap.stockModif - ap.anulado AS resto, c.idstocksRegularizaciont AS hoja, c.fechaRegularizacion AS fechaConteo'
@@ -324,7 +323,7 @@ class ClaseHojasConteo extends TFModelo
     // las tareas programadas: así el token de la web no está en el repositorio y cada local pone el suyo.
     const CONFIGURACION_USUARIO = 0;
     const CONFIGURACION_MODULO = 'mod_producto_conteo';
-    // Los días y los productos del reconteo, de 1 a su máximo (TQB/CC-2026-043)
+    // Los días y los productos del reconteo, de 1 a su máximo
     const RANGOS_RECONTEO = array('reconteo_dias' => 90, 'reconteo_productos' => 200);
 
     public function configuracionConteo()
@@ -836,7 +835,7 @@ class ClaseHojasConteo extends TFModelo
                 if ($marcado === false) {
                     return false;
                 }
-                // Su incidencia lo cuenta, sin cambiar de estado ni de responsable (TQB/CC-2026-050)
+                // Su incidencia lo cuenta, sin cambiar de estado ni de responsable
                 $mensaje = 'Preparado el albarán temporal nº ' . (int) $idTemporal . ' de ' . ($tipo === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas')
                     . ', sin guardar: «' . $texto . '». El aplicado sigue abierto hasta que se guarde el albarán.';
                 if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
@@ -850,7 +849,7 @@ class ClaseHojasConteo extends TFModelo
     public function soltarTemporalesPerdidos($idUsuario)
     {
         // @ Objetivo
-        // Para la tarea «Caducar aplicados» (TQB/CC-2026-050): un aplicado abierto que apunta a un temporal que ya no lo
+        // Para la tarea «Caducar aplicados»: un aplicado abierto que apunta a un temporal que ya no lo
         // tiene —se borró el temporal o se quitó su línea, desde compras o ventas— deja de apuntarle, y su incidencia lo
         // cuenta. Así vuelve a poder anularse y caducar.
         // @ Devolvemos
@@ -894,7 +893,7 @@ class ClaseHojasConteo extends TFModelo
     public function avisarTemporalOlvidado($idLinea, $idUsuario)
     {
         // @ Objetivo
-        // Para la tarea «Caducar aplicados» (TQB/CC-2026-050): un aplicado que pasó el plazo pero sigue en su temporal no se
+        // Para la tarea «Caducar aplicados»: un aplicado que pasó el plazo pero sigue en su temporal no se
         // anula; su incidencia lo dice una sola vez.
         $filas = $this->consulta('SELECT idArticulo, idTemporal, tipoTemporal, idIncidencia FROM stocksRegularizacion WHERE id = ?', array((int) $idLinea));
         if (empty($filas['datos']) || empty($filas['datos'][0]['idIncidencia'])) {
@@ -1276,7 +1275,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // Empezar el conteo: guardar la hora y el stock que tiene el programa de cada producto en
         // este momento, y pasar la hoja a conteo. Lo llaman «Iniciar conteo» de la hoja ($desde 'hoja') e imprimir
-        // una hoja en creación desde la lista (TQB/CC-2026-053), y su incidencia lo anota.
+        // una hoja en creación desde la lista, y su incidencia lo anota.
         $hoja = $this->hoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             return $this->rechazo('Solo se empieza a contar una hoja en creación.');
@@ -1318,7 +1317,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // Al imprimir una hoja en conteo sin nada contado, volver a tomar la hora de inicio y el stock de cada producto:
         // el papel nuevo se cuenta desde ahora. Con algo contado no se toca: la hora de inicio vigila los movimientos de
-        // lo ya contado (aplicable()) (TQB/CC-2026-053).
+        // lo ya contado (aplicable()).
         // @ Devolvemos
         //      array ['ok' => true, 'tomado' => bool] o ['ok' => false, 'motivo' => ..].
         $hoja = $this->hoja($id);
@@ -1428,7 +1427,7 @@ class ClaseHojasConteo extends TFModelo
             $stockFinal = 'stockFinal = NULL';
             if ($valor !== null) {
                 // Lo contado con tarjeta y cambiado aquí deja de ser de tarjeta: sin su hora, al aplicar se mira toda
-                // la hoja (TQB/CC-2026-046). Va antes que stockFinal, que aún tiene lo de la tarjeta.
+                // la hoja. Va antes que stockFinal, que aún tiene lo de la tarjeta.
                 $stockFinal = 'fechaConteo = IF(stockFinal <=> ?, fechaConteo, NULL), stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
                 array_unshift($parametros, (int) $idTiendaHoja);
                 array_unshift($parametros, $valor);
@@ -1530,7 +1529,7 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // El resultado de la hoja para su incidencia, con las cuentas del «Resumen» de la pantalla: productos, contados,
-        // cuántos con diferencia y lo que falta y sobra (TQB/CC-2026-048).
+        // cuántos con diferencia y lo que falta y sobra.
         include_once dirname(__DIR__) . '/funciones.php';
         $contados = 0;
         $conDiferencia = 0;
@@ -1755,7 +1754,7 @@ class ClaseHojasConteo extends TFModelo
         if (abs($diferencia) < 0.0005) {
             return array('motivo' => 'El producto no tiene diferencia que aplicar.');
         }
-        // Un aplicado anulado entero ya no cuenta: el conteo se puede volver a aplicar (TQB/CC-2026-045)
+        // Un aplicado anulado entero ya no cuenta: el conteo se puede volver a aplicar
         $yaAplicado = $this->consulta('SELECT id FROM stocksRegularizacion WHERE idConteo = ? AND estado <> ? FOR UPDATE', array((int) $idLinea, K_STOCKREGULARIZACION_ESTADO_ANULADO));
         if (!empty($yaAplicado['datos'])) {
             return array('motivo' => 'Ese conteo ya se aplicó.');
@@ -1774,7 +1773,7 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         // Contado con tarjeta, se comparó con el stock del momento de guardarlo: solo cuenta el rato en que su tarjeta
-        // estuvo abierta. Si no, toda la hoja (TQB/CC-2026-046).
+        // estuvo abierta. Si no, toda la hoja.
         $desde = $linea['inicioHoja'];
         $hasta = $linea['finHoja'];
         if (!empty($linea['cuentaDesde']) && !empty($linea['fechaConteo'])) {
@@ -1847,7 +1846,7 @@ class ClaseHojasConteo extends TFModelo
             return false;
         }
         // Vuelto a aplicar, el conteo sigue en la incidencia de su último aplicado anulado: la reabre, con un paso que
-        // lleva el aplicado nuevo, y pasa a quien aplica (TQB/CC-2026-047)
+        // lleva el aplicado nuevo, y pasa a quien aplica
         $anterior = $this->consulta(
             'SELECT idIncidencia FROM stocksRegularizacion WHERE idConteo = ? AND id <> ? AND estado = ? AND idIncidencia IS NOT NULL ORDER BY id DESC LIMIT 1',
             array((int) $linea['id'], (int) $aplicado['insert_id'], K_STOCKREGULARIZACION_ESTADO_ANULADO)
@@ -1926,7 +1925,7 @@ class ClaseHojasConteo extends TFModelo
     private function anotarEnLaIncidenciaDeLaHoja($hoja, $mensaje, $idUsuario)
     {
         // @ Objetivo
-        // Un paso en la incidencia de la hoja, si la tiene, que conserva su estado y su responsable (TQB/CC-2026-049).
+        // Un paso en la incidencia de la hoja, si la tiene, que conserva su estado y su responsable.
         return $this->anotarEnIncidencia($hoja['idIncidencia'] ?? null, $mensaje, $idUsuario);
     }
 
@@ -2340,7 +2339,7 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Añadir el pedido, como documento, a una incidencia que ya existe, por el punto único de alta. Sin cambiar su
-        // estado ni su responsable (TQB/CC-2026-051).
+        // estado ni su responsable.
         $datos = json_encode(array('vista' => 'pedido', 'idReal' => (string) (int) $idPedido));
         return $this->anotarEnIncidencia($numero, 'Pedido nº ' . (int) $idPedido, $idUsuario, 'mod_compras', $datos);
     }
@@ -2364,7 +2363,7 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Anular la hoja: se abandona sin rellenar, o se quita una contada mal contada. Solo cambia la cabecera,
-        // que pasa a Anulada: sus productos quedan como estaban, para poder deshacer la anulación (TQB/CC-2026-044).
+        // que pasa a Anulada: sus productos quedan como estaban, para poder deshacer la anulación.
         $hoja = $this->hoja($id);
         $anulables = array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA);
         if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
@@ -2404,7 +2403,7 @@ class ClaseHojasConteo extends TFModelo
     public function deshacerAnulacion($id, $razon, $idUsuario)
     {
         // @ Objetivo
-        // Deshacer la anulación de una hoja (TQB/CC-2026-044): vuelve al estado en que estaba, que dicen sus propios datos
+        // Deshacer la anulación de una hoja: vuelve al estado en que estaba, que dicen sus propios datos
         // —con un producto contado, Contada (no se termina una hoja sin contar nada); con hora de inicio, En conteo; si no,
         // En creación—, y la razón, obligatoria, reabre su incidencia. Solo cambia la cabecera.
         // No se deshace la de una hoja anulada antes de este cambio, cuyos productos pasaron todos a Borrado, ni la que
@@ -2486,13 +2485,13 @@ class ClaseHojasConteo extends TFModelo
     public function reconteo($idTienda, $idUsuario, $idsHojas, $modo, $dias, $productos)
     {
         // @ Objetivo
-        // Crear una hoja de reconteo, en creación, con cada producto una vez (TQB/CC-2026-043):
+        // Crear una hoja de reconteo, en creación, con cada producto una vez:
         //  - sin hojas, los productos cuyo último conteo de los últimos $dias días no coincide, los más recientes
         //    primero, hasta $productos;
         //  - con hojas, todas contadas: en modo 'diferencias', sus productos cuyo último conteo en ellas no coincide;
         //    en modo 'completo', todos sus productos. Sin límite: las hojas las ha elegido quien cuenta.
         // El porqué de cada producto dice su diferencia y su hoja, o que es un reconteo completo de su hoja. Las
-        // incidencias de la hoja nueva y de cada hoja de origen se enlazan entre sí (TQB/CC-2026-052).
+        // incidencias de la hoja nueva y de cada hoja de origen se enlazan entre sí.
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
         include_once dirname(__DIR__) . '/funciones.php';
@@ -2598,7 +2597,7 @@ class ClaseHojasConteo extends TFModelo
     private function anotarElReconteo($hoja, $origenes, $modo, $idUsuario)
     {
         // @ Objetivo
-        // Unir en las incidencias la hoja de reconteo con cada hoja de la que viene (TQB/CC-2026-052), un paso por hoja que
+        // Unir en las incidencias la hoja de reconteo con cada hoja de la que viene, un paso por hoja que
         // conserva el estado y el responsable:
         //  - en la del reconteo, la hoja de origen como documento;
         //  - en la de la hoja de origen, si la tiene, el reconteo como documento; en el de desajustados, con sus productos.
@@ -2882,7 +2881,7 @@ class ClaseHojasConteo extends TFModelo
         $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
         $stockAhora = empty($stock['datos']) ? 0 : (float) $stock['datos'][0]['stockOn'];
         $guardada = $this->consultaDML(
-            // La hora en que se abrió la tarjeta se queda: con la de ahora, da el rato en que se contó (TQB/CC-2026-046)
+            // La hora en que se abrió la tarjeta se queda: con la de ahora, da el rato en que se contó
             'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?,'
             . ' conteoAnterior = ?, actualizado_en = NOW() WHERE id = ?',
             array($stockAhora, (float) $valor, (int) $idUsuario, (string) $anterior, (int) $idLinea)
@@ -2890,7 +2889,7 @@ class ClaseHojasConteo extends TFModelo
         if ($guardada === false) {
             return false;
         }
-        // El primer conteo pasa la hoja a «En conteo», y su incidencia lo anota (TQB/CC-2026-049); la hora de fin es la
+        // El primer conteo pasa la hoja a «En conteo», y su incidencia lo anota; la hora de fin es la
         // del último conteo.
         if ($hoja['estado'] === self::HOJA_EN_CREACION) {
             $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja));
