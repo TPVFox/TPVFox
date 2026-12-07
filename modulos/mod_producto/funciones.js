@@ -1407,6 +1407,7 @@ var preguntaHojaConteo = {};
 function avisarHojaConteo(plantilla, donde, texto) {
 	// @ Objetivo: poner en la pantalla un aviso de la vista, ya compuesto en el servidor
 	// @ Parametros: plantilla -> el id de su <template>; donde -> el id del sitio; texto -> si lo hay, lo que va en su hueco
+	console.log('Hoja de conteo: aviso ' + plantilla + ' en ' + donde);
 	$('#' + donde).html($('#' + plantilla).html());
 	if (texto !== undefined) {
 		$('#' + donde + ' .textoAviso').text(texto);
@@ -1415,6 +1416,7 @@ function avisarHojaConteo(plantilla, donde, texto) {
 
 function preguntarHojaConteo(titulo, plantilla, textos) {
 	// @ Objetivo: abrir la ventana con una pregunta o un formulario de la vista; cada texto va al hueco de su clase
+	console.log('Hoja de conteo: ventana ' + plantilla);
 	abrirModal(titulo, $('#' + plantilla).html());
 	for (var clase in textos) {
 		$('.modal-body .' + clase).text(textos[clase]);
@@ -1423,6 +1425,7 @@ function preguntarHojaConteo(titulo, plantilla, textos) {
 
 function resultadoHojaConteo(titulo, aviso) {
 	// @ Objetivo: enseñar en la ventana lo que dijo el servidor al terminar una orden; «Ver la hoja» recarga con lo nuevo
+	console.log('Hoja de conteo: resultado de ' + titulo);
 	abrirModal(titulo, $('#resultadoHojaConteo').html());
 	$('.modal-body .avisoResultado').html(aviso);
 }
@@ -1447,18 +1450,21 @@ function abrirIncidenciasHojaConteo(id) {
 
 function crearHojaConteo() {
 	// @ Objetivo: crear una hoja de conteo con los productos seleccionados del listado, y abrirla
+	console.log('Hoja de conteo: crear con los seleccionados');
 	peticionHojaConteo({ pulsado: 'crearHojaConteo' }, function (resultado) {
 		window.location.href = 'hojaConteo.php?id=' + resultado.id + '&accion=editar';
 	});
 }
 
 function quitarProductoHojaConteo(idHoja, idLinea) {
+	console.log('Hoja de conteo: quitar la línea ' + idLinea + ' de la hoja ' + idHoja);
 	peticionHojaConteo({ pulsado: 'quitarProductoHojaConteo', id: idHoja, idLinea: idLinea }, function () {
 		location.reload();
 	});
 }
 
 function noQuedaHojaConteo(idLinea) {
+	console.log('Hoja de conteo: no queda en la línea ' + idLinea);
 	$('input[data-linea="' + idLinea + '"]').val('0');
 }
 
@@ -1466,6 +1472,7 @@ function guardarHojaConteo(idHoja, terminar) {
 	// @ Objetivo: guardar lo contado y la hora de fin; con «Dar por terminada», después terminarla. Si no guardó algún
 	// producto porque otra persona lo está contando, lo dice en la ventana y la hoja no se da por terminada
 	// Solo lo que esta persona ha cambiado desde que abrió la hoja: las cajas que no tocó se quedan como las dejó quien las contó
+	console.log('Hoja de conteo: guardar la hoja ' + idHoja + ', terminar ' + terminar);
 	var contado = {};
 	$('.contadoHojaConteo').each(function () {
 		if (this.value !== this.defaultValue) {
@@ -1490,18 +1497,21 @@ function guardarHojaConteo(idHoja, terminar) {
 
 function darPorTerminadaHojaConteo(idHoja) {
 	// @ Objetivo: «Dar por terminada»: pregunta en la ventana antes de guardar y terminar
+	console.log('Hoja de conteo: dar por terminada la hoja ' + idHoja);
 	preguntaHojaConteo = { idHoja: idHoja };
 	preguntarHojaConteo('Dar por terminada', 'preguntaTerminarHoja', {});
 }
 
 function darPorTerminadaHojaConteoConfirmada() {
 	// @ Objetivo: aceptada la ventana, guarda lo contado y da la hoja por terminada
+	console.log('Hoja de conteo: terminar aceptado, hoja ' + preguntaHojaConteo.idHoja);
 	cerrarPopUp();
 	guardarHojaConteo(preguntaHojaConteo.idHoja, true);
 }
 
 function nuevaHojaConteo() {
 	// @ Objetivo: crear una hoja de conteo vacía, como un albarán nuevo, y abrirla
+	console.log('Hoja de conteo: crear una vacía');
 	peticionHojaConteo({ pulsado: 'nuevaHojaConteo' }, function (resultado) {
 		window.location.href = 'hojaConteo.php?id=' + resultado.id + '&accion=editar';
 	});
@@ -1510,11 +1520,12 @@ function nuevaHojaConteo() {
 function anadirProductosHojaConteo(metodo) {
 	// @ Objetivo: añadir a la hoja en bloque, como la hoja de conteo de informes: los productos de unos
 	// identificadores (metodo 'ids') o de una familia (metodo 'familia')
-	var parametros = {
-		pulsado: 'anadirProductosHojaConteo',
-		id: idHojaConteo,
-		solo_activos: $('#soloActivosHojaConteo').is(':checked') ? '1' : '0'
-	};
+	console.log('Hoja de conteo: añadir en bloque por ' + metodo);
+	var soloActivos = '0';
+	if ($('#soloActivosHojaConteo').is(':checked')) {
+		soloActivos = '1';
+	}
+	var parametros = { pulsado: 'anadirProductosHojaConteo', id: idHojaConteo, solo_activos: soloActivos };
 	if (metodo === 'familia') {
 		parametros.id_familia = $('#familiaHojaConteo').val();
 	} else {
@@ -1528,12 +1539,11 @@ function anadirProductosHojaConteo(metodo) {
 function anadirProveedorHojaConteo(idProveedor) {
 	// @ Objetivo: añadir a la hoja los productos de un proveedor
 	console.log('Hoja de conteo: productos del proveedor ' + idProveedor);
-	peticionHojaConteo({
-		pulsado: 'anadirProductosHojaConteo',
-		id: idHojaConteo,
-		id_proveedor: idProveedor,
-		solo_activos: $('#soloActivosHojaConteo').is(':checked') ? '1' : '0'
-	}, function () {
+	var soloActivos = '0';
+	if ($('#soloActivosHojaConteo').is(':checked')) {
+		soloActivos = '1';
+	}
+	peticionHojaConteo({ pulsado: 'anadirProductosHojaConteo', id: idHojaConteo, id_proveedor: idProveedor, solo_activos: soloActivos }, function () {
 		location.reload();
 	});
 }
@@ -1554,6 +1564,7 @@ function anadirUnProductoHojaConteo(idArticulo) {
 function escribirProductoSeleccionado(campo, cref, cdetalle, ctipoIva, ccodebar, ultimoCoste, id) {
 	// @ Objetivo: el producto elegido en el modal «Listado productos encontrados», que es el de los
 	// documentos de compras; en la hoja de conteo se añade a la hoja
+	console.log('Hoja de conteo: elegido en el listado el producto ' + id);
 	cerrarPopUp();
 	anadirUnProductoHojaConteo(id);
 }
@@ -1561,6 +1572,7 @@ function escribirProductoSeleccionado(campo, cref, cdetalle, ctipoIva, ccodebar,
 function elegirQuePaso() {
 	// @ Objetivo: con un «qué pasó» predefinido que lleva su causa, el desplegable de causa se pone en ella y se bloquea;
 	// con uno sin causa, o con «Otro», se elige. El servidor toma la causa de la opción, no de la petición.
+	console.log('Hoja de conteo: qué pasó elegido ' + $('#quePasoDocumentar').val());
 	var elegida = $('#quePasoDocumentar option:selected');
 	if (elegida.length === 0) {
 		return;
@@ -1596,6 +1608,7 @@ function documentarAplicados() {
 function anularAplicado(idLinea, resto) {
 	// @ Objetivo: abrir la ventana para anular un aplicado abierto, entero o en parte; las unidades van en positivo
 	// (todas las que quedan por defecto) y el botón no se activa hasta que se escribe qué pasó
+	console.log('Hoja de conteo: anular el aplicado ' + idLinea + ', quedan ' + resto);
 	var quedan = Math.abs(resto);
 	preguntaHojaConteo = { idLinea: idLinea, resto: resto };
 	preguntarHojaConteo('Anular el aplicado', 'formAnularAplicado', { quedanAnular: quedan });
@@ -1634,6 +1647,7 @@ function aplicarConteoHoja(idLinea) {
 
 function aplicarConteoHojaConfirmado() {
 	// @ Objetivo: aceptada la ventana, aplica el producto con su motivo
+	console.log('Hoja de conteo: aplicar aceptado, línea ' + preguntaHojaConteo.idLinea);
 	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'aplicarConteoHoja', idLinea: preguntaHojaConteo.idLinea, origen: preguntaHojaConteo.origen }, function () {
 		location.reload();
@@ -1651,6 +1665,7 @@ function aplicarHojaConteo(id) {
 
 function aplicarHojaConteoConfirmado() {
 	// @ Objetivo: aceptada la ventana, aplica la hoja y enseña en la ventana cuántos aplicó y cuántos saltó, y por qué
+	console.log('Hoja de conteo: aplicar la hoja aceptado, hoja ' + preguntaHojaConteo.id);
 	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'aplicarHojaConteo', id: preguntaHojaConteo.id, origen: preguntaHojaConteo.origen }, function (respuesta) {
 		resultadoHojaConteo('Aplicar la hoja', respuesta.aviso);
@@ -1659,6 +1674,7 @@ function aplicarHojaConteoConfirmado() {
 
 function guardarMotivoHojaConteo(id) {
 	// @ Objetivo: guardar el motivo de la hoja de conteo al cambiarlo, con la hoja en creación
+	console.log('Hoja de conteo: guardar el motivo de la hoja ' + id);
 	peticionHojaConteo({ pulsado: 'guardarMotivoHojaConteo', id: id, motivo: $('#motivoHojaConteo').val() }, function () {
 		console.log('Hoja de conteo: motivo guardado');
 	});
@@ -1666,12 +1682,14 @@ function guardarMotivoHojaConteo(id) {
 
 function anularHojaConteo(id) {
 	// @ Objetivo: anular una hoja de conteo, desde la hoja o desde la lista: pregunta en la ventana
+	console.log('Hoja de conteo: anular la hoja ' + id);
 	preguntaHojaConteo = { id: id };
 	preguntarHojaConteo('Anular la hoja', 'preguntaAnularHoja', {});
 }
 
 function anularHojaConteoConfirmada() {
 	// @ Objetivo: aceptada la ventana, anula la hoja y recarga
+	console.log('Hoja de conteo: anular aceptado, hoja ' + preguntaHojaConteo.id);
 	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'anularHojaConteo', id: preguntaHojaConteo.id }, function () {
 		location.reload();
@@ -1681,6 +1699,7 @@ function anularHojaConteoConfirmada() {
 function verHojaConteoMarcada(accion) {
 	// @ Objetivo: en la lista de hojas, abrir la marcada para ver o para editar, como Ver y Modificar en la
 	// lista de albaranes
+	console.log('Hoja de conteo: abrir la marcada para ' + accion);
 	var marcadas = leerChecked('check_hoja');
 	if (marcadas.length !== 1) {
 		avisarHojaConteo('avisoUnaHoja', 'avisoHojaConteo');
@@ -1692,26 +1711,46 @@ function verHojaConteoMarcada(accion) {
 function horaDeAhoraHojaConteo(horaServidor, transcurrido) {
 	// @ Objetivo: la hora de ahora en el reloj del servidor —la de la página al cargarla más lo transcurrido—, al minuto,
 	// como la pide la caja de la hora de fin ('AAAA-MM-DDTHH:MM'). Se cuenta en UTC para no mover la hora por la zona.
-	var partes = String(horaServidor).split(/[- :]/).map(Number);
-	var ahora = new Date(Date.UTC(partes[0], partes[1] - 1, partes[2], partes[3], partes[4], partes[5] || 0) + transcurrido);
-	var dos = function (n) { return (n < 10 ? '0' : '') + n; };
-	return ahora.getUTCFullYear() + '-' + dos(ahora.getUTCMonth() + 1) + '-' + dos(ahora.getUTCDate())
-		+ 'T' + dos(ahora.getUTCHours()) + ':' + dos(ahora.getUTCMinutes());
+	console.log('Hoja de conteo: hora de ahora desde ' + horaServidor + ' y ' + transcurrido + ' ms');
+	var textos = String(horaServidor).split(/[- :]/);
+	var partes = [];
+	for (var i = 0; i < textos.length; i++) {
+		partes.push(Number(textos[i]));
+	}
+	var segundos = 0;
+	if (partes[5]) {
+		segundos = partes[5];
+	}
+	var ahora = new Date(Date.UTC(partes[0], partes[1] - 1, partes[2], partes[3], partes[4], segundos) + transcurrido);
+	return ahora.getUTCFullYear() + '-' + dosCifrasHojaConteo(ahora.getUTCMonth() + 1) + '-' + dosCifrasHojaConteo(ahora.getUTCDate())
+		+ 'T' + dosCifrasHojaConteo(ahora.getUTCHours()) + ':' + dosCifrasHojaConteo(ahora.getUTCMinutes());
+}
+
+function dosCifrasHojaConteo(numero) {
+	// @ Objetivo: un número de la hora con dos cifras: 7 -> '07'
+	var texto = String(numero);
+	if (numero < 10) {
+		texto = '0' + numero;
+	}
+	return texto;
 }
 
 function ponerAhoraHojaConteo() {
 	// @ Objetivo: «Ahora» junto a la hora de fin: escribe la hora de ahora del servidor
+	console.log('Hoja de conteo: poner la hora de ahora');
 	$('#fechaFinalHojaConteo').val(horaDeAhoraHojaConteo(horaServidorHojaConteo, Date.now() - cargadaHojaConteo));
 }
 
 function deshacerAnulacionHojaConteo(idHoja) {
 	// @ Objetivo: deshacer la anulación de la hoja: la ventana pide la razón, obligatoria, que reabre su incidencia
+	console.log('Hoja de conteo: deshacer la anulación de la hoja ' + idHoja);
 	preguntaHojaConteo = { idHoja: idHoja };
 	preguntarHojaConteo('Deshacer la anulación', 'preguntaDeshacerAnulacion', {});
 }
 
 function deshacerAnulacionHojaConteoConfirmada() {
 	// @ Objetivo: con la razón escrita, la hoja vuelve al estado en que estaba y se recarga; sin ella, lo dice en la ventana
+	console.log('Hoja de conteo: deshacer la anulación aceptado, hoja ' + preguntaHojaConteo.idHoja);
 	var razon = String($('#razonDeshacer').val()).trim();
 	if (razon === '') {
 		avisarHojaConteo('avisoEscribeRazon', 'avisoVentanaHojaConteo');
@@ -1727,7 +1766,13 @@ function reconteoHojasConteo() {
 	// @ Objetivo: «Reconteo» de la lista de hojas: una ventana que dice qué se va a recontar.
 	// Sin hojas marcadas, las diferencias de los últimos días, hasta unos productos, con los valores de la
 	// configuración del local (reconteoHojaConteo); con hojas marcadas, elegir entre sus diferencias y las hojas enteras.
-	var hojas = leerChecked('check_hoja').map(function (marcada) { return marcada.value; }).join(',');
+	console.log('Hoja de conteo: reconteo');
+	var marcadas = leerChecked('check_hoja');
+	var ids = [];
+	for (var i = 0; i < marcadas.length; i++) {
+		ids.push(marcadas[i].value);
+	}
+	var hojas = ids.join(',');
 	preguntaHojaConteo = { hojas: hojas };
 	if (hojas === '') {
 		preguntarHojaConteo('Reconteo', 'formReconteoDiferencias', {});
@@ -1740,6 +1785,7 @@ function reconteoHojasConteo() {
 
 function enviarReconteoHojasConteo() {
 	// @ Objetivo: «Crear la hoja de reconteo» de la ventana: manda lo elegido y abre la hoja creada para editarla
+	console.log('Hoja de conteo: crear el reconteo de las hojas «' + preguntaHojaConteo.hojas + '»');
 	var hojas = preguntaHojaConteo.hojas;
 	var parametros = { pulsado: 'reconteoHojaConteo', hojas: hojas };
 	if (hojas === '') {
@@ -1757,29 +1803,37 @@ function enviarReconteoHojasConteo() {
 
 function anularHojasConteoMarcadas() {
 	// @ Objetivo: en la lista de hojas, anular las marcadas: pregunta en la ventana, con cuántas son
+	console.log('Hoja de conteo: anular las marcadas');
 	var marcadas = leerChecked('check_hoja');
 	if (marcadas.length === 0) {
 		avisarHojaConteo('avisoMarcaHojas', 'avisoHojaConteo');
 		return;
 	}
-	preguntaHojaConteo = { ids: marcadas.map(function (marcada) { return marcada.value; }) };
+	var ids = [];
+	for (var i = 0; i < marcadas.length; i++) {
+		ids.push(marcadas[i].value);
+	}
+	preguntaHojaConteo = { ids: ids };
 	preguntarHojaConteo('Anular las hojas', 'preguntaAnularMarcadas', { numeroPregunta: marcadas.length });
 }
 
 function anularHojasConteoMarcadasConfirmada() {
 	// @ Objetivo: aceptada la ventana, anula las marcadas una tras otra; al acabar, recarga la lista
-	var ids = preguntaHojaConteo.ids;
+	console.log('Hoja de conteo: anular las marcadas aceptado, ' + preguntaHojaConteo.ids.length + ' hojas');
 	cerrarPopUp();
-	var anularSiguiente = function (indice) {
-		if (indice >= ids.length) {
-			location.reload();
-			return;
-		}
+	anularSiguienteHojaConteo(preguntaHojaConteo.ids, 0);
+}
+
+function anularSiguienteHojaConteo(ids, indice) {
+	// @ Objetivo: anular la hoja de ids que toca y, al terminar, la siguiente; después de la última, recargar la lista
+	console.log('Hoja de conteo: anular la marcada ' + (indice + 1) + ' de ' + ids.length);
+	if (indice >= ids.length) {
+		location.reload();
+	} else {
 		peticionHojaConteo({ pulsado: 'anularHojaConteo', id: ids[indice] }, function () {
-			anularSiguiente(indice + 1);
+			anularSiguienteHojaConteo(ids, indice + 1);
 		});
-	};
-	anularSiguiente(0);
+	}
 }
 
 function verConteosMayor() {
@@ -1795,6 +1849,7 @@ function verConteosMayor() {
 
 function iniciarConteoHojaConteo(idHoja) {
 	// @ Objetivo: «Iniciar conteo» de una hoja en creación: pregunta en la ventana, que avisa de lo que guarda
+	console.log('Hoja de conteo: iniciar el conteo de la hoja ' + idHoja);
 	preguntaHojaConteo = { idHoja: idHoja };
 	preguntarHojaConteo('Iniciar el conteo', 'preguntaIniciarConteo', {});
 }
@@ -1802,6 +1857,7 @@ function iniciarConteoHojaConteo(idHoja) {
 function iniciarConteoHojaConteoConfirmado() {
 	// @ Objetivo: aceptada la ventana, guarda la hora y el stock de cada producto, pasa la hoja a conteo y la abre para
 	// poner lo contado
+	console.log('Hoja de conteo: iniciar aceptado, hoja ' + preguntaHojaConteo.idHoja);
 	var idHoja = preguntaHojaConteo.idHoja;
 	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja, desde: 'hoja' }, function () {
@@ -1817,11 +1873,17 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 	// primero se empieza el conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
 	// Desde la hoja en conteo (enConteo), primero se pide volver a tomar el inicio, que solo se hace sin nada contado;
 	// si se tomó, al tener el PDF se recarga con el stock nuevo.
+	console.log('Hoja de conteo: imprimir ' + modo + ' la hoja ' + idHoja + ', en creación ' + enCreacion + ', en conteo ' + enConteo);
 	if (enConteo) {
 		peticionHojaConteo({ pulsado: 'reimprimirHojaConteo', id: idHoja }, function (resultado) {
-			enviarImpresionHojaConteo(modo, ids, titulo, idHoja, resultado.tomado ? function () {
-				location.reload();
-			} : undefined);
+			// Si volvió a tomar el inicio, al tener el PDF se recarga con el stock nuevo
+			if (resultado.tomado) {
+				enviarImpresionHojaConteo(modo, ids, titulo, idHoja, function () {
+					location.reload();
+				});
+			} else {
+				enviarImpresionHojaConteo(modo, ids, titulo, idHoja);
+			}
 		});
 		return;
 	}
@@ -1835,6 +1897,7 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 
 function imprimirHojaConteoConfirmado() {
 	// @ Objetivo: aceptada la ventana, empieza el conteo de la hoja en creación, la imprime y, con el PDF, recarga
+	console.log('Hoja de conteo: imprimir aceptado, hoja ' + preguntaHojaConteo.idHoja);
 	var impresion = preguntaHojaConteo;
 	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: impresion.idHoja }, function () {
@@ -1846,14 +1909,18 @@ function imprimirHojaConteoConfirmado() {
 
 function enviarImpresionHojaConteo(modo, ids, titulo, idHoja, alTerminar) {
 	// @ Objetivo: pedir el PDF de la hoja y abrirlo; si va bien y hay alTerminar, seguir con él
-	console.log('Hoja de conteo: imprimir ' + modo);
+	console.log('Hoja de conteo: imprimir ' + modo + ' la hoja ' + idHoja);
+	var mostrarStock = '1';
+	if (modo === 'ciega') {
+		mostrarStock = '0';
+	}
 	$.post('../mod_informes/tareas.php', {
 		pulsado: 'imprimirHojaRapidaConteoPDF',
 		ids_articulos: ids,
 		solo_activos: '0',
 		titulo: titulo,
 		id_hoja: idHoja,
-		mostrar_stock: modo === 'ciega' ? '0' : '1'
+		mostrar_stock: mostrarStock
 	}, function (resp) {
 		if (resp.error) {
 			avisarHojaConteo('avisoConTexto', 'avisoHojaConteo', resp.error);
@@ -1920,6 +1987,7 @@ function peticionConteoMovil(parametros, alTerminar) {
 
 function siguienteConteoMovil(idHoja, despuesDe) {
 	// @ Objetivo: pedir el siguiente producto sin contar de la hoja, en el orden de la hoja impresa, y enseñarlo
+	console.log('Conteo móvil: siguiente de la hoja ' + idHoja + ' después de ' + despuesDe);
 	conteoMovil.idHoja = idHoja;
 	var parametros = { pulsado: 'siguienteConteoMovil', id: idHoja };
 	if (despuesDe) {
@@ -1947,32 +2015,39 @@ function siguienteConteoMovil(idHoja, despuesDe) {
 function pintarTarjetaConteoMovil(linea) {
 	// @ Objetivo: enseñar la tarjeta del producto, la de la vista: su nombre y su código de barras, sin el stock del
 	// programa. El aviso de la tarjeta anterior se quita
+	console.log('Conteo móvil: tarjeta de la línea ' + linea.id);
 	conteoMovil.linea = linea;
 	$('#avisoHojaConteo').html('');
 	$('#tarjetaMovil').html($('#tarjetaConteoMovil').html());
 	$('#nombreMovil').text(linea.articulo_name);
 	$('#eanMovil').text(linea.codBarras);
-	$('#cantidadMovil').val(linea.contado !== undefined ? linea.contado : '');
+	var contado = '';
+	if (linea.contado !== undefined) {
+		contado = linea.contado;
+	}
+	$('#cantidadMovil').val(contado);
 	entrarTarjetaConteoMovil();
 }
 
 function pedirImagenConteoMovil(linea) {
 	// @ Objetivo: la imagen de la tarjeta. Si la precarga ya la trajo —también si no tiene— se usa sin pedir nada; si no,
 	// se pide aparte, como siempre, y se guarda. Es una ayuda: si no llega la tarjeta funciona igual
+	console.log('Conteo móvil: imagen del producto ' + linea.idArticulo);
 	if (conteoMovil.imagenes.hasOwnProperty(linea.idArticulo)) {
-		enseñarImagenConteoMovil(linea.idArticulo, conteoMovil.imagenes[linea.idArticulo]);
+		mostrarImagenConteoMovil(linea.idArticulo, conteoMovil.imagenes[linea.idArticulo]);
 		return;
 	}
 	peticionConteoMovil({ pulsado: 'imagenConteoMovil', idArticulo: linea.idArticulo }, function (respuesta) {
 		if (respuesta.ok) {
 			conteoMovil.imagenes[linea.idArticulo] = respuesta.imagen || '';
-			enseñarImagenConteoMovil(linea.idArticulo, respuesta.imagen);
+			mostrarImagenConteoMovil(linea.idArticulo, respuesta.imagen);
 		}
 	});
 }
 
-function enseñarImagenConteoMovil(idArticulo, imagen) {
+function mostrarImagenConteoMovil(idArticulo, imagen) {
 	// @ Objetivo: poner la imagen en la tarjeta si sigue siendo la de ese producto
+	console.log('Conteo móvil: poner la imagen del producto ' + idArticulo);
 	if (imagen && conteoMovil.linea !== null && conteoMovil.linea.idArticulo === idArticulo) {
 		$('#imagenMovil').attr('src', imagen);
 		$('#imagenMovil').show();
@@ -1983,6 +2058,7 @@ function entrarConteoMovil(idHoja) {
 	// @ Objetivo: la entrada al modo tarjetas. No se pide la primera tarjeta: se lanza la precarga de las imágenes y,
 	// si hay algo que esperar, se enseña la espera con su avance; la primera tarjeta sale al terminar, o antes si la
 	// persona pulsa «Empezar sin esperar». Una sola precarga a la vez
+	console.log('Conteo móvil: entrar en la hoja ' + idHoja);
 	if (conteoMovil.precargando) {
 		return;
 	}
@@ -1995,6 +2071,7 @@ function entrarConteoMovil(idHoja) {
 
 function primeraTarjetaConteoMovil() {
 	// @ Objetivo: pedir la primera tarjeta, una sola vez por entrada
+	console.log('Conteo móvil: primera tarjeta');
 	if (conteoMovil.primeraPedida) {
 		return;
 	}
@@ -2004,6 +2081,7 @@ function primeraTarjetaConteoMovil() {
 
 function finPrecargaConteoMovil() {
 	// @ Objetivo: la precarga de la entrada terminó, o falló: se libera y sale la primera tarjeta
+	console.log('Conteo móvil: fin de la precarga');
 	conteoMovil.precargando = false;
 	primeraTarjetaConteoMovil();
 }
@@ -2012,11 +2090,13 @@ function empezarSinEsperarConteoMovil() {
 	// @ Objetivo: «Empezar sin esperar»: la precarga se detiene (no se pide ninguna tanda más, porque las peticiones de
 	// la misma persona esperan unas a otras y la tarjeta no respondería) y sale la primera tarjeta; cada tarjeta pide
 	// su imagen como siempre
+	console.log('Conteo móvil: empezar sin esperar');
 	conteoMovil.precargaDetenida = true;
 	finPrecargaConteoMovil();
 }
 
-function enseñarEsperaConteoMovil(total) {
+function mostrarEsperaConteoMovil(total) {
+	console.log('Conteo móvil: espera de ' + total + ' imágenes');
 	$('#tarjetaMovil').html($('#esperaConteoMovil').html());
 	$('#avanceCargaMovil').text('0 de ' + total);
 }
@@ -2026,40 +2106,40 @@ function precargarImagenesConteoMovil(idHoja, entrando) {
 	// después sus imágenes por tandas de 10, una tanda cada vez, y precargarlas en el navegador. Nunca avisa: ante
 	// cualquier fallo se detiene y la tarjeta pide su imagen como siempre. Con entrando, además espera: si hay
 	// imágenes que cargar enseña el avance, y al terminar o fallar (también la lista) sale la primera tarjeta
+	console.log('Conteo móvil: precarga de la hoja ' + idHoja + ', entrando ' + entrando);
 	$.ajax({
 		data: { pulsado: 'imagenesConteoMovil', id: idHoja },
 		url: 'tareas.php',
 		type: 'post',
 		success: function (response) {
+			var respuesta;
 			try {
-				var respuesta = $.parseJSON(response);
-				if (respuesta.ok && respuesta.productos) {
-					if (entrando) {
-						var faltan = 0;
-						for (var i = 0; i < respuesta.productos.length; i++) {
-							if (!conteoMovil.imagenes.hasOwnProperty(respuesta.productos[i])) {
-								faltan++;
-							}
-						}
-						if (respuesta.conImagenes === false) {
-							finPrecargaConteoMovil();
-							return;
-						}
-						if (faltan > 0) {
-							conteoMovil.totalCarga = faltan;
-							conteoMovil.hechosCarga = 0;
-							enseñarEsperaConteoMovil(faltan);
-						}
-					}
-					precargarTandaImagenesConteoMovil(idHoja, respuesta.productos, entrando);
-				} else if (entrando) {
-					finPrecargaConteoMovil();
-				}
+				respuesta = $.parseJSON(response);
 			} catch (e) {
 				console.log('Conteo móvil: la lista de la precarga no es válida');
+				respuesta = { ok: false };
+			}
+			if (respuesta.ok && respuesta.productos) {
 				if (entrando) {
-					finPrecargaConteoMovil();
+					var faltan = 0;
+					for (var i = 0; i < respuesta.productos.length; i++) {
+						if (!conteoMovil.imagenes.hasOwnProperty(respuesta.productos[i])) {
+							faltan++;
+						}
+					}
+					if (respuesta.conImagenes === false) {
+						finPrecargaConteoMovil();
+						return;
+					}
+					if (faltan > 0) {
+						conteoMovil.totalCarga = faltan;
+						conteoMovil.hechosCarga = 0;
+						mostrarEsperaConteoMovil(faltan);
+					}
 				}
+				precargarTandaImagenesConteoMovil(idHoja, respuesta.productos, entrando);
+			} else if (entrando) {
+				finPrecargaConteoMovil();
 			}
 		},
 		error: function () {
@@ -2073,6 +2153,7 @@ function precargarImagenesConteoMovil(idHoja, entrando) {
 function precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando) {
 	// @ Objetivo: pedir la siguiente tanda de imágenes, guardarlas por producto y precargarlas; las que ya se tienen
 	// no se piden otra vez. Con entrando, cuenta el avance y, al acabar o fallar, deja salir la primera tarjeta
+	console.log('Conteo móvil: tanda de la precarga, pendientes ' + pendientes.length);
 	if (conteoMovil.precargaDetenida) {
 		return;
 	}
@@ -2094,39 +2175,38 @@ function precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando) {
 		url: 'tareas.php',
 		type: 'post',
 		success: function (response) {
+			var respuesta;
 			try {
-				var respuesta = $.parseJSON(response);
-				if (!respuesta.ok) {
-					if (entrando) {
-						finPrecargaConteoMovil();
-					}
-					return;
-				}
-				for (var idProducto in respuesta.imagenes) {
-					var imagen = respuesta.imagenes[idProducto];
-					if (!conteoMovil.imagenes.hasOwnProperty(idProducto)) {
-						conteoMovil.imagenes[idProducto] = imagen;
-					}
-					if (imagen) {
-						var precargada = new Image();
-						precargada.src = imagen;
-						conteoMovil.precargadas.push(precargada);
-					}
-					if (conteoMovil.linea !== null && String(conteoMovil.linea.idArticulo) === String(idProducto)) {
-						enseñarImagenConteoMovil(conteoMovil.linea.idArticulo, imagen);
-					}
-				}
-				if (entrando && !conteoMovil.precargaDetenida && !conteoMovil.primeraPedida) {
-					conteoMovil.hechosCarga += tanda.length;
-					$('#avanceCargaMovil').text(conteoMovil.hechosCarga + ' de ' + conteoMovil.totalCarga);
-				}
-				precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando);
+				respuesta = $.parseJSON(response);
 			} catch (e) {
 				console.log('Conteo móvil: una tanda de la precarga no es válida');
+				respuesta = { ok: false };
+			}
+			if (!respuesta.ok) {
 				if (entrando) {
 					finPrecargaConteoMovil();
 				}
+				return;
 			}
+			for (var idProducto in respuesta.imagenes) {
+				var imagen = respuesta.imagenes[idProducto];
+				if (!conteoMovil.imagenes.hasOwnProperty(idProducto)) {
+					conteoMovil.imagenes[idProducto] = imagen;
+				}
+				if (imagen) {
+					var precargada = new Image();
+					precargada.src = imagen;
+					conteoMovil.precargadas.push(precargada);
+				}
+				if (conteoMovil.linea !== null && String(conteoMovil.linea.idArticulo) === String(idProducto)) {
+					mostrarImagenConteoMovil(conteoMovil.linea.idArticulo, imagen);
+				}
+			}
+			if (entrando && !conteoMovil.precargaDetenida && !conteoMovil.primeraPedida) {
+				conteoMovil.hechosCarga += tanda.length;
+				$('#avanceCargaMovil').text(conteoMovil.hechosCarga + ' de ' + conteoMovil.totalCarga);
+			}
+			precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando);
 		},
 		error: function () {
 			if (entrando) {
@@ -2140,13 +2220,18 @@ function guardarConteoMovil(confirmar) {
 	// @ Objetivo: guardar lo contado de la tarjeta. Solo se guarda lo que la persona anotó: con el campo vacío no se
 	// guarda ni se avanza; el 0 se digita o lo pone «No queda». Si el producto ya constaba, se pregunta en la ventana
 	// antes de pisarlo.
+	console.log('Conteo móvil: guardar, confirmar ' + confirmar);
 	var cantidad = $('#cantidadMovil').val();
 	if (conteoMovil.linea === null || String(cantidad).trim() === '') {
 		avisarHojaConteo('avisoAnotaContado', 'avisoHojaConteo');
 		return;
 	}
 	var linea = conteoMovil.linea;
-	peticionConteoMovil({ pulsado: 'guardarConteoMovil', id: conteoMovil.idHoja, idLinea: linea.id, cantidad: cantidad, confirmar: confirmar ? 1 : 0 }, function (respuesta) {
+	var pisar = 0;
+	if (confirmar) {
+		pisar = 1;
+	}
+	peticionConteoMovil({ pulsado: 'guardarConteoMovil', id: conteoMovil.idHoja, idLinea: linea.id, cantidad: cantidad, confirmar: pisar }, function (respuesta) {
 		if (respuesta.ok) {
 			linea.contado = cantidad;
 			siguienteConteoMovil(conteoMovil.idHoja, linea.id);
@@ -2164,11 +2249,13 @@ function guardarConteoMovil(confirmar) {
 function noQuedaConteoMovil() {
 	// @ Objetivo: «No queda» solo pone el 0 en el campo; se guarda con «Guardar y siguiente», para que un toque sin
 	// querer no registre nada
+	console.log('Conteo móvil: no queda');
 	$('#cantidadMovil').val('0');
 }
 
 function saltarConteoMovil() {
 	// @ Objetivo: saltar el producto: se libera y queda sin contar; se ofrecerá al terminar la vuelta
+	console.log('Conteo móvil: saltar');
 	if (conteoMovil.linea === null) {
 		return;
 	}
@@ -2184,6 +2271,7 @@ function saltarConteoMovil() {
 
 function volverConteoMovil() {
 	// @ Objetivo: volver a la tarjeta anterior, sin pedir nada al servidor; si ya estaba guardada, guardarla de nuevo avisa
+	console.log('Conteo móvil: volver, vistas ' + conteoMovil.vistos.length);
 	if (conteoMovil.vistos.length === 0) {
 		return;
 	}
@@ -2196,6 +2284,7 @@ function volverConteoMovil() {
 function decidirGestoConteoMovil(dx, dy, hayAnterior) {
 	// @ Objetivo: qué hace un arrastre: 60 píxeles o más a la izquierda salta; a la derecha vuelve si hay tarjeta
 	// anterior; uno más vertical que horizontal (desplazar la página) o más corto no hace nada
+	console.log('Conteo móvil: decidir el gesto ' + dx + ', ' + dy);
 	if (Math.abs(dy) > Math.abs(dx)) {
 		return 'nada';
 	}
@@ -2210,6 +2299,7 @@ function decidirGestoConteoMovil(dx, dy, hayAnterior) {
 
 function deslizarConteoMovil(desplazamiento) {
 	// @ Objetivo: el gesto de la tarjeta; a la izquierda salta, a la derecha vuelve; uno corto no hace nada y ninguno guarda
+	console.log('Conteo móvil: deslizar ' + desplazamiento);
 	var gesto = decidirGestoConteoMovil(desplazamiento, 0, true);
 	if (gesto === 'saltar') {
 		saltarConteoMovil();
@@ -2232,11 +2322,8 @@ function estiloConteoMovil(estilos) {
 }
 
 function etiquetaGestoConteoMovil(texto) {
-	try {
-		$('#etiquetaGestoMovil').text(texto);
-	} catch (error) {
-		console.log('Conteo móvil: la etiqueta no se pudo poner');
-	}
+	// @ Objetivo: lo que hará el gesto, sobre la tarjeta. Se llama en cada movimiento del dedo: sin console.log
+	$('#etiquetaGestoMovil').text(texto);
 }
 
 function sinMovimientoConteoMovil() {
@@ -2246,6 +2333,7 @@ function sinMovimientoConteoMovil() {
 
 function colocarTarjetaConteoMovil() {
 	// @ Objetivo: la tarjeta en su sitio, sin giro y con la etiqueta vacía; se libera el gesto
+	console.log('Conteo móvil: tarjeta a su sitio');
 	estiloConteoMovil({ transition: 'transform 200ms ease-out', transform: '' });
 	etiquetaGestoConteoMovil('');
 	gestoConteoMovil.activo = false;
@@ -2256,6 +2344,7 @@ function colocarTarjetaConteoMovil() {
 function empezarGestoConteoMovil(x, y, objetivo) {
 	// @ Objetivo: empieza el arrastre, salvo sobre el campo, los selectores o los enlaces, o si hay otro gesto en curso.
 	// Sobre los botones sí: ocupan casi toda la tarjeta y un toque sin arrastrar sigue pulsándolos
+	console.log('Conteo móvil: empieza el gesto en ' + x + ', ' + y);
 	if (gestoConteoMovil.ocupado) {
 		return;
 	}
@@ -2283,12 +2372,19 @@ function moverGestoConteoMovil(x, y) {
 		return;
 	}
 	estiloConteoMovil({ transform: 'translateX(' + dx + 'px) rotate(' + (dx / 20) + 'deg)' });
-	etiquetaGestoConteoMovil(dx < 0 && conteoMovil.linea !== null ? 'Saltar' : (dx > 0 && conteoMovil.vistos.length > 0 ? 'Volver' : ''));
+	var etiqueta = '';
+	if (dx < 0 && conteoMovil.linea !== null) {
+		etiqueta = 'Saltar';
+	} else if (dx > 0 && conteoMovil.vistos.length > 0) {
+		etiqueta = 'Volver';
+	}
+	etiquetaGestoConteoMovil(etiqueta);
 }
 
 function soltarGestoConteoMovil(x, y) {
 	// @ Objetivo: al soltar, un gesto corto devuelve la tarjeta a su sitio; uno largo la saca por su lado y, tras la
 	// salida, ejecuta saltar o volver (las órdenes de los botones); la tarjeta nueva entra por el lado contrario
+	console.log('Conteo móvil: suelta el gesto en ' + x + ', ' + y);
 	if (!gestoConteoMovil.activo) {
 		return;
 	}
@@ -2296,7 +2392,13 @@ function soltarGestoConteoMovil(x, y) {
 	var gesto = decidirGestoConteoMovil(dx, y - gestoConteoMovil.y0, conteoMovil.vistos.length > 0);
 	gestoConteoMovil.activo = false;
 	if (sinMovimientoConteoMovil()) {
-		deslizarConteoMovil(gesto === 'saltar' ? -60 : (gesto === 'volver' ? 60 : 0));
+		var desplazamiento = 0;
+		if (gesto === 'saltar') {
+			desplazamiento = -60;
+		} else if (gesto === 'volver') {
+			desplazamiento = 60;
+		}
+		deslizarConteoMovil(desplazamiento);
 		return;
 	}
 	// Sin tarjeta («No quedan productos», «Preparando las imágenes…») no hay nada que saltar: la pantalla no sale
@@ -2329,6 +2431,7 @@ function soltarGestoConteoMovil(x, y) {
 
 function cancelarGestoConteoMovil() {
 	// @ Objetivo: el sistema cancela el toque: la tarjeta vuelve a su sitio sin ejecutar nada
+	console.log('Conteo móvil: gesto cancelado');
 	if (gestoConteoMovil.activo) {
 		colocarTarjetaConteoMovil();
 	}
@@ -2336,6 +2439,7 @@ function cancelarGestoConteoMovil() {
 
 function tocarTarjetaConteoMovil(evento) {
 	// @ Objetivo: el dedo toca la tarjeta: empieza el gesto donde toca
+	console.log('Conteo móvil: toca la tarjeta');
 	empezarGestoConteoMovil(evento.changedTouches[0].clientX, evento.changedTouches[0].clientY, evento.target);
 }
 
@@ -2346,6 +2450,7 @@ function arrastrarTarjetaConteoMovil(evento) {
 
 function soltarTarjetaConteoMovil(evento) {
 	// @ Objetivo: el dedo deja la tarjeta: el gesto se mide de un extremo a otro
+	console.log('Conteo móvil: deja la tarjeta');
 	soltarGestoConteoMovil(evento.changedTouches[0].clientX, evento.changedTouches[0].clientY);
 }
 
@@ -2361,6 +2466,7 @@ function iniciarGestosConteoMovil() {
 
 function entrarTarjetaConteoMovil() {
 	// @ Objetivo: la tarjeta nueva entra por el lado contrario al de la salida
+	console.log('Conteo móvil: entra la tarjeta por el lado ' + gestoConteoMovil.entra);
 	var lado = gestoConteoMovil.entra;
 	if (lado === 0) {
 		return;
