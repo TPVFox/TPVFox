@@ -28,6 +28,9 @@ if (!empty($params['articulos_filtrados'])) {
     $filas   = array_values(array_filter($filas, fn($f) => isset($ids_set[(int)$f['idArticulo']])));
 }
 
+// En el orden de la tabla (TQT/CC-2026-012)
+$filas = ordenarFilasPosstock($filas);
+
 // ── Cabecera del PDF (impresa en cada página por Header()) ────────────────────
 $html_cabecera = '
 <table border="0" cellpadding="2" cellspacing="0" width="100%">

@@ -3,6 +3,24 @@
 // resumen— y detrás una columna fija por cada dato, vacía cuando la incidencia no lo tiene, para poder
 // filtrar y ordenar en la hoja de cálculo.
 
+function ordenarFilasPosstock($filas)
+{
+    // @ Objetivo: las filas del CSV y del PDF en el orden de la tabla (`PosstockTabla.js`): por su clave de orden
+    // y, con la misma clave, por el producto; una fila sin clave, al final (TQT/CC-2026-012).
+    // @ Parametros: $filas -> (array) las incidencias del motor
+    // @ Devolvemos: (array) las mismas, ordenadas
+    usort($filas, static function ($a, $b) {
+        $claveA = isset($a['orden_clave']) ? (string) $a['orden_clave'] : '';
+        $claveB = isset($b['orden_clave']) ? (string) $b['orden_clave'] : '';
+        if ($claveA === '' || $claveB === '') {
+            return ($claveA === '') <=> ($claveB === '');
+        }
+        $orden = strcmp($claveA, $claveB);
+        return $orden !== 0 ? $orden : ((int) $a['idArticulo'] <=> (int) $b['idArticulo']);
+    });
+    return $filas;
+}
+
 function columnasCsvPosstock($grupos = null)
 {
     // @ Parametros: $grupos -> (array|null) los grupos de columnas elegidos; null, todos

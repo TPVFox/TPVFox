@@ -753,7 +753,13 @@ class ClasePosstock
                 // C6a/C6b CRITICA/ALTA: ordenar por dias_autonomia ascendente (más urgente primero).
                 // C6a/C6b MEDIA: se ordena por tipo dentro del bloque MEDIA (ya cubierto por orden_tipo_media).
                 // C6b (Punto de Pedido) se desplaza un sub-nivel respecto a C6a dentro de la misma severidad.
-                $dias_pad = str_pad((int)($incidencia['dias_autonomia'] * 10), 8, '0', STR_PAD_LEFT);
+                // C6b MEDIA: por los días hasta llegar a su punto de pedido, (stock − ROP) / d, el primero el que
+                // antes habrá que pedir, para completar el pedido mínimo de un proveedor (TQT/CC-2026-012).
+                $dias_orden = $incidencia['dias_autonomia'];
+                if ($incidencia['tipo'] === 'Punto de Pedido' && $incidencia['severidad'] === 'MEDIA' && ($incidencia['d_diaria'] ?? 0) > 0) {
+                    $dias_orden = max(0.0, ((float)$incidencia['stock_actual'] - (float)$incidencia['rop']) / (float)$incidencia['d_diaria']);
+                }
+                $dias_pad = str_pad((int)($dias_orden * 10), 8, '0', STR_PAD_LEFT);
                 $c6b_shift = ($incidencia['tipo'] === 'Punto de Pedido') ? '1' : '0';
                 $sub       = ($incidencia['severidad'] === 'MEDIA') ? '2' : '0';
                 $incidencia['orden_clave'] = $sev_idx . $sub . $c6b_shift . $dias_pad . sprintf('%08d', $incidencia['idArticulo']);
