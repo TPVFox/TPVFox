@@ -9,7 +9,13 @@ include_once './clases/ClaseHojasConteo.php';
 $Controler = new ControladorComun;
 $CHojas = new ClaseHojasConteo();
 $idHoja = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+// Si la base no deja leer la hoja, se enseña el aviso en lugar de la hoja.
+$avisoLectura = '';
 $hoja = $CHojas->hoja($idHoja);
+if (isset($hoja['error'])) {
+    $avisoLectura = $hoja['error'];
+    $hoja = null;
+}
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $sePuedeContar = $hoja !== null && $puedeContar
@@ -27,7 +33,9 @@ $sePuedeContar = $hoja !== null && $puedeContar
 <body>
     <?php include_once $URLCom . '/modulos/mod_menu/menu.php'; ?>
     <div class="container">
-        <?php if ($hoja === null) { ?>
+        <?php if ($avisoLectura !== '') { ?>
+            <?php echo $avisoLectura; ?>
+        <?php } elseif ($hoja === null) { ?>
             <div class="alert alert-warning">No existe esa hoja de conteo.</div>
         <?php } elseif (!$sePuedeContar) { ?>
             <a href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Volver a la hoja</a>

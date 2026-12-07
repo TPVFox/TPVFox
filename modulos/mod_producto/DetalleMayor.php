@@ -51,11 +51,26 @@ include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 $CHojas = new ClaseHojasConteo();
 $conteos = $CHojas->conteosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final);
 // Los aplicados abiertos sí mueven el stock: van entre los movimientos, como uno más.
-$movimientos = movimientosConAplicados($movimientos, $CHojas->aplicadosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final));
+$aplicados = $CHojas->aplicadosDelProducto($idArticulo, $idTienda, $fecha_inicial, $fecha_final);
+// Si la base no deja leer los conteos o los aplicados, el mayor sale sin ellos y con el aviso.
+$avisoLectura = '';
+if (isset($conteos['error'])) {
+    $avisoLectura = $conteos['error'];
+    $conteos = array();
+}
+if (isset($aplicados['error'])) {
+    $avisoLectura = $aplicados['error'];
+    $aplicados = array();
+}
+$movimientos = movimientosConAplicados($movimientos, $aplicados);
 $siguienteConteo = 0;
 $verConteos = !isset($_GET['verConteos']) || $_GET['verConteos'] !== '0';
 
 $activarMensaje = false;
+if ($avisoLectura !== '') {
+    $mensaje = $avisoLectura;
+    $activarMensaje = true;
+}
 
 if ($producto['idArticulo'] == "") {
 

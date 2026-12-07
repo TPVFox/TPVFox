@@ -3,6 +3,7 @@
 include_once $URLCom . '/clases/ClaseTFModelo.php';
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 include_once $URLCom . '/controllers/parametros.php';
+include_once $URLCom . '/clases/traits/MontarAdvertenciaTrait.php';
 
 // @ Objetivo
 // La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
@@ -13,6 +14,8 @@ include_once $URLCom . '/controllers/parametros.php';
 // Estados de la hoja: En creación, En conteo, Contada, Anulada. De cada producto: Sin contar, Contado, Borrado.
 class ClaseHojasConteo extends TFModelo
 {
+    use MontarAdvertenciaTrait;
+
     const HOJA_EN_CREACION = 'En creación';
     const HOJA_EN_CONTEO = 'En conteo';
     const HOJA_CONTADA = 'Contada';
@@ -64,6 +67,24 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja.
         // @ Devolvemos
         //      array con la fila de la hoja, o null si no existe.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $respuesta = $this->leerHoja($id);
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    private function leerHoja($id)
+    {
+        // @ Objetivo
+        // Lo de hoja(), para las operaciones de la clase: un fallo de la base sube como excepción
+        // y deshace la operación.
+        // @ Parametros
+        //      $id -> la hoja.
+        // @ Devolvemos
+        //      array con la fila de la hoja, o null si no existe.
         $filas = $this->consulta(
             'SELECT t.*, u.nombre AS creadoPor, ' . $this->sqlPedidoDeLaHoja('t') . ' FROM stocksRegularizaciont t LEFT JOIN usuarios u ON u.id = t.idUsuario WHERE t.id = ?',
             array((int) $id)
@@ -80,6 +101,24 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // Los productos de la hoja que no están borrados, con su nombre y si su conteo ya se aplicó, en el orden en que
         // se pusieron.
+        // @ Parametros
+        //      $id -> la hoja.
+        // @ Devolvemos
+        //      (array) las filas de los productos; vacío si no tiene.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $respuesta = $this->leerProductos($id);
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    private function leerProductos($id)
+    {
+        // @ Objetivo
+        // Lo de productos(), para las operaciones de la clase: un fallo de la base sube como excepción
+        // y deshace la operación.
         // @ Parametros
         //      $id -> la hoja.
         // @ Devolvemos
@@ -111,22 +150,27 @@ class ClaseHojasConteo extends TFModelo
         // El filtro del paginado puede traer su ORDER BY al final: va después del GROUP BY.
         // @ Devolvemos
         //      (array) las filas de las hojas.
-        $orden = ' ORDER BY t.id DESC';
-        $posicion = strpos($filtro, ' ORDER BY ');
-        if ($posicion !== false) {
-            $orden = substr($filtro, $posicion);
-            $filtro = substr($filtro, 0, $posicion);
-        }
-        $filas = $this->consulta(
-            'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
-            . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
-            . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
-            . $filtro . ' GROUP BY t.id' . $orden . $limite,
-            array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
-        );
-        $respuesta = array();
-        if (!empty($filas['datos'])) {
-            $respuesta = $filas['datos'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $orden = ' ORDER BY t.id DESC';
+            $posicion = strpos($filtro, ' ORDER BY ');
+            if ($posicion !== false) {
+                $orden = substr($filtro, $posicion);
+                $filtro = substr($filtro, 0, $posicion);
+            }
+            $filas = $this->consulta(
+                'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
+                . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
+                . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
+                . $filtro . ' GROUP BY t.id' . $orden . $limite,
+                array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -139,14 +183,19 @@ class ClaseHojasConteo extends TFModelo
         //      $filtro y $filtroParams -> el WHERE del paginado y sus valores.
         // @ Devolvemos
         //      (int) el número de hojas.
-        $posicion = strpos($filtro, ' ORDER BY ');
-        if ($posicion !== false) {
-            $filtro = substr($filtro, 0, $posicion);
-        }
-        $filas = $this->consulta('SELECT COUNT(*) AS total FROM stocksRegularizaciont t ' . $filtro, $filtroParams);
-        $respuesta = 0;
-        if (!empty($filas['datos'])) {
-            $respuesta = (int) $filas['datos'][0]['total'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $posicion = strpos($filtro, ' ORDER BY ');
+            if ($posicion !== false) {
+                $filtro = substr($filtro, 0, $posicion);
+            }
+            $filas = $this->consulta('SELECT COUNT(*) AS total FROM stocksRegularizaciont t ' . $filtro, $filtroParams);
+            $respuesta = 0;
+            if (!empty($filas['datos'])) {
+                $respuesta = (int) $filas['datos'][0]['total'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -161,20 +210,25 @@ class ClaseHojasConteo extends TFModelo
         // $idHoja -> solo los de esa hoja, exacta. $idAplicado -> solo ese aplicado, en cualquier estado.
         // @ Devolvemos
         //      (array) las filas de los aplicados.
-        $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
-        $filas = $this->consulta(
-            'SELECT regu.*, arts.articulo_name, TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias,'
-            . ' t.id AS idHoja, t.estado AS estadoHoja, t.tipoConteo AS tipoHoja,'
-            . ' c.id AS numIncidencia, c.estado AS estadoIncidencia, r.nombre AS responsable'
-            . ' FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
-            . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo LEFT JOIN stocksRegularizaciont t ON t.id = l.idstocksRegularizaciont'
-            . ' LEFT JOIN modulo_incidenciat c ON c.id = regu.idIncidencia LEFT JOIN usuarios r ON r.id = c.id_responsable'
-            . $donde['sql'] . ' ORDER BY regu.id' . $limite,
-            $donde['params']
-        );
-        $respuesta = array();
-        if (!empty($filas['datos'])) {
-            $respuesta = $filas['datos'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
+            $filas = $this->consulta(
+                'SELECT regu.*, arts.articulo_name, TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias,'
+                . ' t.id AS idHoja, t.estado AS estadoHoja, t.tipoConteo AS tipoHoja,'
+                . ' c.id AS numIncidencia, c.estado AS estadoIncidencia, r.nombre AS responsable'
+                . ' FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
+                . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo LEFT JOIN stocksRegularizaciont t ON t.id = l.idstocksRegularizaciont'
+                . ' LEFT JOIN modulo_incidenciat c ON c.id = regu.idIncidencia LEFT JOIN usuarios r ON r.id = c.id_responsable'
+                . $donde['sql'] . ' ORDER BY regu.id' . $limite,
+                $donde['params']
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -187,15 +241,20 @@ class ClaseHojasConteo extends TFModelo
         //      Los de aplicadosDeLaLista(), sin el LIMIT.
         // @ Devolvemos
         //      (int) el número de aplicados.
-        $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
-        $filas = $this->consulta(
-            'SELECT COUNT(*) AS total FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
-            . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo' . $donde['sql'],
-            $donde['params']
-        );
-        $respuesta = 0;
-        if (!empty($filas['datos'])) {
-            $respuesta = (int) $filas['datos'][0]['total'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
+            $filas = $this->consulta(
+                'SELECT COUNT(*) AS total FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
+                . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo' . $donde['sql'],
+                $donde['params']
+            );
+            $respuesta = 0;
+            if (!empty($filas['datos'])) {
+                $respuesta = (int) $filas['datos'][0]['total'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -239,6 +298,24 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // Si alguna línea de la hoja tiene un aplicado abierto o documentado: esa hoja no se anula, porque su corrección
         // del stock se quedaría sin su conteo. Uno anulado ya deshizo la suya.
+        // @ Parametros
+        //      $idHoja -> la hoja.
+        // @ Devolvemos
+        //      (bool) true si tiene alguno.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $respuesta = $this->contarAplicadosDeLaHoja($idHoja);
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    private function contarAplicadosDeLaHoja($idHoja)
+    {
+        // @ Objetivo
+        // Lo de tieneAplicados(), para las operaciones de la clase: un fallo de la base sube como excepción
+        // y deshace la operación.
         // @ Parametros
         //      $idHoja -> la hoja.
         // @ Devolvemos
@@ -722,27 +799,33 @@ class ClaseHojasConteo extends TFModelo
         // consumo interno.
         // @ Devolvemos
         //      (array) nombre => valor, sin el token: hay_token y el nombre del consumo interno.
-        $configuracion = $this->configuracionConteo();
-        $nombre = '';
-        if ($configuracion['consumo_interno'] > 0) {
-            $cliente = $this->consulta('SELECT Nombre FROM clientes WHERE idClientes = ?', array($configuracion['consumo_interno']));
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $configuracion = $this->configuracionConteo();
             $nombre = '';
-            if (!empty($cliente['datos'])) {
-                $nombre = $cliente['datos'][0]['Nombre'];
+            if ($configuracion['consumo_interno'] > 0) {
+                $cliente = $this->consulta('SELECT Nombre FROM clientes WHERE idClientes = ?', array($configuracion['consumo_interno']));
+                $nombre = '';
+                if (!empty($cliente['datos'])) {
+                    $nombre = $cliente['datos'][0]['Nombre'];
+                }
             }
+            $respuesta = array(
+                'imagenes_url' => $configuracion['imagenes_url'],
+                'hay_token' => $configuracion['imagenes_token'] !== '',
+                'reserva_conteo_minutos' => $configuracion['reserva_conteo_minutos'],
+                'consumo_interno' => $configuracion['consumo_interno'],
+                'nombre_consumo_interno' => $nombre,
+                'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
+                'preguntar_ceros_pedido' => $configuracion['preguntar_ceros_pedido'],
+                'reconteo_dias' => $configuracion['reconteo_dias'],
+                'reconteo_productos' => $configuracion['reconteo_productos'],
+                'que_paso' => $this->quePasoParaPantalla($configuracion),
+            );
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
-        return array(
-            'imagenes_url' => $configuracion['imagenes_url'],
-            'hay_token' => $configuracion['imagenes_token'] !== '',
-            'reserva_conteo_minutos' => $configuracion['reserva_conteo_minutos'],
-            'consumo_interno' => $configuracion['consumo_interno'],
-            'nombre_consumo_interno' => $nombre,
-            'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
-            'preguntar_ceros_pedido' => $configuracion['preguntar_ceros_pedido'],
-            'reconteo_dias' => $configuracion['reconteo_dias'],
-            'reconteo_productos' => $configuracion['reconteo_productos'],
-            'que_paso' => $this->quePasoParaPantalla($configuracion),
-        );
+        return $respuesta;
     }
 
     private function quePasoParaPantalla($configuracion)
@@ -778,19 +861,25 @@ class ClaseHojasConteo extends TFModelo
         // su cliente está definido.
         // @ Devolvemos
         //      (array) cada causa como ['valor' => 'proveedor:id', 'cliente:id' o 'consumo:0', 'texto' => ..].
-        $causas = array();
-        $proveedores = $this->consulta('SELECT idProveedor, nombrecomercial FROM proveedores WHERE estado = ? ORDER BY nombrecomercial', array('Especial'));
-        foreach ((array) $proveedores['datos'] as $fila) {
-            $causas[] = array('valor' => 'proveedor:' . $fila['idProveedor'], 'texto' => 'Proveedor ' . $fila['nombrecomercial']);
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $causas = array();
+            $proveedores = $this->consulta('SELECT idProveedor, nombrecomercial FROM proveedores WHERE estado = ? ORDER BY nombrecomercial', array('Especial'));
+            foreach ((array) $proveedores['datos'] as $fila) {
+                $causas[] = array('valor' => 'proveedor:' . $fila['idProveedor'], 'texto' => 'Proveedor ' . $fila['nombrecomercial']);
+            }
+            $clientes = $this->consulta('SELECT idClientes, Nombre FROM clientes WHERE estado = ? ORDER BY Nombre', array('Especial'));
+            foreach ((array) $clientes['datos'] as $fila) {
+                $causas[] = array('valor' => 'cliente:' . $fila['idClientes'], 'texto' => 'Cliente ' . $fila['Nombre']);
+            }
+            if ($this->consumoInterno() > 0) {
+                $causas[] = array('valor' => 'consumo:0', 'texto' => 'Consumo interno');
+            }
+            $respuesta = $causas;
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
-        $clientes = $this->consulta('SELECT idClientes, Nombre FROM clientes WHERE estado = ? ORDER BY Nombre', array('Especial'));
-        foreach ((array) $clientes['datos'] as $fila) {
-            $causas[] = array('valor' => 'cliente:' . $fila['idClientes'], 'texto' => 'Cliente ' . $fila['Nombre']);
-        }
-        if ($this->consumoInterno() > 0) {
-            $causas[] = array('valor' => 'consumo:0', 'texto' => 'Consumo interno');
-        }
-        return $causas;
+        return $respuesta;
     }
 
     public function temporalDelAplicado($id)
@@ -802,23 +891,28 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> el aplicado.
         // @ Devolvemos
         //      array ['tipo', 'id', 'enlace'], o null.
-        $respuesta = null;
-        $filas = $this->consulta('SELECT idArticulo, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ?', array((int) $id));
-        if (!empty($filas['datos'])) {
-            $fila = $filas['datos'][0];
-            if ($this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
-                $modulo = 'ventas';
-                $carpeta = 'mod_venta';
-                if ($fila['tipoTemporal'] === self::TEMPORAL_COMPRAS) {
-                    $modulo = 'compras';
-                    $carpeta = 'mod_compras';
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $respuesta = null;
+            $filas = $this->consulta('SELECT idArticulo, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ?', array((int) $id));
+            if (!empty($filas['datos'])) {
+                $fila = $filas['datos'][0];
+                if ($this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
+                    $modulo = 'ventas';
+                    $carpeta = 'mod_venta';
+                    if ($fila['tipoTemporal'] === self::TEMPORAL_COMPRAS) {
+                        $modulo = 'compras';
+                        $carpeta = 'mod_compras';
+                    }
+                    $respuesta = array(
+                        'tipo' => $modulo,
+                        'id' => (int) $fila['idTemporal'],
+                        'enlace' => '../' . $carpeta . '/albaran.php?tActual=' . (int) $fila['idTemporal'],
+                    );
                 }
-                $respuesta = array(
-                    'tipo' => $modulo,
-                    'id' => (int) $fila['idTemporal'],
-                    'enlace' => '../' . $carpeta . '/albaran.php?tActual=' . (int) $fila['idTemporal'],
-                );
             }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -1544,11 +1638,11 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idsProductos -> los productos; $idTienda y $idUsuario -> la tienda y quien los añade.
         // @ Devolvemos
         //      array ['ok' => true, 'anadidos' => n] o ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             $respuesta = $this->rechazo('Solo se añaden productos a una hoja en creación.');
         } else {
-            $yaEstan = $this->identificadores(array_column($this->productos($id), 'idArticulo'));
+            $yaEstan = $this->identificadores(array_column($this->leerProductos($id), 'idArticulo'));
             $nuevos = array();
             foreach ($this->identificadores($idsProductos) as $idArticulo) {
                 if (!in_array($idArticulo, $yaEstan, true)) {
@@ -1613,7 +1707,7 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idLinea -> el producto en la hoja; $idUsuario -> quien lo quita.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             $respuesta = $this->rechazo('Solo se quitan productos de una hoja en creación.');
         } elseif ($this->reservadaPorOtro($idLinea, $idUsuario)) {
@@ -1664,10 +1758,10 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idTienda y $idUsuario -> la tienda y quien empieza; $desde -> 'hoja', o '' al imprimir.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             $respuesta = $this->rechazo('Solo se empieza a contar una hoja en creación.');
-        } elseif (count($this->productos($id)) === 0) {
+        } elseif (count($this->leerProductos($id)) === 0) {
             $respuesta = $this->rechazo('La hoja no tiene productos que contar.');
         } else {
             $paso = $desde === 'hoja' ? 'Conteo iniciado desde la hoja.' : 'Conteo empezado al imprimir la hoja.';
@@ -1722,12 +1816,12 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idTienda y $idUsuario -> la tienda y quien imprime.
         // @ Devolvemos
         //      array ['ok' => true, 'tomado' => bool] o ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CONTEO) {
             $respuesta = $this->rechazo('Solo se vuelve a tomar el inicio de una hoja en conteo.');
         } else {
             $hayContado = false;
-            foreach ($this->productos($id) as $producto) {
+            foreach ($this->leerProductos($id) as $producto) {
                 if ($producto['stockFinal'] !== null) {
                     $hayContado = true;
                 }
@@ -1796,7 +1890,7 @@ class ClaseHojasConteo extends TFModelo
         //      $contados -> array [idLinea => valor tecleado].
         // @ Devolvemos
         //      array ['ok' => true], con 'reservadas' (las líneas que no guardó porque otra persona las cuenta), o un rechazo.
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         $fin = null;
         $fecha = null;
         if (trim((string) $fechaFinal) !== '') {
@@ -1911,10 +2005,10 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idUsuario -> quien la termina.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         // Con la hora de la base, la misma que escribe la de inicio: la de PHP puede ir en otra zona.
         $ahora = $this->consulta('SELECT NOW() AS ahora');
-        $productos = $this->productos($id);
+        $productos = $this->leerProductos($id);
         $contados = 0;
         foreach ($productos as $producto) {
             if ($producto['stockFinal'] !== null) {
@@ -2128,13 +2222,13 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $origen -> el motivo de los aplicados; $idTienda y $idUsuario -> la tienda y quien aplica.
         // @ Devolvemos
         //      array ['ok' => true, 'aplicados', 'saltados', 'saltadosPorMotivo'] o un rechazo.
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_CONTADA) {
             $respuesta = $this->rechazo('Solo se aplica una hoja contada.');
         } elseif (!in_array($origen, self::ORIGENES_APLICADO, true)) {
             $respuesta = $this->rechazo('Falta el motivo del aplicado.');
         } else {
-            $productos = $this->productos($id);
+            $productos = $this->leerProductos($id);
             $transaccion = $this->empezarTransaccion();
             $detalle = '';
             try {
@@ -2595,7 +2689,7 @@ class ClaseHojasConteo extends TFModelo
             $respuesta = false;
             $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO, array(), $responsable);
             if (!empty($hoja['ok'])) {
-                $hojaCreada = $this->hoja($hoja['id']);
+                $hojaCreada = $this->leerHoja($hoja['id']);
                 if ((int) $idPedido > 0) {
                     $enlazada = $this->anadirPedidoALaIncidencia($hojaCreada['idIncidencia'], $idPedido, $idUsuario);
                 } else {
@@ -2672,7 +2766,7 @@ class ClaseHojasConteo extends TFModelo
         } else {
             $enLaHoja = array();
             $sinContar = array();
-            foreach ($this->productos($hoja['id']) as $linea) {
+            foreach ($this->leerProductos($hoja['id']) as $linea) {
                 $enLaHoja[] = (int) $linea['idArticulo'];
                 if ($linea['stockFinal'] === null && $linea['estado'] === K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR) {
                     $sinContar[(int) $linea['idArticulo']] = (int) $linea['id'];
@@ -2718,7 +2812,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Devolvemos
         //      array ['ok' => true, 'anadidos', 'quitados'], o false si falla.
         $this->bloquearPedido($idPedido, $idTemporal);
-        $hoja = $this->hoja($diferencia['idHoja']);
+        $hoja = $this->leerHoja($diferencia['idHoja']);
         $fallo = false;
         foreach ($diferencia['productosAnadir'] as $idArticulo) {
             if ($fallo) {
@@ -3045,7 +3139,7 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $motivo -> el texto, hasta 120 caracteres; $idUsuario -> quien lo guarda.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             $respuesta = $this->rechazo('El motivo solo se cambia con la hoja en creación.');
         } else {
@@ -3067,7 +3161,7 @@ class ClaseHojasConteo extends TFModelo
         //      $id -> la hoja; $idUsuario -> quien la anula.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         $anulables = array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA);
         if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
             $respuesta = $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
@@ -3095,7 +3189,7 @@ class ClaseHojasConteo extends TFModelo
         //      array ['ok' => true, ..], un rechazo, o false si falla una escritura.
         if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA))) {
             $respuesta = $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
-        } elseif ($this->tieneAplicados($id)) {
+        } elseif ($this->contarAplicadosDeLaHoja($id)) {
             $respuesta = $this->rechazo('La hoja nº ' . (int) $id . ' tiene aplicados: anúlalos antes desde Aplicados abiertos.');
         } else {
             $estado = $this->consultaDML(
@@ -3126,7 +3220,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
         $razon = trim((string) $razon);
-        $hoja = $this->hoja($id);
+        $hoja = $this->leerHoja($id);
         $motivo = '';
         if ($razon === '') {
             $motivo = 'Escribe por qué se deshace la anulación.';
@@ -3231,7 +3325,7 @@ class ClaseHojasConteo extends TFModelo
             $motivo = 'No se sabe qué recontar: elige las diferencias o las hojas enteras.';
         }
         foreach ($ids as $idHoja) {
-            $hoja = $this->hoja($idHoja);
+            $hoja = $this->leerHoja($idHoja);
             if ($motivo === '' && ($hoja === null || $hoja['estado'] !== self::HOJA_CONTADA)) {
                 $como = ' no existe.';
                 if ($hoja !== null) {
@@ -3277,7 +3371,7 @@ class ClaseHojasConteo extends TFModelo
         } elseif ($motivo === '') {
             // Todos los productos de las hojas marcadas, en el orden en que se marcaron y se pusieron
             foreach ($ids as $idHoja) {
-                foreach ($this->productos($idHoja) as $linea) {
+                foreach ($this->leerProductos($idHoja) as $linea) {
                     $filas['datos'][] = array('idArticulo' => $linea['idArticulo'], 'stockModif' => null, 'idHoja' => $idHoja);
                 }
             }
@@ -3341,7 +3435,7 @@ class ClaseHojasConteo extends TFModelo
         $respuesta = false;
         $creada = $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
         if (!empty($creada['ok'])) {
-            $anotado = $this->anotarElReconteo($this->hoja($creada['id']), $origenes, $modo, $idUsuario);
+            $anotado = $this->anotarElReconteo($this->leerHoja($creada['id']), $origenes, $modo, $idUsuario);
             if ($anotado) {
                 $respuesta = $creada;
             }
@@ -3374,7 +3468,7 @@ class ClaseHojasConteo extends TFModelo
                 $enElReconteo = 'Reconteo completo de la hoja nº ' . $idOrigen . '.';
             }
             $respuesta = $this->anotarEnIncidencia($hoja['idIncidencia'], $enElReconteo, $idUsuario, 'mod_producto', $documentoOrigen);
-            $origen = $this->hoja($idOrigen);
+            $origen = $this->leerHoja($idOrigen);
             if ($completo) {
                 $enElOrigen = 'Se recuenta entera en la hoja nº ' . $hoja['id'] . '.';
             } else {
@@ -3415,18 +3509,23 @@ class ClaseHojasConteo extends TFModelo
         //      $idArticulo y $idTienda -> el producto y la tienda; $fechaInicial y $fechaFinal -> el periodo del mayor.
         // @ Devolvemos
         //      array de filas: idHoja, tipo, fecha, contado, stockHoja —el del programa al contar— y diferencia.
-        $filas = $this->consulta(
-            'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockActual AS stockHoja,'
-            . ' r.stockFinal - r.stockActual AS diferencia'
-            . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
-            . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
-            . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
-            . ' ORDER BY h.fechaFinal, r.id',
-            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
-        );
-        $respuesta = array();
-        if (!empty($filas['datos'])) {
-            $respuesta = $filas['datos'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $filas = $this->consulta(
+                'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockActual AS stockHoja,'
+                . ' r.stockFinal - r.stockActual AS diferencia'
+                . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+                . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
+                . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
+                . ' ORDER BY h.fechaFinal, r.id',
+                array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -3441,16 +3540,21 @@ class ClaseHojasConteo extends TFModelo
         //      $idArticulo y $idTienda -> el producto y la tienda; $fechaInicial y $fechaFinal -> el periodo del mayor.
         // @ Devolvemos
         //      array de filas: id, fecha, cantidad —lo que queda, con su signo— y origen.
-        $filas = $this->consulta(
-            'SELECT id, fechaRegularizacion AS fecha, stockModif - anulado AS cantidad, origen FROM stocksRegularizacion'
-            . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL'
-            . ' AND DATE(fechaRegularizacion) >= ? AND DATE(fechaRegularizacion) <= ?'
-            . ' ORDER BY fechaRegularizacion, id',
-            array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal)
-        );
-        $respuesta = array();
-        if (!empty($filas['datos'])) {
-            $respuesta = $filas['datos'];
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $filas = $this->consulta(
+                'SELECT id, fechaRegularizacion AS fecha, stockModif - anulado AS cantidad, origen FROM stocksRegularizacion'
+                . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL'
+                . ' AND DATE(fechaRegularizacion) >= ? AND DATE(fechaRegularizacion) <= ?'
+                . ' ORDER BY fechaRegularizacion, id',
+                array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal)
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
     }
@@ -3520,7 +3624,7 @@ class ClaseHojasConteo extends TFModelo
         // @ Devolvemos
         //      (array) las filas de los productos, en ese orden.
         $sinContar = array();
-        foreach ($this->productos($idHoja) as $producto) {
+        foreach ($this->leerProductos($idHoja) as $producto) {
             if ($producto['stockFinal'] === null) {
                 $sinContar[(int) $producto['idArticulo']] = $producto;
             }
@@ -3565,7 +3669,7 @@ class ClaseHojasConteo extends TFModelo
         //      $idHoja -> la hoja; $idUsuario -> quien cuenta; $despuesDe -> la línea de la que se viene, o 0.
         // @ Devolvemos
         //      array ok, y linea: la fila del producto con su nombre y su código de barras, o null si no queda ninguno libre.
-        $hoja = $this->hoja($idHoja);
+        $hoja = $this->leerHoja($idHoja);
         if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
             $respuesta = $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
         } else {
@@ -3637,7 +3741,7 @@ class ClaseHojasConteo extends TFModelo
         //      $idHoja -> la hoja; $idLinea -> el producto; $idUsuario -> quien cuenta.
         // @ Devolvemos
         //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
-        $hoja = $this->hoja($idHoja);
+        $hoja = $this->leerHoja($idHoja);
         if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
             $respuesta = $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
         } else {
@@ -3661,7 +3765,7 @@ class ClaseHojasConteo extends TFModelo
         //      $confirmado -> si se guarda encima de un conteo que ya constaba.
         // @ Devolvemos
         //      array ok; si ya constaba, ok false con yaConstaba: quien, cuando y cantidad.
-        $hoja = $this->hoja($idHoja);
+        $hoja = $this->leerHoja($idHoja);
         $valor = str_replace(',', '.', trim((string) $cantidad));
         if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
             $respuesta = $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
@@ -3826,7 +3930,7 @@ class ClaseHojasConteo extends TFModelo
         //      $idHoja -> la hoja; $ids -> los productos cuya imagen se pide; $idTienda -> la tienda de quien pide.
         // @ Devolvemos
         //      array ok y productos (los identificadores) o imagenes (identificador => dirección), o el motivo.
-        $hoja = $this->hoja($idHoja);
+        $hoja = $this->leerHoja($idHoja);
         if ($hoja === null || ($hoja['estado'] !== self::HOJA_EN_CREACION && $hoja['estado'] !== self::HOJA_EN_CONTEO)) {
             $respuesta = $this->rechazo('Solo se cuenta una hoja en creación o en conteo.');
         } elseif ($idTienda !== null && (int) $hoja['idTienda'] !== (int) $idTienda) {
@@ -3843,7 +3947,7 @@ class ClaseHojasConteo extends TFModelo
             $respuesta = array('ok' => true, 'productos' => $orden, 'conImagenes' => $conImagenes);
         } else {
             $deLaHoja = array();
-            foreach ($this->productos($idHoja) as $producto) {
+            foreach ($this->leerProductos($idHoja) as $producto) {
                 $deLaHoja[(int) $producto['idArticulo']] = true;
             }
             $pedidos = array();
@@ -4212,6 +4316,18 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         return $ids;
+    }
+
+    private function falloDeLectura($fallo)
+    {
+        // @ Objetivo
+        // Una lectura de las pantallas que no pudo leer la base: el aviso fijo para la pantalla, y el detalle, al registro.
+        // @ Parametros
+        //      $fallo -> la excepción de la consulta.
+        // @ Devolvemos
+        //      array ['error' => el aviso, ya compuesto].
+        error_log('ClaseHojasConteo: no se pudo leer: ' . $fallo->getMessage());
+        return array('error' => $this->montarAdvertencia('danger', 'No se pudieron leer las hojas de conteo.', 'OK'));
     }
 
     private function rechazo($motivo)

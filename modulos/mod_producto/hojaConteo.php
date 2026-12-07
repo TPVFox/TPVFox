@@ -17,8 +17,24 @@ include_once './clases/ClaseHojasConteo.php';
 $Controler = new ControladorComun;
 $CHojas = new ClaseHojasConteo();
 $idHoja = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+// Si la base no deja leer la hoja, sus productos o sus aplicados, se enseña el aviso en lugar de la hoja.
+$avisoLectura = '';
 $hoja = $CHojas->hoja($idHoja);
-$productos = $hoja === null ? array() : $CHojas->productos($idHoja);
+$productos = array();
+$conAplicados = false;
+if ($hoja !== null && !isset($hoja['error'])) {
+    $productos = $CHojas->productos($idHoja);
+    $conAplicados = $CHojas->tieneAplicados((int) $hoja['id']);
+}
+foreach (array($hoja, $productos, $conAplicados) as $lectura) {
+    if (is_array($lectura) && isset($lectura['error'])) {
+        $avisoLectura = $lectura['error'];
+    }
+}
+if ($avisoLectura !== '') {
+    $hoja = null;
+    $productos = array();
+}
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrear = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContar = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
@@ -30,7 +46,7 @@ $enConteo = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONT
 $aplicar = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA && $puedeAplicar;
 // Una hoja con aplicados abiertos o documentados no se anula: su corrección del stock se quedaría sin su conteo
 $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true)
-    && !$CHojas->tieneAplicados((int) $hoja['id']);
+    && !$conAplicados;
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
 $accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
 // Una hoja en conteo se abre siempre para contar, a quien puede contar
@@ -108,7 +124,11 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
         <?php if ($hoja === null) { ?>
             <div class="col-md-12">
                 <a href="ListaArticulosRegularizacion.php">Volver a las hojas de conteo</a>
-                <div class="alert alert-warning">No existe esa hoja de conteo.</div>
+                <?php if ($avisoLectura !== '') { ?>
+                    <?php echo $avisoLectura; ?>
+                <?php } else { ?>
+                    <div class="alert alert-warning">No existe esa hoja de conteo.</div>
+                <?php } ?>
             </div>
         <?php } else { ?>
             <!-- Los botones del documento -->

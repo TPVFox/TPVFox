@@ -22,6 +22,12 @@ $puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configura
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
 $hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO));
+// Si la base no deja leer las hojas o los aplicados, se enseña el aviso y la lista sale vacía.
+$avisoLectura = '';
+if (isset($hojasAbiertas['error'])) {
+    $avisoLectura = $hojasAbiertas['error'];
+    $hojasAbiertas = array();
+}
 
 if ($verAjustes) {
     // ===========    Paginacion y buscar por producto, como en los listados  ====================== //
@@ -35,6 +41,10 @@ if ($verAjustes) {
     $filtro = $NPaginado->GetFiltroWhere('OR');
     $filtroParams = $NPaginado->GetFiltroParams();
     $CantidadRegistros = $CHojas->contarAplicadosDeLaLista($filtro, $filtroParams, $idHojaPedida, $idAplicadoPedido);
+    if (isset($CantidadRegistros['error'])) {
+        $avisoLectura = $CantidadRegistros['error'];
+        $CantidadRegistros = 0;
+    }
     $NPaginado->SetCantidadRegistros($CantidadRegistros);
     $htmlPG = $NPaginado->htmlPaginado();
     // El formulario de buscar lleva la vista y la hoja: un GET no manda los parámetros de su action
@@ -44,6 +54,16 @@ if ($verAjustes) {
     }
     $htmlBuscar = str_replace('<input type="submit"', $ocultosAplicados . '<input type="submit"', $NPaginado->htmlBuscar());
     $Productos = $CHojas->aplicadosDeLaLista($filtro, $filtroParams, $NPaginado->GetLimitConsulta(), $idHojaPedida, $idAplicadoPedido);
+    if (isset($Productos['error'])) {
+        $avisoLectura = $Productos['error'];
+        $Productos = array();
+    }
+    // Las causas para documentar los aplicados
+    $causasDocumentar = $CHojas->causasParaDocumentar();
+    if (isset($causasDocumentar['error'])) {
+        $avisoLectura = $causasDocumentar['error'];
+        $causasDocumentar = array();
+    }
     // =================================================== //
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
@@ -62,6 +82,10 @@ if ($verAjustes) {
     $filtro = $NPaginado->GetFiltroWhere('OR');
     $filtroParams = $NPaginado->GetFiltroParams();
     $CantidadRegistros = $CHojas->contarHojas($filtro, $filtroParams);
+    if (isset($CantidadRegistros['error'])) {
+        $avisoLectura = $CantidadRegistros['error'];
+        $CantidadRegistros = 0;
+    }
     $NPaginado->SetCantidadRegistros($CantidadRegistros);
     $htmlPG = $NPaginado->htmlPaginado();
     $htmlBuscar = $NPaginado->htmlBuscar();
@@ -70,6 +94,10 @@ if ($verAjustes) {
     $htmlOrdenarNumero = $NPaginado->htmlOrdenar('t.id');
     $htmlOrdenarFecha = $NPaginado->htmlOrdenar('t.Fecha');
     $hojas = $CHojas->hojas($filtro, $filtroParams, $NPaginado->GetLimitConsulta());
+    if (isset($hojas['error'])) {
+        $avisoLectura = $hojas['error'];
+        $hojas = array();
+    }
     // =================================================== //
 }
 ?>
@@ -166,6 +194,7 @@ if ($verAjustes) {
             </div>
         </div>
         <div class="col-md-9">
+            <?php echo $avisoLectura; ?>
             <div id="avisoHojaConteo"></div>
             <?php if ($verAjustes) { ?>
                 <!-- LOS APLICADOS ABIERTOS: las regularizaciones activas sin hoja —los conteos aplicados y los ajustes
@@ -184,7 +213,7 @@ if ($verAjustes) {
                     echo '<div class="alert alert-info">Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.'
                         . ($cerrado['numIncidencia'] !== null ? ' <a href="../mod_incidencias/incidencia.php?id=' . (int) $cerrado['numIncidencia'] . '">Ver su incidencia nº ' . (int) $cerrado['numIncidencia'] . '</a> ·' : '')
                         . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
-                } elseif ($idAplicadoPedido > 0 && count($Productos) === 0) {
+                } elseif ($avisoLectura === '' && $idAplicadoPedido > 0 && count($Productos) === 0) {
                     echo '<div class="alert alert-info">No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
                 }
                 ?>
@@ -208,7 +237,7 @@ if ($verAjustes) {
                             <div class="form-group">
                                 <label for="causaDocumentar">Causa</label>
                                 <select id="causaDocumentar" class="form-control">
-                                    <?php foreach ((new ClaseHojasConteo())->causasParaDocumentar() as $causa) { ?>
+                                    <?php foreach ($causasDocumentar as $causa) { ?>
                                         <option value="<?php echo htmlspecialchars($causa['valor']); ?>"><?php echo htmlspecialchars($causa['texto']); ?></option>
                                     <?php } ?>
                                 </select>
@@ -250,7 +279,12 @@ if ($verAjustes) {
                         foreach ($Productos as $producto) {
                             // Un aplicado documentado en un albarán temporal sin guardar: se dice cuál y se enlaza; no se
                             // marca ni se anula, lo que documenta es guardar ese albarán
+                            // Si no se puede leer, el aviso en su fila, y no se marca ni se anula
                             $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
+                            $avisoTemporal = '';
+                            if (isset($enTemporal['error'])) {
+                                $avisoTemporal = $enTemporal['error'];
+                            }
                             $abierto = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
                         ?>
                             <tr>
@@ -278,7 +312,9 @@ if ($verAjustes) {
                                         Ajuste antiguo
                                     <?php } ?></td>
                                 <td><?php echo htmlspecialchars((string) $producto['estado']); ?>
-                                    <?php if ($enTemporal !== null) { ?>
+                                    <?php if ($avisoTemporal !== '') { ?>
+                                        <?php echo $avisoTemporal; ?>
+                                    <?php } elseif ($enTemporal !== null) { ?>
                                         <br>En el albarán temporal nº <a href="<?php echo htmlspecialchars($enTemporal['enlace']); ?>"><?php echo (int) $enTemporal['id']; ?></a> de <?php echo htmlspecialchars($enTemporal['tipo']); ?>, sin guardar
                                     <?php } ?></td>
                                 <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
