@@ -25,7 +25,7 @@ function addCosteProveedor(idArticulo, valor, nfila, dedonde){
 
 function marcarCosteCambiado(producto, dedonde){
     // @Objetivo: en el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro
-    // color; si vuelve a ese coste, se quita (TQC/CC-2026-016).
+    // color; si vuelve a ese coste, se quita.
     if (dedonde !== 'albaran'){
         return;
     }
@@ -1065,7 +1065,7 @@ function escaparTextoDeLaVentana(texto){
 
 function contarDesdeElListado(ids){
     // @ Objetivo:
-    // «Contar» en el listado de pedidos (TQB/CC-2026-039): una ventana según lo marcado. Sin uno solo, avisa y ofrece la
+    // «Contar» en el listado de pedidos: una ventana según lo marcado. Sin uno solo, avisa y ofrece la
     // lista de hojas si se tiene permiso; con uno, pide su estado: sin hoja abierta, quién se encarga («Sin asignar» por
     // defecto); con ella, el aviso de que ya existe y abrirla o actualizarla. No crea nada.
     if (ids.length !== 1) {

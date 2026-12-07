@@ -332,7 +332,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         $funcOnclick = ' retornarFila(' . $producto['nfila'] . ', ' . "'" . $dedonde . "'" . ');';
         $iconE_R = '<span class="glyphicon glyphicon-export"></span>';
     }
-    // En el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro color (TQC/CC-2026-016)
+    // En el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro color
     if ($dedonde === 'albaran' && isset($producto['CosteAnt'])
         && floatval($producto['CosteAnt']) !== $producto['ultimoCoste']) {
         $classtr = $classtr === '' ? ' class="warning" ' : ' class="tachado warning" ';
@@ -1091,8 +1091,8 @@ function productosParaRepetirPedido($lineas, $idProveedor, $BDTpv)
 function pedidoAbiertoDelProveedor($CPed, $idProveedor)
 {
     // @ Objetivo:
-    // El pedido abierto de un proveedor, al que se añade lo que llega del punto de pedido de POSStock
-    // (TQT/CC-2026-014): su temporal más reciente o, si no tiene, su pedido de hoy en estado Guardado. Un pedido
+    // El pedido abierto de un proveedor, al que se añade lo que llega del punto de pedido de POSStock:
+    // su temporal más reciente o, si no tiene, su pedido de hoy en estado Guardado. Un pedido
     // «Sin Guardar» ya tiene su temporal; uno facturado o de otro día no está abierto.
     // @ Parametros:
     //  $CPed -> (PedidosCompras) La clase de los pedidos.
@@ -1127,7 +1127,7 @@ function anadirLineasNuevasAlPedido($productos, $nuevos)
 {
     // @ Objetivo:
     // Las líneas de un pedido abierto sin tocar —ni cantidad, ni estado, ni orden— y detrás los productos nuevos
-    // que no tiene, numerados a continuación (TQT/CC-2026-014). Un producto que ya está, activo o tachado, no se
+    // que no tiene, numerados a continuación. Un producto que ya está, activo o tachado, no se
     // añade otra vez.
     // @ Parametros:
     //  $productos -> (array) Las líneas del pedido abierto, como las lleva el temporal.

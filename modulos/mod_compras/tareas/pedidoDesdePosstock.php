@@ -1,5 +1,5 @@
 <?php
-// Del punto de pedido de POSStock al pedido del proveedor (TQT/CC-2026-014). Corre en el ámbito de tareas.php.
+// Del punto de pedido de POSStock al pedido del proveedor. Corre en el ámbito de tareas.php.
 //  - pedidoAbiertoProveedor: el pedido abierto del proveedor y sus productos, para marcarlos en POSStock.
 //  - pedidoDesdePosstock: los productos que llegan se añaden al pedido abierto sin tocar lo que ya tiene, o a un
 //    temporal nuevo. Nunca se guarda el pedido: se revisa y se guarda en su pantalla.

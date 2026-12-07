@@ -31,7 +31,7 @@ function controladorAcciones(caja, accion, tecla) {
           if (caja.darValor() === "") {
             alert("NO HAS INTRODUCIDO NINGÚN COSTE");
           } else {
-            // El coste anterior es el que traía la línea: solo se apunta la primera vez (TQC/CC-2026-016)
+            // El coste anterior es el que traía la línea: solo se apunta la primera vez
             if (productos[nfila].CosteAnt === undefined) {
               productos[nfila].CosteAnt = costeAnt;
             }
