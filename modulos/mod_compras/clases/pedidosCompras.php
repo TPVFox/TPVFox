@@ -515,6 +515,39 @@ class PedidosCompras extends ClaseCompras
         $pedido = parent::SelectVariosResult($tabla, $where);
         return $pedido;
     }
+    public function abiertoDelProveedor($idProveedor)
+    {
+        // @ Objetivo:
+        // Leer el pedido abierto de un proveedor: su temporal más reciente o, si no tiene, su pedido de hoy en estado
+        // Guardado. Uno facturado o de otro día no está abierto.
+        // @ Parametros:
+        //  $idProveedor -> (int) El proveedor.
+        // @ Devolvemos:
+        //  (array) 'tipo' ('temporal', 'pedido' o '' si no hay) y 'fila', la del temporal o la del pedido; con error de
+        //  la base, 'error' y 'consulta'.
+        $respuesta = array('tipo' => '', 'fila' => array());
+        $temporal = $this->consulta('SELECT * FROM pedprotemporales WHERE idProveedor = ? ORDER BY id DESC LIMIT 1', array((int) $idProveedor));
+        if (gettype($temporal) === 'array') {
+            $respuesta = $temporal;
+        } else {
+            $fila = $temporal->fetch_assoc();
+            if ($fila !== null) {
+                $respuesta = array('tipo' => 'temporal', 'fila' => $fila);
+            } else {
+                $pedido = $this->consulta('SELECT * FROM pedprot WHERE idProveedor = ? AND estado = ? AND DATE(Fecha) = CURDATE() ORDER BY id DESC LIMIT 1', array((int) $idProveedor, 'Guardado'));
+                if (gettype($pedido) === 'array') {
+                    $respuesta = $pedido;
+                } else {
+                    $fila = $pedido->fetch_assoc();
+                    if ($fila !== null) {
+                        $respuesta = array('tipo' => 'pedido', 'fila' => $fila);
+                    }
+                }
+            }
+        }
+        return $respuesta;
+    }
+
     public function ProductosPedidoFormulario($idPedido)
     {
         //@ Objetivo:

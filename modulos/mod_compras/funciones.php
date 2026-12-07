@@ -1102,27 +1102,24 @@ function pedidoAbiertoDelProveedor($CPed, $idProveedor)
     //  'numero' (el del temporal o el del pedido) y 'productos', sus líneas como las lleva el temporal. Con
     //  error de la base, 'error'.
     $respuesta = array();
-    $temporal = $CPed->SelectUnResult('pedprotemporales', 'idProveedor=' . intval($idProveedor) . ' ORDER BY id DESC LIMIT 1');
-    if (isset($temporal['error'])) {
-        $respuesta = $temporal;
-    } elseif (isset($temporal['id'])) {
+    $abierto = $CPed->abiertoDelProveedor($idProveedor);
+    if (isset($abierto['error'])) {
+        $respuesta = $abierto;
+    } elseif ($abierto['tipo'] === 'temporal') {
+        $temporal = $abierto['fila'];
         $productos = json_decode((string) $temporal['Productos'], true);
         if (!is_array($productos)) {
             $productos = array();
         }
         $respuesta = array('abierto' => 'temporal', 'datos' => $temporal, 'numero' => $temporal['id'], 'productos' => $productos);
-    } else {
-        $pedido = $CPed->SelectUnResult('pedprot', 'idProveedor=' . intval($idProveedor) . ' AND estado="Guardado" AND DATE(Fecha)=CURDATE() ORDER BY id DESC LIMIT 1');
-        if (isset($pedido['error'])) {
-            $respuesta = $pedido;
-        } elseif (isset($pedido['id'])) {
-            $lineas = $CPed->ProductosPedido($pedido['id']);
-            if (isset($lineas['error'])) {
-                $respuesta = $lineas;
-            } else {
-                $productos = modificarArrayProductos($lineas);
-                $respuesta = array('abierto' => 'pedido', 'datos' => $pedido, 'numero' => $pedido['Numpedpro'], 'productos' => $productos);
-            }
+    } elseif ($abierto['tipo'] === 'pedido') {
+        $pedido = $abierto['fila'];
+        $lineas = $CPed->ProductosPedido($pedido['id']);
+        if (isset($lineas['error'])) {
+            $respuesta = $lineas;
+        } else {
+            $productos = modificarArrayProductos($lineas);
+            $respuesta = array('abierto' => 'pedido', 'datos' => $pedido, 'numero' => $pedido['Numpedpro'], 'productos' => $productos);
         }
     }
     return $respuesta;
