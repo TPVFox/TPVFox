@@ -1,12 +1,13 @@
 <?php
 // @ Objetivo
 // La hoja de conteo, como un albarán: se abre para ver o para editar (?id=&accion=ver|editar; sin accion, ver).
-// Se edita en creación con Crear y en conteo con Contar; si no, se ve. Al editar, según su estado:
+// Se edita en creación con Crear y en conteo con Contar; si no, se ve. Una hoja en conteo se abre para contar
+// también con ver, con Contar (TQB/CC-2026-053). Al editar, según su estado:
 //   En creación -> se añaden productos de uno en uno con la fila de entrada, o en bloque por identificadores,
-//                  familia o proveedor; se quitan con la papelera. El conteo empieza al imprimirla o con tarjetas
-//                  (TQB/CC-2026-049).
+//                  familia o proveedor; se quitan con la papelera. El conteo empieza con «Iniciar conteo» o con
+//                  tarjetas; aquí no se imprime (TQB/CC-2026-053).
 //   En conteo   -> se pone lo contado de cada producto («No queda» es 0) y la hora de fin; Guardar y
-//                  «Dar por terminada».
+//                  «Dar por terminada». Se imprime; sin nada contado, imprimir vuelve a tomar el inicio.
 // Contada o anulada, solo se ve. En creación, en conteo o contada, se puede anular.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
@@ -32,6 +33,10 @@ $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::
     && !$CHojas->tieneAplicados((int) $hoja['id']);
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
 $accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
+// Una hoja en conteo se abre siempre para contar, a quien puede contar (TQB/CC-2026-053)
+if ($enConteo && $puedeContar) {
+    $accion = 'editar';
+}
 if ($accion === 'editar' && !(($enCreacion && $puedeCrear) || ($enConteo && $puedeContar))) {
     $accion = 'ver';
 }
@@ -117,13 +122,16 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
                         <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
                     <?php } ?>
+                    <?php if ($enCreacion && $puedeContar && count($productos) > 0) { ?>
+                        <button type="button" class="btn btn-primary" onclick="iniciarConteoHojaConteo(<?php echo (int) $hoja['id']; ?>)">Iniciar conteo</button>
+                    <?php } ?>
                     <?php if (($enCreacion || $enConteo) && $puedeContar) { ?>
                         <a class="btn btn-default" href="hojaConteoMovil.php?id=<?php echo (int) $hoja['id']; ?>">Contar con tarjetas</a>
                     <?php } ?>
-                    <?php if (count($productos) > 0) { ?>
+                    <?php if (!$enCreacion && count($productos) > 0) { ?>
                         <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
-                        <?php // Un botón que imprime ciega, para contar; «Con el stock», en su desplegable. Con la hoja en creación, imprimir empieza el conteo (TQB/CC-2026-042) ?>
-                        <?php $argsImprimir = "idsProductosHojaConteo, 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ', ' . ($enCreacion ? 'true' : 'false'); ?>
+                        <?php // Un botón que imprime ciega, para contar; «Con el stock», en su desplegable (TQB/CC-2026-042). En conteo, con Contar, imprimir vuelve a tomar el inicio si no hay nada contado (TQB/CC-2026-053) ?>
+                        <?php $argsImprimir = "idsProductosHojaConteo, 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ', false, ' . ($enConteo && $puedeContar ? 'true' : 'false'); ?>
                         <div class="btn-group">
                             <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega', <?php echo $argsImprimir; ?>)">Imprimir</button>
                             <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" title="Otras formas de imprimir"><span class="caret"></span></button>

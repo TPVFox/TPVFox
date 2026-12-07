@@ -1188,12 +1188,12 @@ class ClaseHojasConteo extends TFModelo
         });
     }
 
-    public function empezar($id, $idTienda, $idUsuario)
+    public function empezar($id, $idTienda, $idUsuario, $desde = '')
     {
         // @ Objetivo
         // Empezar el conteo: guardar la hora y el stock que tiene el programa de cada producto en
-        // este momento, y pasar la hoja a conteo. Solo lo llama imprimir una hoja en creación (TQB/CC-2026-049), y su
-        // incidencia lo anota.
+        // este momento, y pasar la hoja a conteo. Lo llaman «Iniciar conteo» de la hoja ($desde 'hoja') e imprimir
+        // una hoja en creación desde la lista (TQB/CC-2026-053), y su incidencia lo anota.
         $hoja = $this->hoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             return $this->rechazo('Solo se empieza a contar una hoja en creación.');
@@ -1201,22 +1201,57 @@ class ClaseHojasConteo extends TFModelo
         if (count($this->productos($id)) === 0) {
             return $this->rechazo('La hoja no tiene productos que contar.');
         }
-        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja) {
-            $stock = $this->consultaDML(
-                'UPDATE stocksRegularizacion r LEFT JOIN articulosStocks s ON s.idArticulo = r.idArticulo AND s.idTienda = ?'
-                . ' SET r.stockActual = IFNULL(s.stockOn, 0), r.actualizado_en = NOW()'
-                . ' WHERE r.idstocksRegularizaciont = ? AND r.estado = ?',
-                array((int) $idTienda, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
-            );
+        $paso = $desde === 'hoja' ? 'Conteo iniciado desde la hoja.' : 'Conteo empezado al imprimir la hoja.';
+        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja, $paso) {
             $estado = $this->consultaDML(
-                'UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
                 array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $id)
             );
-            if ($stock === false || $estado === false || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Conteo empezado al imprimir la hoja.', $idUsuario)) {
+            if ($estado === false || !$this->tomarInicio($id, $idTienda) || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, $paso, $idUsuario)) {
                 return false;
             }
             return array('ok' => true);
         });
+    }
+
+    public function reimprimir($id, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Al imprimir una hoja en conteo sin nada contado, volver a tomar la hora de inicio y el stock de cada producto:
+        // el papel nuevo se cuenta desde ahora. Con algo contado no se toca: la hora de inicio vigila los movimientos de
+        // lo ya contado (aplicable()) (TQB/CC-2026-053).
+        // @ Devolvemos
+        //      array ['ok' => true, 'tomado' => bool] o ['ok' => false, 'motivo' => ..].
+        $hoja = $this->hoja($id);
+        if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CONTEO) {
+            return $this->rechazo('Solo se vuelve a tomar el inicio de una hoja en conteo.');
+        }
+        foreach ($this->productos($id) as $producto) {
+            if ($producto['stockFinal'] !== null) {
+                return array('ok' => true, 'tomado' => false);
+            }
+        }
+        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja) {
+            if (!$this->tomarInicio($id, $idTienda)
+                || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Hoja impresa de nuevo: hora y stock de inicio tomados otra vez.', $idUsuario)) {
+                return false;
+            }
+            return array('ok' => true, 'tomado' => true);
+        });
+    }
+
+    private function tomarInicio($id, $idTienda)
+    {
+        // @ Objetivo
+        // Guardar como inicio del conteo la hora de ahora y el stock que tiene el programa de cada producto sin contar.
+        $stock = $this->consultaDML(
+            'UPDATE stocksRegularizacion r LEFT JOIN articulosStocks s ON s.idArticulo = r.idArticulo AND s.idTienda = ?'
+            . ' SET r.stockActual = IFNULL(s.stockOn, 0), r.actualizado_en = NOW()'
+            . ' WHERE r.idstocksRegularizaciont = ? AND r.estado = ?',
+            array((int) $idTienda, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+        );
+        $hora = $this->consultaDML('UPDATE stocksRegularizaciont SET fechaInicio = NOW() WHERE id = ?', array((int) $id));
+        return $stock !== false && $hora !== false;
     }
 
     public function guardar($id, $fechaFinal, $contados, $idUsuario)

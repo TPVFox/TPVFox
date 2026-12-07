@@ -405,6 +405,7 @@ switch ($pulsado) {
     case 'buscarProductosHojaConteo':
     case 'quitarProductoHojaConteo':
     case 'empezarHojaConteo':
+    case 'reimprimirHojaConteo':
     case 'guardarHojaConteo':
     case 'terminarHojaConteo':
     case 'siguienteConteoMovil':
@@ -425,6 +426,7 @@ switch ($pulsado) {
             'buscarProductosHojaConteo' => 'Crear',
             'quitarProductoHojaConteo' => 'Crear',
             'empezarHojaConteo' => 'Contar',
+            'reimprimirHojaConteo' => 'Contar',
             'guardarHojaConteo' => 'Contar',
             'terminarHojaConteo' => 'Contar',
             'siguienteConteoMovil' => 'Contar',
@@ -496,7 +498,11 @@ switch ($pulsado) {
                 $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
                 break;
             case 'empezarHojaConteo':
-                $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja);
+                // Desde la hoja, «Iniciar conteo»; sin desde, imprimir desde la lista (TQB/CC-2026-053)
+                $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja, isset($_POST['desde']) ? (string) $_POST['desde'] : '');
+                break;
+            case 'reimprimirHojaConteo':
+                $respuesta = $CHojas->reimprimir($idHoja, $idTiendaHoja, $idUsuarioHoja);
                 break;
             case 'guardarHojaConteo':
                 $respuesta = $CHojas->guardar($idHoja, isset($_POST['fechaFinal']) ? $_POST['fechaFinal'] : '',

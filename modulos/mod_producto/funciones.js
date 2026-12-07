@@ -1748,12 +1748,34 @@ function verConteosMayor() {
 	}
 }
 
-function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion) {
+function iniciarConteoHojaConteo(idHoja) {
+	// @ Objetivo: «Iniciar conteo» de una hoja en creación (TQB/CC-2026-053): con el visto bueno, guarda la hora y el
+	// stock de cada producto, pasa la hoja a conteo y la abre para poner lo contado.
+	if (!confirm('Al iniciar el conteo se guardan la hora y el stock de cada producto, y ya no se pueden añadir ni quitar productos.\n\n'
+		+ 'Imprime la hoja o usa tarjetas para contar: si cuentas sin ellas, se compara con el stock de este momento.\n\n¿Iniciar el conteo?')) {
+		return;
+	}
+	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja, desde: 'hoja' }, function () {
+		window.location.href = 'hojaConteo.php?id=' + idHoja + '&accion=editar';
+	});
+}
+
+function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 	// @ Objetivo: imprimir la hoja para contar en papel, con la hoja de conteo impresa de informes, desde la hoja
 	// o desde la lista: «Para contar» (modo 'ciega') o «Con el stock» (modo 'normal'); ids son los productos de la
 	// hoja, titulo su nombre e idHoja su número, que lleva su tipo y su motivo a la cabecera.
-	// Una hoja en creación (enCreacion) se imprime para contarla ya: con el visto bueno, primero se empieza el
-	// conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
+	// Desde la lista, una hoja en creación (enCreacion) se imprime para contarla ya: con el visto bueno, primero se
+	// empieza el conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
+	// Desde la hoja en conteo (enConteo), primero se pide volver a tomar el inicio, que solo se hace sin nada contado;
+	// si se tomó, al tener el PDF se recarga con el stock nuevo (TQB/CC-2026-053).
+	if (enConteo) {
+		peticionHojaConteo({ pulsado: 'reimprimirHojaConteo', id: idHoja }, function (resultado) {
+			enviarImpresionHojaConteo(modo, ids, titulo, idHoja, resultado.tomado ? function () {
+				location.reload();
+			} : undefined);
+		});
+		return;
+	}
 	if (enCreacion) {
 		if (!confirm('Solo imprime si vas a contar ahora. Al imprimir, la hoja pasa a En conteo y ya no se pueden añadir ni quitar productos.\n\n¿Vas a hacer el conteo?')) {
 			return;
