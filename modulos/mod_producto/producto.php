@@ -421,6 +421,12 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
     }
  // -------------- Obtenemos de parametros cajas con sus acciones en JS ---------------  //
     $VarJS = $Controler->ObtenerCajasInputParametros($parametros).$OtrosVarJS;
+// Los aplicados abiertos del producto, para el aviso bajo el stock: corrigieron el stock y falta resolver su causa.
+$htmlAplicados = '';
+if (!empty($Producto['idArticulo'])) {
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    $htmlAplicados = htmlAplicadosAbiertos((new ClaseHojasConteo())->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda']));
+}
 ?>
 
 <!DOCTYPE html>
@@ -609,13 +615,9 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
                                    readonly="readonly"
                                    value="<?php echo number_format($Producto['stocks']['stockOn'], 2, '.', ''); ?>"   >
                         </div>
-                        <?php
-                        // Los aplicados abiertos del producto: corrigieron el stock y falta resolver su causa.
-                        if (!empty($Producto['idArticulo'])) {
-                            include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-                            echo '<div class="col-md-12">' . htmlAplicadosAbiertos((new ClaseHojasConteo())->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda'])) . '</div>';
-                        }
-                        ?>
+                        <?php if (!empty($Producto['idArticulo'])) { ?>
+                            <div class="col-md-12"><?php echo $htmlAplicados; ?></div>
+                        <?php } ?>
                     </div>
                 </div>
                 <div class="col-md-6 text-center">

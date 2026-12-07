@@ -112,7 +112,7 @@
 
 <!-- La tarjeta del móvil y la espera de sus imágenes -->
 <template id="tarjetaConteoMovil">
-    <div id="imagenMovilCaja" style="height:200px;text-align:center"><img id="imagenMovil" alt="" style="display:none;max-height:200px;max-width:100%;object-fit:contain"></div>
+    <div id="imagenMovilCaja" class="imagenMovilCaja"><img id="imagenMovil" class="imagenMovil" alt=""></div>
     <h3 id="nombreMovil"></h3>
     <p id="eanMovil" class="text-muted"></p>
     <input type="number" inputmode="decimal" min="0" step="any" id="cantidadMovil" class="form-control input-lg" placeholder="Cantidad contada">

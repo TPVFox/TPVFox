@@ -175,6 +175,32 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
+    public function hojasAbiertas()
+    {
+        // @ Objetivo
+        // Las hojas abiertas de la lista: las que están en creación o en conteo, para seguir con ellas.
+        // @ Devolvemos
+        //      (array) las filas de las hojas, como hojas().
+        //      O el aviso fijo en ['error'], si la base falla.
+        return $this->hojas('WHERE t.estado IN (?, ?)', array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO));
+    }
+
+    public function horaServidor()
+    {
+        // @ Objetivo
+        // La hora del servidor de la base: la que comprueba que la hora de fin de una hoja no sea posterior a este momento.
+        // @ Devolvemos
+        //      (string) la fecha y la hora, 'AAAA-MM-DD HH:MM:SS'.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $filas = $this->consulta('SELECT NOW() AS ahora');
+            $respuesta = (string) $filas['datos'][0]['ahora'];
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
     public function contarHojas($filtro = '', $filtroParams = array())
     {
         // @ Objetivo

@@ -3,7 +3,7 @@
 // La lista de hojas de conteo, como la lista de albaranes de compras: a la izquierda las opciones generales y
 // las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. Con ?ajustes=1, la
 // derecha enseña los aplicados abiertos, con su incidencia y su hoja, paginados; ?hoja=N, los de esa hoja; ?id=N, ese
-// aplicado, que es el enlace del documento «Aplicado» de su incidencia.
+// aplicado, que es el enlace del documento «Aplicado» de su incidencia. Lo que se lee, se lee antes del HTML.
 include_once './../../inicial.php';
 include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include_once './clases/ClaseHojasConteo.php';
@@ -21,7 +21,7 @@ $puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('D
 $puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
-$hojasAbiertas = $CHojas->hojas('WHERE t.estado IN (?, ?)', array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO));
+$hojasAbiertas = $CHojas->hojasAbiertas();
 // Si la base no deja leer las hojas o los aplicados, se enseña el aviso y la lista sale vacía.
 $avisoLectura = '';
 if (isset($hojasAbiertas['error'])) {
@@ -64,6 +64,39 @@ if ($verAjustes) {
         $avisoLectura = $causasDocumentar['error'];
         $causasDocumentar = array();
     }
+    // Los «qué pasó» predefinidos para documentar
+    $quePasoDocumentar = array();
+    if ($puedeDocumentarAplicado) {
+        $configuracionDocumentar = $CHojas->configuracionConteo();
+        $quePasoDocumentar = $configuracionDocumentar['que_paso'];
+    }
+    // El enlace de un aplicado que ya no está abierto: se dice qué pasó con él. El albarán y qué pasó quedan en su
+    // incidencia: se enlaza, si la tiene
+    $avisoAplicadoPedido = '';
+    if ($idAplicadoPedido > 0 && count($Productos) === 1 && $Productos[0]['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
+        $cerrado = $Productos[0];
+        $Productos = array();
+        $estadoCerrado = mb_strtolower((string) $cerrado['estado']);
+        $enlaceIncidencia = '';
+        if ($cerrado['numIncidencia'] !== null) {
+            $enlaceIncidencia = ' <a href="../mod_incidencias/incidencia.php?id=' . (int) $cerrado['numIncidencia'] . '">Ver su incidencia nº ' . (int) $cerrado['numIncidencia'] . '</a> ·';
+        }
+        $avisoAplicadoPedido = $CHojas->montarAdvertencia('info', 'Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.' . $enlaceIncidencia
+            . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
+    } elseif ($avisoLectura === '' && $idAplicadoPedido > 0 && count($Productos) === 0) {
+        $avisoAplicadoPedido = $CHojas->montarAdvertencia('info', 'No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
+    }
+    // De cada aplicado, el albarán temporal sin guardar que lo documenta: se dice cuál y se enlaza; no se marca ni se
+    // anula, lo que documenta es guardar ese albarán. Si no se puede leer, el aviso en su fila, y no se marca ni se anula
+    foreach ($Productos as $i => $producto) {
+        $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
+        $Productos[$i]['avisoTemporal'] = '';
+        if (isset($enTemporal['error'])) {
+            $Productos[$i]['avisoTemporal'] = $enTemporal['error'];
+        }
+        $Productos[$i]['enTemporal'] = $enTemporal;
+        $Productos[$i]['abierto'] = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+    }
     // =================================================== //
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
@@ -98,6 +131,11 @@ if ($verAjustes) {
         $avisoLectura = $hojas['error'];
         $hojas = array();
     }
+    // Los días y productos del reconteo, de la configuración: la ventana sale con ellos
+    $configuracionReconteo = array();
+    if ($puedeCrearHoja) {
+        $configuracionReconteo = $CHojas->configuracionConteo();
+    }
     // =================================================== //
 }
 ?>
@@ -105,7 +143,8 @@ if ($verAjustes) {
 <html>
 
 <head>
-    <?php include './../../head.php'; ?>
+    <?php include $URLCom . '/head.php'; ?>
+    <link rel="stylesheet" href="<?php echo $HostNombre; ?>/modulos/mod_producto/css/mod_producto.css?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/css/mod_producto.css'); ?>">
     <script>
         // Declaramos variables globales
         var checkID = [];
@@ -113,7 +152,7 @@ if ($verAjustes) {
     <!-- Cargamos fuciones de modulo. -->
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_producto/js/AccionesDirectas.js?v=<?php echo filemtime($URLCom . '/modulos/mod_producto/js/AccionesDirectas.js'); ?>"></script>
-    <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
+    <script src="<?php echo $HostNombre; ?>/controllers/global.js?v=<?php echo filemtime($URLCom . '/controllers/global.js'); ?>"></script>
 </head>
 
 <body>
@@ -142,7 +181,6 @@ if ($verAjustes) {
                 // Reconteo: sin hojas marcadas, las diferencias de los últimos días; con hojas, sus
                 // diferencias o las hojas enteras. La ventana sale con los días y productos de la configuración
                 if ($puedeCrearHoja) {
-                    $configuracionReconteo = $CHojas->configuracionConteo();
                     echo '<script>var reconteoHojaConteo = {dias: ' . (int) $configuracionReconteo['reconteo_dias']
                         . ', productos: ' . (int) $configuracionReconteo['reconteo_productos'] . '};</script>';
                     echo '<button class="btn btn-default" onclick="reconteoHojasConteo()">Reconteo</button>';
@@ -176,7 +214,7 @@ if ($verAjustes) {
                         foreach ($hojasAbiertas as $abierta) {
                             // Para seguir con ella: se abre para editar, y la hoja decide ver o editar con el permiso
                             $url = 'hojaConteo.php?id=' . (int) $abierta['id'] . '&accion=editar';
-                            $tdl = '<td style="cursor:pointer" onclick="redireccionA(' . "'" . $url . "'" . ')">';
+                            $tdl = '<td class="opcionSinEnlace" onclick="redireccionA(' . "'" . $url . "'" . ')">';
                         ?>
                             <tr class="hojaAbierta">
                                 <?php
@@ -203,26 +241,12 @@ if ($verAjustes) {
                 <?php if ($idHojaPedida > 0) { ?>
                     <p><a href="ListaArticulosRegularizacion.php?ajustes=1">Ver todos los aplicados abiertos</a></p>
                 <?php } ?>
-                <?php
-                // El enlace de un aplicado que ya no está abierto: se dice qué pasó con él
-                if ($idAplicadoPedido > 0 && count($Productos) === 1 && $Productos[0]['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
-                    $cerrado = $Productos[0];
-                    $Productos = array();
-                    $estadoCerrado = $cerrado['estado'] === K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO ? 'documentado' : mb_strtolower((string) $cerrado['estado']);
-                    // El albarán y qué pasó quedan en su incidencia: se enlaza, si la tiene
-                    echo $CHojas->montarAdvertencia('info', 'Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.'
-                        . ($cerrado['numIncidencia'] !== null ? ' <a href="../mod_incidencias/incidencia.php?id=' . (int) $cerrado['numIncidencia'] . '">Ver su incidencia nº ' . (int) $cerrado['numIncidencia'] . '</a> ·' : '')
-                        . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
-                } elseif ($avisoLectura === '' && $idAplicadoPedido > 0 && count($Productos) === 0) {
-                    echo $CHojas->montarAdvertencia('info', 'No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
-                }
-                ?>
+                <?php echo $avisoAplicadoPedido; ?>
                 <div>
                     <?php if ($puedeDocumentarAplicado) { ?>
                         <!-- Documentar los marcados: el albarán Especial de la causa, con la fecha del conteo -->
                         <p>Marca los aplicados en la tabla y documenta aquí.</p>
-                        <div class="form-inline" style="margin-bottom:8px">
-                            <?php $quePasoDocumentar = (new ClaseHojasConteo())->configuracionConteo()['que_paso']; ?>
+                        <div class="form-inline formDocumentarAplicados">
                             <?php if (count($quePasoDocumentar) > 0) { ?>
                                 <div class="form-group">
                                     <label for="quePasoDocumentar">Qué pasó</label>
@@ -246,7 +270,7 @@ if ($verAjustes) {
                                 <label for="textoDocumentar"><?php echo count($quePasoDocumentar) > 0 ? 'Comentario' : 'Qué pasó'; ?></label>
                                 <input type="text" id="textoDocumentar" class="form-control" size="40" placeholder="<?php echo count($quePasoDocumentar) > 0 ? 'Obligatorio con «Otro»' : 'Escribe qué pasó'; ?>">
                             </div>
-                            <button type="button" class="btn btn-primary" style="margin-top:10px" onclick="documentarAplicados()">Documentar los marcados</button>
+                            <button type="button" class="btn btn-primary botonDocumentarAplicados" onclick="documentarAplicados()">Documentar los marcados</button>
                             <?php if (count($quePasoDocumentar) > 0) { ?>
                                 <script>$(document).ready(function () { elegirQuePaso(); });</script>
                             <?php } ?>
@@ -277,15 +301,9 @@ if ($verAjustes) {
                         </thead>
                         <?php
                         foreach ($Productos as $producto) {
-                            // Un aplicado documentado en un albarán temporal sin guardar: se dice cuál y se enlaza; no se
-                            // marca ni se anula, lo que documenta es guardar ese albarán
-                            // Si no se puede leer, el aviso en su fila, y no se marca ni se anula
-                            $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
-                            $avisoTemporal = '';
-                            if (isset($enTemporal['error'])) {
-                                $avisoTemporal = $enTemporal['error'];
-                            }
-                            $abierto = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+                            $enTemporal = $producto['enTemporal'];
+                            $avisoTemporal = $producto['avisoTemporal'];
+                            $abierto = $producto['abierto'];
                         ?>
                             <tr>
                                 <td><?php if ($puedeDocumentarAplicado && $abierto) { ?>
@@ -405,7 +423,7 @@ if ($verAjustes) {
                                     <?php
                                     echo '<td>' . htmlspecialchars((string) $hoja['estado']);
                                     if ((int) $hoja['productos'] > 0) {
-                                        echo ' <a title="Imprimir hoja" style="cursor:pointer" class="glyphicon glyphicon-print"'
+                                        echo ' <a title="Imprimir hoja" class="glyphicon glyphicon-print opcionSinEnlace"'
                                             . " onclick=\"imprimirHojaConteo('ciega', '" . htmlspecialchars((string) $hoja['idsArticulos']) . "', 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ', '
                                             . ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION ? 'true' : 'false') . ', '
                                             . ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO && $puedeContarHoja ? 'true' : 'false') . ")\"></a>";
@@ -422,8 +440,9 @@ if ($verAjustes) {
             <?php } ?>
         </div>
     </div>
-    <?php // Incluimos paginas modales, y los avisos y las ventanas de las hojas
-    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    <?php // Incluimos paginas modales, y los avisos y las ventanas de las hojas ?>
+    <script src="<?php echo $HostNombre; ?>/plugins/modal/func_modal.js?v=<?php echo filemtime($URLCom . '/plugins/modal/func_modal.js'); ?>"></script>
+    <?php
     include $URLCom . '/plugins/modal/ventanaModal.php';
     include $URLCom . '/modulos/mod_producto/template/view_avisosHojaConteo.php';
     ?>

@@ -2334,6 +2334,31 @@ function cancelarGestoConteoMovil() {
 	}
 }
 
+function tocarTarjetaConteoMovil(evento) {
+	// @ Objetivo: el dedo toca la tarjeta: empieza el gesto donde toca
+	empezarGestoConteoMovil(evento.changedTouches[0].clientX, evento.changedTouches[0].clientY, evento.target);
+}
+
+function arrastrarTarjetaConteoMovil(evento) {
+	// @ Objetivo: el dedo se mueve sobre la tarjeta
+	moverGestoConteoMovil(evento.changedTouches[0].clientX, evento.changedTouches[0].clientY);
+}
+
+function soltarTarjetaConteoMovil(evento) {
+	// @ Objetivo: el dedo deja la tarjeta: el gesto se mide de un extremo a otro
+	soltarGestoConteoMovil(evento.changedTouches[0].clientX, evento.changedTouches[0].clientY);
+}
+
+function iniciarGestosConteoMovil() {
+	// @ Objetivo: los oyentes del arrastre de la tarjeta, al entrar en la página. La tarjeta sigue al dedo y ningún gesto guarda
+	console.log('Conteo móvil: se ponen los gestos de la tarjeta');
+	var tarjeta = document.getElementById('tarjetaMovil');
+	tarjeta.addEventListener('touchstart', tocarTarjetaConteoMovil);
+	tarjeta.addEventListener('touchmove', arrastrarTarjetaConteoMovil);
+	tarjeta.addEventListener('touchend', soltarTarjetaConteoMovil);
+	tarjeta.addEventListener('touchcancel', cancelarGestoConteoMovil);
+}
+
 function entrarTarjetaConteoMovil() {
 	// @ Objetivo: la tarjeta nueva entra por el lado contrario al de la salida
 	var lado = gestoConteoMovil.entra;

@@ -1,0 +1,55 @@
+/* Los estilos de las pantallas de mod_producto que solo usa este módulo */
+
+/* Hoja de conteo con tarjetas, desde el móvil */
+.etiquetaGestoMovil {
+    height: 1.5em;
+}
+
+/* La página solo se desplaza en vertical: el arrastre horizontal es el gesto de la tarjeta */
+.tarjetaMovil {
+    touch-action: pan-y;
+}
+
+.imagenMovilCaja {
+    height: 200px;
+    text-align: center;
+}
+
+.imagenMovil {
+    display: none;
+    max-height: 200px;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+/* Configuración de las hojas de conteo: las filas de los «qué pasó» predefinidos */
+.filaQuePaso {
+    margin-top: 4px;
+}
+
+/* Hoja de conteo */
+/* Una opción de un desplegable que no lleva a otra página: se pulsa */
+.opcionSinEnlace {
+    cursor: pointer;
+}
+
+.bloqueHojaConteo {
+    margin-top: 15px;
+}
+
+.etiquetaSoloActivos {
+    font-weight: normal;
+}
+
+.idProveedorHojaConteo {
+    padding-right: 0;
+}
+
+/* Lista de hojas de conteo: documentar los aplicados marcados */
+.formDocumentarAplicados {
+    margin-bottom: 8px;
+}
+
+.botonDocumentarAplicados {
+    margin-top: 10px;
+}
