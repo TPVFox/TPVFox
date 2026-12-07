@@ -247,10 +247,17 @@ class ClaseHojasConteo extends TFModelo
                     $mensaje = $texto;
                     $resuelta = '0';
                 }
-                $incidencias = new ClaseIncidencia(parent::getDbo());
-                $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
-                if (isset($paso['error'])) {
-                    return false;
+                if (!$entero && !$porCaducidad) {
+                    // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto (TQB/CC-2026-051)
+                    if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
+                        return false;
+                    }
+                } else {
+                    $incidencias = new ClaseIncidencia(parent::getDbo());
+                    $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                    if (isset($paso['error'])) {
+                        return false;
+                    }
                 }
             }
             return array('ok' => true);
@@ -1697,17 +1704,18 @@ class ClaseHojasConteo extends TFModelo
         return $this->anotarEnIncidencia($hoja['idIncidencia'] ?? null, $mensaje, $idUsuario);
     }
 
-    private function anotarEnIncidencia($numero, $mensaje, $idUsuario)
+    private function anotarEnIncidencia($numero, $mensaje, $idUsuario, $origen = 'mod_producto', $datos = '{}')
     {
         // @ Objetivo
         // Un paso en una incidencia, si la hay, que conserva su estado y su responsable: cuenta un hecho, no la mueve.
+        // $origen y $datos, los de un documento que el paso lleva (sin usuarioSelec, para no cambiar el responsable).
         if (empty($numero)) {
             return true;
         }
         $fila = $this->consulta('SELECT estado FROM modulo_incidenciat WHERE id = ?', array((int) $numero));
         $estado = empty($fila['datos']) ? false : array_search($fila['datos'][0]['estado'], ClaseIncidencia::ESTADOS, true);
         $incidencias = new ClaseIncidencia(parent::getDbo());
-        $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $estado === false ? '0' : (string) $estado, (int) $numero, false, (int) $idUsuario);
+        $paso = $incidencias->addIncidencia($origen, $datos, $mensaje, $estado === false ? '0' : (string) $estado, (int) $numero, false, (int) $idUsuario);
         return !isset($paso['error']);
     }
 
@@ -2053,11 +2061,10 @@ class ClaseHojasConteo extends TFModelo
     private function anadirPedidoALaIncidencia($numero, $idPedido, $idUsuario)
     {
         // @ Objetivo
-        // Añadir el pedido, como documento, a una incidencia que ya existe, por el punto único de alta.
-        $incidencias = new ClaseIncidencia(parent::getDbo());
+        // Añadir el pedido, como documento, a una incidencia que ya existe, por el punto único de alta. Sin cambiar su
+        // estado ni su responsable (TQB/CC-2026-051).
         $datos = json_encode(array('vista' => 'pedido', 'idReal' => (string) (int) $idPedido));
-        $anotada = $incidencias->addIncidencia('mod_compras', $datos, 'Pedido nº ' . (int) $idPedido, '0', (int) $numero, false, (int) $idUsuario);
-        return !isset($anotada['error']);
+        return $this->anotarEnIncidencia($numero, 'Pedido nº ' . (int) $idPedido, $idUsuario, 'mod_compras', $datos);
     }
 
     public function guardarMotivo($id, $motivo, $idUsuario)
