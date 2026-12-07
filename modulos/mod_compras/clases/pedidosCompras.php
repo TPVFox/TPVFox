@@ -827,9 +827,13 @@ class PedidosCompras extends ClaseCompras
     {
         // @ Objetivo
         // Enlazar la hoja de conteo del pedido en preparación con el pedido guardado. El pedido ya está guardado: si
-        // el enlace falla, se sigue sin él.
+        // el enlace falla, se sigue sin él; el fallo, con excepción o sin ella, queda en el registro.
         try {
-            (new ClaseHojasConteo())->enlazarConPedido($idTemporal, $idPedido, $idUsuario);
+            $enlace = (new ClaseHojasConteo())->enlazarConPedido($idTemporal, $idPedido, $idUsuario);
+            if (empty($enlace['ok'])) {
+                $motivo = isset($enlace['motivo']) ? $enlace['motivo'] : 'sin motivo';
+                error_log('No se enlazó la hoja de conteo con el pedido ' . $idPedido . ': ' . $motivo);
+            }
         } catch (Exception $e) {
             error_log('No se enlazó la hoja de conteo con el pedido ' . $idPedido . ': ' . $e->getMessage());
         }
