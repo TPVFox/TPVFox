@@ -498,7 +498,7 @@ switch ($pulsado) {
                 $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
                 break;
             case 'empezarHojaConteo':
-                // Desde la hoja, «Iniciar conteo»; sin desde, imprimir desde la lista (TQB/CC-2026-053)
+                // Desde la hoja, «Iniciar conteo»; sin desde, imprimir desde la lista
                 $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja, isset($_POST['desde']) ? (string) $_POST['desde'] : '');
                 break;
             case 'reimprimirHojaConteo':

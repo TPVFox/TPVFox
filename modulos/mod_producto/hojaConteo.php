@@ -2,10 +2,10 @@
 // @ Objetivo
 // La hoja de conteo, como un albarán: se abre para ver o para editar (?id=&accion=ver|editar; sin accion, ver).
 // Se edita en creación con Crear y en conteo con Contar; si no, se ve. Una hoja en conteo se abre para contar
-// también con ver, con Contar (TQB/CC-2026-053). Al editar, según su estado:
+// también con ver, con Contar. Al editar, según su estado:
 //   En creación -> se añaden productos de uno en uno con la fila de entrada, o en bloque por identificadores,
 //                  familia o proveedor; se quitan con la papelera. El conteo empieza con «Iniciar conteo» o con
-//                  tarjetas; aquí no se imprime (TQB/CC-2026-053).
+//                  tarjetas; aquí no se imprime.
 //   En conteo   -> se pone lo contado de cada producto («No queda» es 0) y la hora de fin; Guardar y
 //                  «Dar por terminada». Se imprime; sin nada contado, imprimir vuelve a tomar el inicio.
 // Contada o anulada, solo se ve. En creación, en conteo o contada, se puede anular.
@@ -33,7 +33,7 @@ $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::
     && !$CHojas->tieneAplicados((int) $hoja['id']);
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
 $accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
-// Una hoja en conteo se abre siempre para contar, a quien puede contar (TQB/CC-2026-053)
+// Una hoja en conteo se abre siempre para contar, a quien puede contar
 if ($enConteo && $puedeContar) {
     $accion = 'editar';
 }
@@ -74,7 +74,7 @@ foreach ($productos as $producto) {
 $quedaPorAplicar = false;
 $aplicadosAbiertosHoja = 0;
 foreach ($productos as $producto) {
-    // Un conteo cuyo aplicado se anuló entero se puede volver a aplicar (TQB/CC-2026-045)
+    // Un conteo cuyo aplicado se anuló entero se puede volver a aplicar
     if (((int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO)
         && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
         && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) {
@@ -130,7 +130,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                     <?php if (!$enCreacion && count($productos) > 0) { ?>
                         <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>
-                        <?php // Un botón que imprime ciega, para contar; «Con el stock», en su desplegable (TQB/CC-2026-042). En conteo, con Contar, imprimir vuelve a tomar el inicio si no hay nada contado (TQB/CC-2026-053) ?>
+                        <?php // Un botón que imprime ciega, para contar; «Con el stock», en su desplegable. En conteo, con Contar, imprimir vuelve a tomar el inicio si no hay nada contado ?>
                         <?php $argsImprimir = "idsProductosHojaConteo, 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ', false, ' . ($enConteo && $puedeContar ? 'true' : 'false'); ?>
                         <div class="btn-group">
                             <button type="button" class="btn btn-default" onclick="imprimirHojaConteo('ciega', <?php echo $argsImprimir; ?>)">Imprimir</button>
@@ -153,7 +153,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php if ($anulable && $puedeAnular) { ?>
                         <button type="button" class="btn btn-danger" onclick="anularHojaConteo(<?php echo (int) $hoja['id']; ?>)">Anular</button>
                     <?php } ?>
-                    <?php // Una hoja anulada vuelve a su estado con una razón, que reabre su incidencia (TQB/CC-2026-044) ?>
+                    <?php // Una hoja anulada vuelve a su estado con una razón, que reabre su incidencia ?>
                     <?php if ($hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_ANULADA && $puedeAnular) { ?>
                         <button type="button" class="btn btn-default" onclick="deshacerAnulacionHojaConteo(<?php echo (int) $hoja['id']; ?>)">Deshacer la anulación</button>
                     <?php } ?>
@@ -379,7 +379,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                                             }
                                             ?>
                                         <?php } ?>
-                                        <?php // Sin aplicado, o con el último anulado entero, se puede aplicar (TQB/CC-2026-045) ?>
+                                        <?php // Sin aplicado, o con el último anulado entero, se puede aplicar ?>
                                         <?php if ($aplicar && ((int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO)
                                             && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
                                             && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005) { ?>

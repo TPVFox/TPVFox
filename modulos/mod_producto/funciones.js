@@ -1661,7 +1661,7 @@ function ponerAhoraHojaConteo() {
 }
 
 function deshacerAnulacionHojaConteo(idHoja) {
-	// @ Objetivo: deshacer la anulación de la hoja (TQB/CC-2026-044): pide la razón, obligatoria, que reabre su incidencia;
+	// @ Objetivo: deshacer la anulación de la hoja: pide la razón, obligatoria, que reabre su incidencia;
 	// la hoja vuelve al estado en que estaba y se recarga
 	var razon = prompt('¿Por qué se deshace la anulación? La razón queda en la incidencia de la hoja.');
 	if (razon === null) {
@@ -1678,7 +1678,7 @@ function deshacerAnulacionHojaConteo(idHoja) {
 }
 
 function reconteoHojasConteo() {
-	// @ Objetivo: «Reconteo» de la lista de hojas (TQB/CC-2026-043): una ventana que dice qué se va a recontar.
+	// @ Objetivo: «Reconteo» de la lista de hojas: una ventana que dice qué se va a recontar.
 	// Sin hojas marcadas, las diferencias de los últimos días, hasta unos productos, con los valores de la
 	// configuración del local (reconteoHojaConteo); con hojas marcadas, elegir entre sus diferencias y las hojas enteras.
 	var hojas = leerChecked('check_hoja').map(function (marcada) { return marcada.value; }).join(',');
@@ -1749,7 +1749,7 @@ function verConteosMayor() {
 }
 
 function iniciarConteoHojaConteo(idHoja) {
-	// @ Objetivo: «Iniciar conteo» de una hoja en creación (TQB/CC-2026-053): con el visto bueno, guarda la hora y el
+	// @ Objetivo: «Iniciar conteo» de una hoja en creación: con el visto bueno, guarda la hora y el
 	// stock de cada producto, pasa la hoja a conteo y la abre para poner lo contado.
 	if (!confirm('Al iniciar el conteo se guardan la hora y el stock de cada producto, y ya no se pueden añadir ni quitar productos.\n\n'
 		+ 'Imprime la hoja o usa tarjetas para contar: si cuentas sin ellas, se compara con el stock de este momento.\n\n¿Iniciar el conteo?')) {
@@ -1767,7 +1767,7 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 	// Desde la lista, una hoja en creación (enCreacion) se imprime para contarla ya: con el visto bueno, primero se
 	// empieza el conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
 	// Desde la hoja en conteo (enConteo), primero se pide volver a tomar el inicio, que solo se hace sin nada contado;
-	// si se tomó, al tener el PDF se recarga con el stock nuevo (TQB/CC-2026-053).
+	// si se tomó, al tener el PDF se recarga con el stock nuevo.
 	if (enConteo) {
 		peticionHojaConteo({ pulsado: 'reimprimirHojaConteo', id: idHoja }, function (resultado) {
 			enviarImpresionHojaConteo(modo, ids, titulo, idHoja, resultado.tomado ? function () {
@@ -2172,7 +2172,7 @@ function deslizarConteoMovil(desplazamiento) {
 	}
 }
 
-// El movimiento del gesto (TQB/CC-2026-035) es una capa sobre lo anterior: ocupado = hay un gesto saliendo o una
+// El movimiento del gesto es una capa sobre lo anterior: ocupado = hay un gesto saliendo o una
 // tarjeta entrando; entra = el lado por el que entrará la tarjeta nueva
 var gestoConteoMovil = { activo: false, ocupado: false, x0: 0, y0: 0, entra: 0, numero: 0 };
 
