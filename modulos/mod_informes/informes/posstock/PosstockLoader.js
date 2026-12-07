@@ -217,10 +217,10 @@ function _posstockRenderLote(filas, periodo, offset) {
                 $("#posstockSpinner").hide();
                 _posstockResetAgruparProv();
                 if (filas.length > 0) {
-                    $("#posstockBtnExportar, #posstockBtnColumnasCsv, #posstockBtnImprimir, #posstockBtnConteo").show();
+                    $("#posstockBtnExportar, #posstockBtnColumnasCsv, #posstockBtnImprimir, #posstockBtnConteo, #posstockBtnPedido").show();
                     _posstockIniciarFiltroBadges();
                 } else {
-                    $("#posstockBtnExportar, #posstockBtnColumnasCsv, #posstockBtnImprimir, #posstockBtnConteo").hide();
+                    $("#posstockBtnExportar, #posstockBtnColumnasCsv, #posstockBtnImprimir, #posstockBtnConteo, #posstockBtnPedido").hide();
                 }
             }
         },

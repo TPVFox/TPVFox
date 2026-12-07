@@ -73,6 +73,11 @@ switch ($pulsado) {
         include $URLCom . '/modulos/mod_compras/tareas/repetirPedido.php';
         break;
 
+    case 'pedidoAbiertoProveedor':
+    case 'pedidoDesdePosstock':
+        include $URLCom . '/modulos/mod_compras/tareas/pedidoDesdePosstock.php';
+        break;
+
     case 'addAlbaranTemporal':
         include_once  $URLCom . '/modulos/mod_compras/tareas/addAlbaranTemporal.php';
         break;

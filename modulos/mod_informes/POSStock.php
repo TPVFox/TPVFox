@@ -167,6 +167,14 @@ foreach ($tiposParaChks as $ti) {
                             onclick="crearHojaConteoPosstock()">
                             <i class="glyphicon glyphicon-list-alt"></i> Crear hoja de conteo
                         </button>
+                        <?php if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) == 1) { ?>
+                            <button id="posstockBtnPedido" type="button"
+                                class="btn btn-default btn-sm" style="display:none;"
+                                title="Lleva las filas marcadas del punto de pedido al pedido del proveedor elegido"
+                                onclick="hacerPedidoPosstock()">
+                                <i class="glyphicon glyphicon-shopping-cart"></i> Hacer pedido
+                            </button>
+                        <?php } ?>
                     </div>
                 </div>
             </div>

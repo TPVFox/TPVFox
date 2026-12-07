@@ -1083,6 +1083,73 @@ function productosParaRepetirPedido($lineas, $idProveedor, $BDTpv)
     return $respuesta;
 }
 
+function pedidoAbiertoDelProveedor($CPed, $idProveedor)
+{
+    // @ Objetivo:
+    // El pedido abierto de un proveedor, al que se añade lo que llega del punto de pedido de POSStock
+    // (TQT/CC-2026-014): su temporal más reciente o, si no tiene, su pedido de hoy en estado Guardado. Un pedido
+    // «Sin Guardar» ya tiene su temporal; uno facturado o de otro día no está abierto.
+    // @ Parametros:
+    //  $CPed -> (PedidosCompras) La clase de los pedidos.
+    //  $idProveedor -> (int) El proveedor.
+    // @ Devolvemos:
+    //  (array) Vacío si no hay pedido abierto; si lo hay, 'abierto' ('temporal' o 'pedido'), 'datos' (su fila),
+    //  'numero' (el del temporal o el del pedido) y 'productos', sus líneas como las lleva el temporal. Con
+    //  error de la base, 'error'.
+    $temporal = $CPed->SelectUnResult('pedprotemporales', 'idProveedor=' . intval($idProveedor) . ' ORDER BY id DESC LIMIT 1');
+    if (isset($temporal['error'])) {
+        return $temporal;
+    }
+    if (isset($temporal['id'])) {
+        $productos = json_decode((string) $temporal['Productos'], true);
+        return array('abierto' => 'temporal', 'datos' => $temporal, 'numero' => $temporal['id'], 'productos' => is_array($productos) ? $productos : array());
+    }
+    $pedido = $CPed->SelectUnResult('pedprot', 'idProveedor=' . intval($idProveedor) . ' AND estado="Guardado" AND DATE(Fecha)=CURDATE() ORDER BY id DESC LIMIT 1');
+    if (isset($pedido['error'])) {
+        return $pedido;
+    }
+    if (isset($pedido['id'])) {
+        $lineas = $CPed->ProductosPedido($pedido['id']);
+        if (isset($lineas['error'])) {
+            return $lineas;
+        }
+        return array('abierto' => 'pedido', 'datos' => $pedido, 'numero' => $pedido['Numpedpro'], 'productos' => modificarArrayProductos($lineas));
+    }
+    return array();
+}
+
+function anadirLineasNuevasAlPedido($productos, $nuevos)
+{
+    // @ Objetivo:
+    // Las líneas de un pedido abierto sin tocar —ni cantidad, ni estado, ni orden— y detrás los productos nuevos
+    // que no tiene, numerados a continuación (TQT/CC-2026-014). Un producto que ya está, activo o tachado, no se
+    // añade otra vez.
+    // @ Parametros:
+    //  $productos -> (array) Las líneas del pedido abierto, como las lleva el temporal.
+    //  $nuevos -> (array) Las líneas que llegan, de productosParaRepetirPedido().
+    // @ Devolvemos:
+    //  (array) 'productos', las líneas resultantes; 'anadidos' y 'yaEstaban', los nombres de los que llegaron.
+    $respuesta = array('productos' => array_values($productos), 'anadidos' => array(), 'yaEstaban' => array());
+    $enPedido = array();
+    $nfila = 0;
+    foreach ($productos as $producto) {
+        $enPedido[(string) $producto['idArticulo']] = true;
+        $nfila = max($nfila, intval($producto['nfila'] ?? 0));
+    }
+    foreach ($nuevos as $nuevo) {
+        if (isset($enPedido[(string) $nuevo['idArticulo']])) {
+            $respuesta['yaEstaban'][] = $nuevo['cdetalle'];
+            continue;
+        }
+        $nfila++;
+        $nuevo['nfila'] = $nfila;
+        $respuesta['productos'][] = $nuevo;
+        $respuesta['anadidos'][] = $nuevo['cdetalle'];
+        $enPedido[(string) $nuevo['idArticulo']] = true;
+    }
+    return $respuesta;
+}
+
 function modalSelectEstadoPedidos()
 {
     // @Objetivo:

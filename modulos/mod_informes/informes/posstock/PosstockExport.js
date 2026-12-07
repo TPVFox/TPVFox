@@ -222,13 +222,138 @@ function crearHojaConteoPosstock() {
     });
 }
 
+// ── Hacer el pedido desde el punto de pedido ─────────────────────────────────
+//
+// Con un solo proveedor en el filtro, lleva las filas del punto de pedido a su pedido en compras
+// (TQT/CC-2026-014). Primero pregunta a compras por el pedido abierto del proveedor: si lo hay y no se ha
+// visto, marca sus productos en las casillas y espera a que se termine de marcar. Después envía lo marcado
+// —o, sin nada marcado y si se acepta, las críticas y altas de las que el proveedor es el principal— y abre
+// el pedido. Compras añade solo lo que el pedido no tiene; POSStock nunca lo guarda.
+
+function _posstockCasillasPedido() {
+    return Array.from(document.querySelectorAll("#posstockTablaWrap .posstockPedir"));
+}
+
+function _posstockLineaPedido(casilla) {
+    return {
+        idArticulo: parseInt(casilla.getAttribute("data-idarticulo"), 10),
+        unidades:   parseFloat(casilla.getAttribute("data-cantidad")) || 0,
+    };
+}
+
+function _posstockCriticasYAltas() {
+    return _posstockCasillasPedido().filter(function (casilla) {
+        var severidad = casilla.getAttribute("data-severidad");
+        return (severidad === "CRITICA" || severidad === "ALTA") && casilla.getAttribute("data-principal") === "1";
+    });
+}
+
+function _posstockTextoDeAviso(aviso) {
+    return $("<div>").html(String(aviso)).text().trim();
+}
+
+function hacerPedidoPosstock() {
+    var proveedores = window.posstockProveedoresIncluir || [];
+    if (proveedores.length !== 1) {
+        alert("Para hacer el pedido, elige un solo proveedor en el filtro de proveedores.");
+        return;
+    }
+    var idProveedor = proveedores[0].id;
+    console.log("POSStock: hacer pedido del proveedor " + idProveedor + ", busco su pedido abierto");
+    $.ajax({
+        url:  "../mod_compras/tareas.php",
+        type: "POST",
+        data: { pulsado: "pedidoAbiertoProveedor", idProveedor: idProveedor },
+        success: function (response) {
+            var resultado = JSON.parse(response);
+            if (resultado.error) {
+                alert(_posstockTextoDeAviso(resultado.error));
+                return;
+            }
+            var visto = idProveedor + ":" + resultado.numero;
+            if (resultado.abierto && window._posstockPedidoComprobado !== visto) {
+                // Sus productos, marcados: se termina de marcar y se pulsa otra vez
+                var enPedido = (resultado.idsArticulos || []).map(String);
+                _posstockCasillasPedido().forEach(function (casilla) {
+                    if (enPedido.indexOf(casilla.getAttribute("data-idarticulo")) !== -1) {
+                        casilla.checked = true;
+                    }
+                });
+                window._posstockPedidoComprobado = visto;
+                console.log("POSStock: pedido abierto nº " + resultado.numero + " con " + enPedido.length + " productos");
+                alert("El pedido nº " + resultado.numero + " de este proveedor ya lleva los productos marcados. "
+                    + "Marca los que faltan y pulsa otra vez «Hacer pedido».");
+                return;
+            }
+            _posstockEnviarPedido(idProveedor);
+        },
+        error: function () {
+            alert("Error de comunicación al buscar el pedido del proveedor.");
+        },
+    });
+}
+
+function _posstockEnviarPedido(idProveedor) {
+    var marcadas = _posstockCasillasPedido().filter(function (casilla) { return casilla.checked; });
+    var casillas;
+    if (marcadas.length === 0) {
+        if (!confirm("¿Quieres añadir todas las críticas y altas?")) {
+            return;
+        }
+        casillas = _posstockCriticasYAltas();
+    } else {
+        casillas = marcadas;
+        if (confirm("¿Añadir también las críticas y altas de las que este proveedor es el principal?")) {
+            _posstockCriticasYAltas().forEach(function (casilla) {
+                if (casillas.indexOf(casilla) === -1) {
+                    casillas.push(casilla);
+                }
+            });
+        }
+    }
+    if (casillas.length === 0) {
+        alert("No hay productos para el pedido.");
+        return;
+    }
+    var lineas = casillas.map(_posstockLineaPedido);
+    console.log("POSStock: envío " + lineas.length + " productos al pedido del proveedor " + idProveedor);
+    $.ajax({
+        url:  "../mod_compras/tareas.php",
+        type: "POST",
+        data: { pulsado: "pedidoDesdePosstock", idProveedor: idProveedor, lineas: JSON.stringify(lineas) },
+        success: function (response) {
+            var resultado = JSON.parse(response);
+            if (resultado.error) {
+                alert(_posstockTextoDeAviso(resultado.error));
+                return;
+            }
+            window._posstockPedidoComprobado = undefined;
+            var aviso = "Añadidos al pedido: " + ((resultado.anadidos || []).join(", ") || "ninguno") + ".";
+            if ((resultado.yaEstaban || []).length) {
+                aviso += "\nYa estaban, sin cambiar: " + resultado.yaEstaban.join(", ") + ".";
+            }
+            if ((resultado.bajas || []).length) {
+                aviso += "\nDe baja, añadidos tachados: " + resultado.bajas.join(", ") + ".";
+            }
+            aviso += "\nSi tenías el pedido abierto en otra pestaña, ciérrala sin tocarlo: se abre de nuevo con lo añadido.";
+            alert(aviso);
+            window.open("../mod_compras/" + resultado.url, "_blank");
+        },
+        error: function () {
+            alert("Error de comunicación al hacer el pedido.");
+        },
+    });
+}
+
 window.exportarPOSStockCSV              = exportarPOSStockCSV;
 window.imprimirPOSStockPDF              = imprimirPOSStockPDF;
 window.crearHojaConteoPosstock          = crearHojaConteoPosstock;
+window.hacerPedidoPosstock              = hacerPedidoPosstock;
 
 export {
     _posstockGetArticulosFiltrados,
     exportarPOSStockCSV,
     imprimirPOSStockPDF,
     crearHojaConteoPosstock,
+    hacerPedidoPosstock,
 };

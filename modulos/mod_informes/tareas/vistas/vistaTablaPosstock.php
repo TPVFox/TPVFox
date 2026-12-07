@@ -55,6 +55,7 @@ function renderTablaPosstock(array $filas, array $cfg): string
         $detalle          = '';
         $tipoLabel        = '';
         $posibleCausaHtml = null;   // null = usar htmlspecialchars($f['posible_causa']); set HTML directamente para tipos enriquecidos
+        $casillaPedido = '';        // La casilla para llevar la fila al pedido (TQT/CC-2026-014), solo en el punto de pedido
         $tipo             = $f['tipo'] ?? '';
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -1452,6 +1453,13 @@ function renderTablaPosstock(array $filas, array $cfg): string
                 $badgeC6Exc = ' <span class="label label-default" title="' . htmlspecialchars('Días de venta excepcional; cuentan como un día normal alto. ' . implode('; ', $recortes)) . '">Venta exc.</span>';
             }
 
+            // La casilla para llevar la fila al pedido del proveedor, con su cantidad recomendada (TQT/CC-2026-014)
+            if ($tipo === 'Punto de Pedido' && !empty($cfg['puede_pedir'])) {
+                $casillaPedido = '<input type="checkbox" class="posstockPedir" data-idarticulo="' . (int)($f['idArticulo'] ?? 0) . '"'
+                    . ' data-cantidad="' . $qRecomendada . '" data-severidad="' . htmlspecialchars((string)($f['severidad'] ?? '')) . '"'
+                    . ' data-principal="' . (!empty($f['proveedor_es_principal']) ? '1' : '0') . '"> ';
+            }
+
             // L1: badges de diagnóstico (acción principal + alertas)
             $detalle = $badgeStockNoFiable . $badgeC6Q . $badgeC6Pedido . $badgeC6Rec . $badgeC6Exc;
             if ($mostrarTecnico) {
@@ -1576,7 +1584,7 @@ function renderTablaPosstock(array $filas, array $cfg): string
         $html .= '<tr' . $trClass . ' data-tipo="' . htmlspecialchars($tipo) . '" data-badges="' . htmlspecialchars($dataBadges) . '"'
             . ' data-orden="' . $ordenClave . '" data-prov="' . $provNombre . '" data-coste="' . $costeData . '"'
             . ' data-idarticulo="' . (int)($f['idArticulo'] ?? 0) . '">'
-            . '<td>' . (int)($f['idArticulo'] ?? 0) . '</td>'
+            . '<td>' . $casillaPedido . (int)($f['idArticulo'] ?? 0) . '</td>'
             . '<td>' . htmlspecialchars($f['nombre'] ?? '—') . $badgeNombrePrincipal . '</td>'
             . '<td>' . htmlspecialchars($tipoLabel) . '</td>'
             . '<td>' . $sevBadge . '</td>'
