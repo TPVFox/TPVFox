@@ -195,73 +195,86 @@ class ClaseHojasConteo extends TFModelo
         if (!is_numeric($idLinea) || (int) $idLinea <= 0) {
             return $this->rechazo('No existe ese aplicado.');
         }
-        return $this->enTransaccion(function () use ($idLinea, $unidades, $texto, $idUsuario, $porCaducidad) {
-            // Se bloquea la fila: dos personas a la vez no anulan dos veces
-            $filas = $this->consulta(
-                'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
-                array((int) $idLinea)
-            );
-            if (empty($filas['datos'])) {
-                return $this->rechazo('No existe ese aplicado.');
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirAnularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirAnularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad)
+    {
+        // @ Objetivo
+        // Las escrituras de anularAplicado(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        // Se bloquea la fila: dos personas a la vez no anulan dos veces
+        $filas = $this->consulta(
+            'SELECT id, idArticulo, idTienda, stockModif, anulado, estado, idstocksRegularizaciont, idIncidencia, resolucion, idTemporal, tipoTemporal FROM stocksRegularizacion WHERE id = ? FOR UPDATE',
+            array((int) $idLinea)
+        );
+        if (empty($filas['datos'])) {
+            return $this->rechazo('No existe ese aplicado.');
+        }
+        $aplicado = $filas['datos'][0];
+        if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
+            return $this->rechazo('Solo se anula un aplicado abierto.');
+        }
+        if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
+            return $this->rechazo('El aplicado está en un albarán temporal: se documenta o se quita de él antes de anularlo.');
+        }
+        $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
+        if (trim((string) $unidades) === '') {
+            $anular = $resto;
+        } elseif (!is_numeric($unidades)) {
+            return $this->rechazo('Las unidades a anular no son un número.');
+        } else {
+            $anular = (float) $unidades;
+        }
+        if ($anular * $resto <= 0) {
+            return $this->rechazo('Las unidades a anular tienen que ser del mismo signo que el aplicado.');
+        }
+        if (abs($anular) > abs($resto) + 0.0005) {
+            return $this->rechazo('No se anula más de lo que queda del aplicado.');
+        }
+        $entero = abs($anular - $resto) < 0.0005;
+        $anulado = (float) $aplicado['anulado'] + $anular;
+        $resolucion = trim((string) $aplicado['resolucion'] . "\n" . $texto);
+        $estado = $entero ? K_STOCKREGULARIZACION_ESTADO_ANULADO : K_STOCKREGULARIZACION_ESTADO_ACTIVO;
+        $escrito = $this->consultaDML(
+            'UPDATE stocksRegularizacion SET anulado = ?, estado = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
+            array($anulado, $estado, $resolucion, (int) $idLinea)
+        );
+        $stock = $this->consultaDML(
+            'UPDATE articulosStocks SET stockOn = stockOn - ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
+            array($anular, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
+        );
+        if ($escrito === false || $stock === false) {
+            return false;
+        }
+        if (!empty($aplicado['idIncidencia'])) {
+            $mensaje = $entero ? 'Anulado el aplicado: ' . $texto : 'Anuladas ' . $anular . ' unidades del aplicado: ' . $texto;
+            $resuelta = $entero ? '1' : '0';
+            if ($porCaducidad) {
+                $mensaje = $texto;
+                $resuelta = '0';
             }
-            $aplicado = $filas['datos'][0];
-            if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
-                return $this->rechazo('Solo se anula un aplicado abierto.');
-            }
-            if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
-                return $this->rechazo('El aplicado está en un albarán temporal: se documenta o se quita de él antes de anularlo.');
-            }
-            $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
-            if (trim((string) $unidades) === '') {
-                $anular = $resto;
-            } elseif (!is_numeric($unidades)) {
-                return $this->rechazo('Las unidades a anular no son un número.');
+            if (!$entero && !$porCaducidad) {
+                // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto (TQB/CC-2026-051)
+                if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
+                    return false;
+                }
             } else {
-                $anular = (float) $unidades;
-            }
-            if ($anular * $resto <= 0) {
-                return $this->rechazo('Las unidades a anular tienen que ser del mismo signo que el aplicado.');
-            }
-            if (abs($anular) > abs($resto) + 0.0005) {
-                return $this->rechazo('No se anula más de lo que queda del aplicado.');
-            }
-            $entero = abs($anular - $resto) < 0.0005;
-            $anulado = (float) $aplicado['anulado'] + $anular;
-            $resolucion = trim((string) $aplicado['resolucion'] . "\n" . $texto);
-            $estado = $entero ? K_STOCKREGULARIZACION_ESTADO_ANULADO : K_STOCKREGULARIZACION_ESTADO_ACTIVO;
-            $escrito = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET anulado = ?, estado = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
-                array($anulado, $estado, $resolucion, (int) $idLinea)
-            );
-            $stock = $this->consultaDML(
-                'UPDATE articulosStocks SET stockOn = stockOn - ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
-                array($anular, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
-            );
-            if ($escrito === false || $stock === false) {
-                return false;
-            }
-            if (!empty($aplicado['idIncidencia'])) {
-                $mensaje = $entero ? 'Anulado el aplicado: ' . $texto : 'Anuladas ' . $anular . ' unidades del aplicado: ' . $texto;
-                $resuelta = $entero ? '1' : '0';
-                if ($porCaducidad) {
-                    $mensaje = $texto;
-                    $resuelta = '0';
-                }
-                if (!$entero && !$porCaducidad) {
-                    // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto (TQB/CC-2026-051)
-                    if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
-                        return false;
-                    }
-                } else {
-                    $incidencias = new ClaseIncidencia(parent::getDbo());
-                    $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
-                    if (isset($paso['error'])) {
-                        return false;
-                    }
+                $incidencias = new ClaseIncidencia(parent::getDbo());
+                $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                if (isset($paso['error'])) {
+                    return false;
                 }
             }
-            return array('ok' => true);
-        });
+        }
+        return array('ok' => true);
     }
 
     public function aplicadosCaducados($dias)
@@ -767,56 +780,69 @@ class ClaseHojasConteo extends TFModelo
         if (!$especial) {
             return $this->rechazo($consumo ? 'El cliente del consumo interno no existe o es Especial.' : 'La causa tiene que ser un proveedor o un cliente en estado Especial.');
         }
-        return $this->enTransaccion(function () use ($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo) {
-            $porDia = array();
-            foreach ($ids as $id) {
-                $filas = $this->consulta('SELECT * FROM stocksRegularizacion WHERE id = ? FOR UPDATE', array($id));
-                if (empty($filas['datos'])) {
-                    return $this->rechazo('No existe ese aplicado.');
-                }
-                $aplicado = $filas['datos'][0];
-                if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
-                    return $this->rechazo('Solo se documenta un aplicado abierto.');
-                }
-                if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
-                    return $this->rechazo('Ese aplicado ya está en un albarán temporal.');
-                }
-                if (abs((float) $aplicado['stockModif'] - (float) $aplicado['anulado']) < 0.0005) {
-                    return $this->rechazo('No queda nada del aplicado que documentar.');
-                }
-                $porDia[$this->fechaDelConteo($aplicado)][] = $aplicado;
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo)
+    {
+        // @ Objetivo
+        // Las escrituras de documentar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $porDia = array();
+        foreach ($ids as $id) {
+            $filas = $this->consulta('SELECT * FROM stocksRegularizacion WHERE id = ? FOR UPDATE', array($id));
+            if (empty($filas['datos'])) {
+                return $this->rechazo('No existe ese aplicado.');
             }
-            foreach ($porDia as $dia => $aplicados) {
-                $lineas = array();
-                foreach ($aplicados as $aplicado) {
-                    $linea = $this->lineaDeAplicado($aplicado, $tipo, $dia, $consumo);
-                    if ($linea === false) {
-                        return $this->rechazo('No existe el producto de un aplicado.');
-                    }
-                    $lineas[] = $linea;
+            $aplicado = $filas['datos'][0];
+            if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
+                return $this->rechazo('Solo se documenta un aplicado abierto.');
+            }
+            if ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
+                return $this->rechazo('Ese aplicado ya está en un albarán temporal.');
+            }
+            if (abs((float) $aplicado['stockModif'] - (float) $aplicado['anulado']) < 0.0005) {
+                return $this->rechazo('No queda nada del aplicado que documentar.');
+            }
+            $porDia[$this->fechaDelConteo($aplicado)][] = $aplicado;
+        }
+        foreach ($porDia as $dia => $aplicados) {
+            $lineas = array();
+            foreach ($aplicados as $aplicado) {
+                $linea = $this->lineaDeAplicado($aplicado, $tipo, $dia, $consumo);
+                if ($linea === false) {
+                    return $this->rechazo('No existe el producto de un aplicado.');
                 }
-                $idTemporal = $this->temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda);
-                if ($idTemporal === false) {
+                $lineas[] = $linea;
+            }
+            $idTemporal = $this->temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda);
+            if ($idTemporal === false) {
+                return false;
+            }
+            foreach ($aplicados as $aplicado) {
+                $marcado = $this->consultaDML(
+                    'UPDATE stocksRegularizacion SET idTemporal = ?, tipoTemporal = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
+                    array($idTemporal, $tipo, trim((string) $aplicado['resolucion'] . "\n" . $texto), (int) $aplicado['id'])
+                );
+                if ($marcado === false) {
                     return false;
                 }
-                foreach ($aplicados as $aplicado) {
-                    $marcado = $this->consultaDML(
-                        'UPDATE stocksRegularizacion SET idTemporal = ?, tipoTemporal = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
-                        array($idTemporal, $tipo, trim((string) $aplicado['resolucion'] . "\n" . $texto), (int) $aplicado['id'])
-                    );
-                    if ($marcado === false) {
-                        return false;
-                    }
-                    // Su incidencia lo cuenta, sin cambiar de estado ni de responsable (TQB/CC-2026-050)
-                    $mensaje = 'Preparado el albarán temporal nº ' . (int) $idTemporal . ' de ' . ($tipo === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas')
-                        . ', sin guardar: «' . $texto . '». El aplicado sigue abierto hasta que se guarde el albarán.';
-                    if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
-                        return false;
-                    }
+                // Su incidencia lo cuenta, sin cambiar de estado ni de responsable (TQB/CC-2026-050)
+                $mensaje = 'Preparado el albarán temporal nº ' . (int) $idTemporal . ' de ' . ($tipo === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas')
+                    . ', sin guardar: «' . $texto . '». El aplicado sigue abierto hasta que se guarde el albarán.';
+                if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
+                    return false;
                 }
             }
-            return array('ok' => true);
-        });
+        }
+        return array('ok' => true);
     }
 
     public function soltarTemporalesPerdidos($idUsuario)
@@ -837,17 +863,30 @@ class ClaseHojasConteo extends TFModelo
             if ($this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
                 continue;
             }
-            $hecho = $this->enTransaccion(function () use ($fila, $idUsuario) {
-                $suelto = $this->consultaDML('UPDATE stocksRegularizacion SET idTemporal = NULL, tipoTemporal = NULL, actualizado_en = NOW() WHERE id = ?', array((int) $fila['id']));
-                $mensaje = 'El albarán temporal nº ' . (int) $fila['idTemporal'] . ' ya no lo tiene: el aplicado vuelve a estar sin explicar.';
-                return ($suelto === false || !$this->anotarEnIncidencia($fila['idIncidencia'], $mensaje, $idUsuario)) ? false : array('ok' => true);
-            });
+            $transaccion = $this->empezarTransaccion();
+            $detalle = '';
+            try {
+                $trabajo = $this->escribirSoltarTemporalesPerdidos($fila, $idUsuario);
+            } catch (Throwable $e) {
+                $trabajo = false;
+                $detalle = $e->getMessage();
+            }
+            $hecho = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
             if (empty($hecho['ok'])) {
                 return false;
             }
             $soltados[] = (int) $fila['id'];
         }
         return $soltados;
+    }
+
+    private function escribirSoltarTemporalesPerdidos($fila, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de soltarTemporalesPerdidos(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $suelto = $this->consultaDML('UPDATE stocksRegularizacion SET idTemporal = NULL, tipoTemporal = NULL, actualizado_en = NOW() WHERE id = ?', array((int) $fila['id']));
+        $mensaje = 'El albarán temporal nº ' . (int) $fila['idTemporal'] . ' ya no lo tiene: el aplicado vuelve a estar sin explicar.';
+        return ($suelto === false || !$this->anotarEnIncidencia($fila['idIncidencia'], $mensaje, $idUsuario)) ? false : array('ok' => true);
     }
 
     public function avisarTemporalOlvidado($idLinea, $idUsuario)
@@ -1107,33 +1146,46 @@ class ClaseHojasConteo extends TFModelo
         if (count($ids) === 0 && !$vacia) {
             return $this->rechazo('No hay productos seleccionados para la hoja de conteo.');
         }
-        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $ids, $tipo, $porQue, $responsable) {
-            $hoja = $this->consultaDML(
-                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), ?, ?, ?, ?)',
-                array((int) $idTienda, (int) $idUsuario, $tipo, self::HOJA_EN_CREACION)
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirCrear($idTienda, $idUsuario, $ids, $tipo, $porQue, $responsable);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirCrear($idTienda, $idUsuario, $ids, $tipo, $porQue, $responsable)
+    {
+        // @ Objetivo
+        // Las escrituras de crear(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $hoja = $this->consultaDML(
+            'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), ?, ?, ?, ?)',
+            array((int) $idTienda, (int) $idUsuario, $tipo, self::HOJA_EN_CREACION)
+        );
+        if ($hoja === false) {
+            return false;
+        }
+        foreach ($ids as $idArticulo) {
+            // El porqué, recortado a su columna; sin él, vacío.
+            $motivo = isset($porQue[$idArticulo]) ? mb_substr(trim((string) $porQue[$idArticulo]), 0, 60) : null;
+            $linea = $this->consultaDML(
+                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, porQue) VALUES (?, ?, ?, ?, ?, ?)',
+                array($hoja['insert_id'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, $motivo)
             );
-            if ($hoja === false) {
+            if ($linea === false) {
                 return false;
             }
-            foreach ($ids as $idArticulo) {
-                // El porqué, recortado a su columna; sin él, vacío.
-                $motivo = isset($porQue[$idArticulo]) ? mb_substr(trim((string) $porQue[$idArticulo]), 0, 60) : null;
-                $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, porQue) VALUES (?, ?, ?, ?, ?, ?)',
-                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, $motivo)
-                );
-                if ($linea === false) {
-                    return false;
-                }
-            }
-            // Su incidencia: contar la hoja, sin asignar o a quien se haya elegido, con la hoja como documento
-            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], (int) $responsable, $idUsuario);
-            if ($incidencia === false) {
-                return false;
-            }
-            $guardada = $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id']));
-            return $guardada === false ? false : array('ok' => true, 'id' => $hoja['insert_id']);
-        });
+        }
+        // Su incidencia: contar la hoja, sin asignar o a quien se haya elegido, con la hoja como documento
+        $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], (int) $responsable, $idUsuario);
+        if ($incidencia === false) {
+            return false;
+        }
+        $guardada = $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id']));
+        return $guardada === false ? false : array('ok' => true, 'id' => $hoja['insert_id']);
     }
 
     public function anadir($id, $idsProductos, $idTienda, $idUsuario)
@@ -1151,18 +1203,34 @@ class ClaseHojasConteo extends TFModelo
         if (count($nuevos) === 0) {
             return array('ok' => true, 'anadidos' => 0);
         }
-        return $this->enTransaccion(function () use ($id, $nuevos, $idTienda, $idUsuario) {
-            foreach ($nuevos as $idArticulo) {
-                $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado) VALUES (?, ?, ?, ?, ?)',
-                    array((int) $id, $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
-                );
-                if ($linea === false) {
-                    return false;
-                }
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirAnadir($id, $nuevos, $idTienda, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirAnadir($id, $nuevos, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de anadir(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CREACION))) {
+            return $this->rechazo('Solo se añaden productos a una hoja en creación.');
+        }
+        foreach ($nuevos as $idArticulo) {
+            $linea = $this->consultaDML(
+                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado) VALUES (?, ?, ?, ?, ?)',
+                array((int) $id, $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+            );
+            if ($linea === false) {
+                return false;
             }
-            return $this->modificada($id, $idUsuario) ? array('ok' => true, 'anadidos' => count($nuevos)) : false;
-        });
+        }
+        return $this->modificada($id, $idUsuario) ? array('ok' => true, 'anadidos' => count($nuevos)) : false;
     }
 
     public function quitar($id, $idLinea, $idUsuario)
@@ -1176,16 +1244,29 @@ class ClaseHojasConteo extends TFModelo
         if ($this->reservadaPorOtro($idLinea, $idUsuario)) {
             return $this->rechazo('Otra persona está contando ese producto.');
         }
-        return $this->enTransaccion(function () use ($id, $idLinea, $idUsuario) {
-            $linea = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
-                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $id)
-            );
-            if ($linea === false || $linea['affected_rows'] !== 1) {
-                return false;
-            }
-            return $this->modificada($id, $idUsuario) ? array('ok' => true) : false;
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirQuitar($id, $idLinea, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirQuitar($id, $idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de quitar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $linea = $this->consultaDML(
+            'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
+            array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $id)
+        );
+        if ($linea === false || $linea['affected_rows'] !== 1) {
+            return false;
+        }
+        return $this->modificada($id, $idUsuario) ? array('ok' => true) : false;
     }
 
     public function empezar($id, $idTienda, $idUsuario, $desde = '')
@@ -1202,16 +1283,32 @@ class ClaseHojasConteo extends TFModelo
             return $this->rechazo('La hoja no tiene productos que contar.');
         }
         $paso = $desde === 'hoja' ? 'Conteo iniciado desde la hoja.' : 'Conteo empezado al imprimir la hoja.';
-        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja, $paso) {
-            $estado = $this->consultaDML(
-                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
-                array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $id)
-            );
-            if ($estado === false || !$this->tomarInicio($id, $idTienda) || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, $paso, $idUsuario)) {
-                return false;
-            }
-            return array('ok' => true);
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirEmpezar($id, $idTienda, $idUsuario, $hoja, $paso);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirEmpezar($id, $idTienda, $idUsuario, $hoja, $paso)
+    {
+        // @ Objetivo
+        // Las escrituras de empezar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CREACION))) {
+            return $this->rechazo('Solo se empieza a contar una hoja en creación.');
+        }
+        $estado = $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+            array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $id)
+        );
+        if ($estado === false || !$this->tomarInicio($id, $idTienda) || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, $paso, $idUsuario)) {
+            return false;
+        }
+        return array('ok' => true);
     }
 
     public function reimprimir($id, $idTienda, $idUsuario)
@@ -1231,13 +1328,26 @@ class ClaseHojasConteo extends TFModelo
                 return array('ok' => true, 'tomado' => false);
             }
         }
-        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja) {
-            if (!$this->tomarInicio($id, $idTienda)
-                || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Hoja impresa de nuevo: hora y stock de inicio tomados otra vez.', $idUsuario)) {
-                return false;
-            }
-            return array('ok' => true, 'tomado' => true);
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirReimprimir($id, $idTienda, $idUsuario, $hoja);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirReimprimir($id, $idTienda, $idUsuario, $hoja)
+    {
+        // @ Objetivo
+        // Las escrituras de reimprimir(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->tomarInicio($id, $idTienda)
+            || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Hoja impresa de nuevo: hora y stock de inicio tomados otra vez.', $idUsuario)) {
+            return false;
+        }
+        return array('ok' => true, 'tomado' => true);
     }
 
     private function tomarInicio($id, $idTienda)
@@ -1286,43 +1396,67 @@ class ClaseHojasConteo extends TFModelo
                 return $this->rechazo('Lo contado tiene que ser un número, cero o más.');
             }
         }
-        return $this->enTransaccion(function () use ($id, $fin, $valores, $idUsuario, $idTiendaHoja) {
-            // El ayudante de la base envía un null como texto vacío: el vacío va escrito en la sentencia.
-            foreach ($valores as $idLinea => $valor) {
-                // Un producto que otra persona está contando desde el móvil no se pisa. Si la línea no tiene el stock del
-                // inicio (la hoja se empezó con tarjetas), toma el de este momento.
-                $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario);
-                $stockFinal = 'stockFinal = NULL';
-                if ($valor !== null) {
-                    // Lo contado con tarjeta y cambiado aquí deja de ser de tarjeta: sin su hora, al aplicar se mira toda
-                    // la hoja (TQB/CC-2026-046). Va antes que stockFinal, que aún tiene lo de la tarjeta.
-                    $stockFinal = 'fechaConteo = IF(stockFinal <=> ?, fechaConteo, NULL), stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
-                    array_unshift($parametros, (int) $idTiendaHoja);
-                    array_unshift($parametros, $valor);
-                    array_unshift($parametros, $valor);
-                }
-                $linea = $this->consultaDML(
-                    'UPDATE stocksRegularizacion SET ' . $stockFinal . ', actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ? AND estado = ?'
-                    . ' AND ' . $this->condicionLibrePara(),
-                    $parametros
-                );
-                if ($linea === false) {
-                    return false;
-                }
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirGuardar($id, $fin, $valores, $idUsuario, $idTiendaHoja);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirGuardar($id, $fin, $valores, $idUsuario, $idTiendaHoja)
+    {
+        // @ Objetivo
+        // Las escrituras de guardar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CONTEO))) {
+            return $this->rechazo('Solo se guarda lo contado de una hoja en conteo.');
+        }
+        // El ayudante de la base envía un null como texto vacío: el vacío va escrito en la sentencia.
+        $reservadas = array();
+        foreach ($valores as $idLinea => $valor) {
+            // Un producto que otra persona está contando desde el móvil no se pisa: se dice cuál. Si la línea no tiene el
+            // stock del inicio (la hoja se empezó con tarjetas), toma el de este momento.
+            if ($this->reservadaPorOtro($idLinea, $idUsuario)) {
+                $reservadas[] = (int) $idLinea;
             }
-            if ($fin === null) {
-                $hoja = $this->consultaDML(
-                    'UPDATE stocksRegularizaciont SET fechaFinal = NULL, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
-                    array((int) $idUsuario, (int) $id)
-                );
-            } else {
-                $hoja = $this->consultaDML(
-                    'UPDATE stocksRegularizaciont SET fechaFinal = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
-                    array($fin, (int) $idUsuario, (int) $id)
-                );
+            $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario);
+            $stockFinal = 'stockFinal = NULL';
+            if ($valor !== null) {
+                // Lo contado con tarjeta y cambiado aquí deja de ser de tarjeta: sin su hora, al aplicar se mira toda
+                // la hoja (TQB/CC-2026-046). Va antes que stockFinal, que aún tiene lo de la tarjeta.
+                $stockFinal = 'fechaConteo = IF(stockFinal <=> ?, fechaConteo, NULL), stockFinal = ?, stockActual = IFNULL(stockActual, IFNULL((SELECT s.stockOn FROM articulosStocks s WHERE s.idArticulo = stocksRegularizacion.idArticulo AND s.idTienda = ?), 0))';
+                array_unshift($parametros, (int) $idTiendaHoja);
+                array_unshift($parametros, $valor);
+                array_unshift($parametros, $valor);
             }
-            return $hoja === false ? false : array('ok' => true);
-        });
+            $linea = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET ' . $stockFinal . ', actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ? AND estado = ?'
+                . ' AND ' . $this->condicionLibrePara(),
+                $parametros
+            );
+            if ($linea === false) {
+                return false;
+            }
+        }
+        if ($fin === null) {
+            $hoja = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET fechaFinal = NULL, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                array((int) $idUsuario, (int) $id)
+            );
+        } else {
+            $hoja = $this->consultaDML(
+                'UPDATE stocksRegularizaciont SET fechaFinal = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+                array($fin, (int) $idUsuario, (int) $id)
+            );
+        }
+        $respuesta = array('ok' => true);
+        if (count($reservadas) > 0) {
+            $respuesta['reservadas'] = $reservadas;
+        }
+        return $hoja === false ? false : $respuesta;
     }
 
     public function terminar($id, $idUsuario)
@@ -1357,21 +1491,37 @@ class ClaseHojasConteo extends TFModelo
             return $this->rechazo('No hay ningún producto contado. Una hoja sin datos se anula.');
         }
         $resultado = $this->resultadoDelConteo($productos);
-        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja, $resultado) {
-            $lineas = $this->consultaDML(
-                'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = IFNULL(fechaConteo, ?), idUsuario = ?, estado = ?, actualizado_en = NOW()'
-                . ' WHERE idstocksRegularizaciont = ? AND estado = ? AND stockFinal IS NOT NULL',
-                array($hoja['fechaFinal'], (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
-            );
-            $estado = $this->consultaDML(
-                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
-                array(self::HOJA_CONTADA, (int) $idUsuario, (int) $id)
-            );
-            if ($lineas === false || $estado === false) {
-                return false;
-            }
-            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se dio por terminada: ' . $resultado . '.', $idUsuario) ? array('ok' => true) : false;
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirTerminar($id, $idUsuario, $hoja, $resultado);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirTerminar($id, $idUsuario, $hoja, $resultado)
+    {
+        // @ Objetivo
+        // Las escrituras de terminar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CONTEO))) {
+            return $this->rechazo('Solo se da por terminada una hoja en conteo.');
+        }
+        $lineas = $this->consultaDML(
+            'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = IFNULL(fechaConteo, ?), idUsuario = ?, estado = ?, actualizado_en = NOW()'
+            . ' WHERE idstocksRegularizaciont = ? AND estado = ? AND stockFinal IS NOT NULL',
+            array($hoja['fechaFinal'], (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+        );
+        $estado = $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+            array(self::HOJA_CONTADA, (int) $idUsuario, (int) $id)
+        );
+        if ($lineas === false || $estado === false) {
+            return false;
+        }
+        return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se dio por terminada: ' . $resultado . '.', $idUsuario) ? array('ok' => true) : false;
     }
 
     private function resultadoDelConteo($productos)
@@ -1448,13 +1598,26 @@ class ClaseHojasConteo extends TFModelo
         // menos el stock al empezar— al stock de hoy, y queda un aplicado abierto con su motivo y su conteo.
         // Un producto tiene como mucho un aplicado abierto, y un conteo se aplica una vez.
         // Se comprueba dentro de la transacción y con las filas bloqueadas: dos órdenes a la vez no aplican dos veces
-        return $this->enTransaccion(function () use ($idLinea, $origen, $idTienda, $idUsuario) {
-            $comprobado = $this->aplicable($idLinea, $origen, $idTienda);
-            if (isset($comprobado['motivo'])) {
-                return $this->rechazo($comprobado['motivo']);
-            }
-            return $this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario) ? array('ok' => true) : false;
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirAplicar($idLinea, $origen, $idTienda, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirAplicar($idLinea, $origen, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de aplicar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $comprobado = $this->aplicable($idLinea, $origen, $idTienda);
+        if (isset($comprobado['motivo'])) {
+            return $this->rechazo($comprobado['motivo']);
+        }
+        return $this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario) ? array('ok' => true) : false;
     }
 
     public function aplicarHoja($id, $origen, $idTienda, $idUsuario)
@@ -1471,27 +1634,40 @@ class ClaseHojasConteo extends TFModelo
             return $this->rechazo('Falta el motivo del aplicado.');
         }
         $productos = $this->productos($id);
-        return $this->enTransaccion(function () use ($productos, $origen, $idTienda, $idUsuario) {
-            // Se comprueba cada producto dentro de la transacción y con las filas bloqueadas
-            $aplicables = array();
-            $saltados = 0;
-            $saltadosPorMotivo = array();
-            foreach ($productos as $producto) {
-                $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
-                if (isset($comprobado['motivo'])) {
-                    $saltados++;
-                    $saltadosPorMotivo[$comprobado['motivo']][] = $producto['articulo_name'];
-                } else {
-                    $aplicables[] = $comprobado;
-                }
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirAplicarHoja($productos, $origen, $idTienda, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirAplicarHoja($productos, $origen, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de aplicarHoja(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        // Se comprueba cada producto dentro de la transacción y con las filas bloqueadas
+        $aplicables = array();
+        $saltados = 0;
+        $saltadosPorMotivo = array();
+        foreach ($productos as $producto) {
+            $comprobado = $this->aplicable($producto['id'], $origen, $idTienda);
+            if (isset($comprobado['motivo'])) {
+                $saltados++;
+                $saltadosPorMotivo[$comprobado['motivo']][] = $producto['articulo_name'];
+            } else {
+                $aplicables[] = $comprobado;
             }
-            foreach ($aplicables as $comprobado) {
-                if (!$this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)) {
-                    return false;
-                }
+        }
+        foreach ($aplicables as $comprobado) {
+            if (!$this->escribirAplicado($comprobado, $origen, $idTienda, $idUsuario)) {
+                return false;
             }
-            return array('ok' => true, 'aplicados' => count($aplicables), 'saltados' => $saltados, 'saltadosPorMotivo' => $saltadosPorMotivo);
-        });
+        }
+        return array('ok' => true, 'aplicados' => count($aplicables), 'saltados' => $saltados, 'saltadosPorMotivo' => $saltadosPorMotivo);
     }
 
     public function regularizarDesdeFicha($idArticulo, $stockReal, $idTienda, $idUsuario, $aplicar)
@@ -1508,22 +1684,15 @@ class ClaseHojasConteo extends TFModelo
         }
         $stocks = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $idArticulo, (int) $idTienda));
         $stockHoy = empty($stocks['datos']) ? 0.0 : (float) $stocks['datos'][0]['stockOn'];
-        $registrado = $this->enTransaccion(function () use ($idArticulo, $stockReal, $idTienda, $idUsuario, $stockHoy) {
-            $hoja = $this->consultaDML(
-                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, NOW(), NOW())',
-                array((int) $idTienda, (int) $idUsuario, 'Ficha', self::HOJA_CONTADA)
-            );
-            if ($hoja === false) {
-                return false;
-            }
-            $linea = $this->consultaDML(
-                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado)'
-                . ' VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)',
-                array($hoja['insert_id'], (int) $idArticulo, (int) $idTienda, $stockHoy, (float) $stockReal, (float) $stockReal - $stockHoy,
-                    K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO)
-            );
-            return $linea === false ? false : array('ok' => true, 'idHoja' => $hoja['insert_id'], 'idLinea' => $linea['insert_id']);
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirRegularizarDesdeFicha($idArticulo, $stockReal, $idTienda, $idUsuario, $stockHoy);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        $registrado = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
         if (empty($registrado['ok']) || !$aplicar) {
             return $registrado + array('aplicado' => false);
         }
@@ -1533,6 +1702,26 @@ class ClaseHojasConteo extends TFModelo
             $registrado['motivo'] = $aplicado['motivo'];
         }
         return $registrado;
+    }
+
+    private function escribirRegularizarDesdeFicha($idArticulo, $stockReal, $idTienda, $idUsuario, $stockHoy)
+    {
+        // @ Objetivo
+        // Las escrituras de regularizarDesdeFicha(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $hoja = $this->consultaDML(
+            'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, NOW(), NOW())',
+            array((int) $idTienda, (int) $idUsuario, 'Ficha', self::HOJA_CONTADA)
+        );
+        if ($hoja === false) {
+            return false;
+        }
+        $linea = $this->consultaDML(
+            'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado)'
+            . ' VALUES (?, ?, ?, NOW(), ?, ?, ?, ?, ?, ?)',
+            array($hoja['insert_id'], (int) $idArticulo, (int) $idTienda, $stockHoy, (float) $stockReal, (float) $stockReal - $stockHoy,
+                K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO)
+        );
+        return $linea === false ? false : array('ok' => true, 'idHoja' => $hoja['insert_id'], 'idLinea' => $linea['insert_id']);
     }
 
     private function aplicable($idLinea, $origen, $idTienda)
@@ -1789,30 +1978,43 @@ class ClaseHojasConteo extends TFModelo
         if ($responsable !== 0 && !in_array($responsable, array_map('intval', array_column($this->personasParaContar(), 'id')), true)) {
             return $this->rechazo('Esa persona no puede encargarse del conteo.');
         }
-        return $this->enTransaccion(function () use ($idPedido, $idTemporal, $idTienda, $idUsuario, $ids, $responsable) {
-            // El pedido se bloquea: dos pulsaciones a la vez esperan y la segunda encuentra la hoja ya creada
-            $this->bloquearPedido($idPedido, $idTemporal);
-            $abierta = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
-            if ($abierta !== null) {
-                return array('ok' => true, 'id' => (int) $abierta['id'], 'creada' => false);
-            }
-            $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO, array(), $responsable);
-            if (empty($hoja['ok'])) {
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirContarPedido($idPedido, $idTemporal, $idTienda, $idUsuario, $ids, $responsable);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirContarPedido($idPedido, $idTemporal, $idTienda, $idUsuario, $ids, $responsable)
+    {
+        // @ Objetivo
+        // Las escrituras de contarPedido(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        // El pedido se bloquea: dos pulsaciones a la vez esperan y la segunda encuentra la hoja ya creada
+        $this->bloquearPedido($idPedido, $idTemporal);
+        $abierta = $this->hojaAbiertaDelPedido($idPedido, $idTemporal);
+        if ($abierta !== null) {
+            return array('ok' => true, 'id' => (int) $abierta['id'], 'creada' => false);
+        }
+        $hoja = $this->crear($idTienda, $idUsuario, $ids, false, self::TIPO_DE_UN_PEDIDO, array(), $responsable);
+        if (empty($hoja['ok'])) {
+            return false;
+        }
+        $hojaCreada = $this->hoja($hoja['id']);
+        if ((int) $idPedido > 0) {
+            if (!$this->anadirPedidoALaIncidencia($hojaCreada['idIncidencia'], $idPedido, $idUsuario)) {
                 return false;
             }
-            $hojaCreada = $this->hoja($hoja['id']);
-            if ((int) $idPedido > 0) {
-                if (!$this->anadirPedidoALaIncidencia($hojaCreada['idIncidencia'], $idPedido, $idUsuario)) {
-                    return false;
-                }
-            } else {
-                $marcada = $this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = ? WHERE id = ?', array((int) $idTemporal, (int) $hoja['id']));
-                if ($marcada === false) {
-                    return false;
-                }
+        } else {
+            $marcada = $this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = ? WHERE id = ?', array((int) $idTemporal, (int) $hoja['id']));
+            if ($marcada === false) {
+                return false;
             }
-            return array('ok' => true, 'id' => (int) $hoja['id'], 'creada' => true);
-        });
+        }
+        return array('ok' => true, 'id' => (int) $hoja['id'], 'creada' => true);
     }
 
     public function estadoDelPedido($idPedido, $idTemporal, $idTienda)
@@ -1890,35 +2092,48 @@ class ClaseHojasConteo extends TFModelo
         if (empty($diferencia['ok'])) {
             return $diferencia;
         }
-        return $this->enTransaccion(function () use ($diferencia, $idPedido, $idTemporal, $idTienda, $idUsuario) {
-            $this->bloquearPedido($idPedido, $idTemporal);
-            $hoja = $this->hoja($diferencia['idHoja']);
-            foreach ($diferencia['productosAnadir'] as $idArticulo) {
-                // En conteo, el producto nuevo guarda el stock de ahora, como los demás al empezar
-                $stock = $hoja['estado'] === self::HOJA_EN_CONTEO ? 'IFNULL((SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?), 0)' : 'NULL';
-                $parametros = array((int) $diferencia['idHoja'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR);
-                if ($hoja['estado'] === self::HOJA_EN_CONTEO) {
-                    array_push($parametros, $idArticulo, (int) $idTienda);
-                }
-                $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, stockActual) VALUES (?, ?, ?, ?, ?, ' . $stock . ')',
-                    $parametros
-                );
-                if ($linea === false) {
-                    return false;
-                }
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirActualizarConteoPedido($diferencia, $idPedido, $idTemporal, $idTienda, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirActualizarConteoPedido($diferencia, $idPedido, $idTemporal, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de actualizarConteoPedido(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $this->bloquearPedido($idPedido, $idTemporal);
+        $hoja = $this->hoja($diferencia['idHoja']);
+        foreach ($diferencia['productosAnadir'] as $idArticulo) {
+            // En conteo, el producto nuevo guarda el stock de ahora, como los demás al empezar
+            $stock = $hoja['estado'] === self::HOJA_EN_CONTEO ? 'IFNULL((SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?), 0)' : 'NULL';
+            $parametros = array((int) $diferencia['idHoja'], $idArticulo, (int) $idTienda, K_STOCKARTICULO_SUMA, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR);
+            if ($hoja['estado'] === self::HOJA_EN_CONTEO) {
+                array_push($parametros, $idArticulo, (int) $idTienda);
             }
-            foreach ($diferencia['lineasQuitar'] as $idLinea) {
-                $linea = $this->consultaDML(
-                    'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
-                    array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $diferencia['idHoja'])
-                );
-                if ($linea === false) {
-                    return false;
-                }
+            $linea = $this->consultaDML(
+                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockOperacion, estado, stockActual) VALUES (?, ?, ?, ?, ?, ' . $stock . ')',
+                $parametros
+            );
+            if ($linea === false) {
+                return false;
             }
-            return $this->modificada($diferencia['idHoja'], $idUsuario) ? array('ok' => true, 'anadidos' => $diferencia['anadidos'], 'quitados' => $diferencia['quitados']) : false;
-        });
+        }
+        foreach ($diferencia['lineasQuitar'] as $idLinea) {
+            $linea = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ? AND idstocksRegularizaciont = ?',
+                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, (int) $idLinea, (int) $diferencia['idHoja'])
+            );
+            if ($linea === false) {
+                return false;
+            }
+        }
+        return $this->modificada($diferencia['idHoja'], $idUsuario) ? array('ok' => true, 'anadidos' => $diferencia['anadidos'], 'quitados' => $diferencia['quitados']) : false;
     }
 
     public function enlazarConPedido($idTemporal, $idPedido, $idUsuario)
@@ -1930,17 +2145,30 @@ class ClaseHojasConteo extends TFModelo
         if (empty($hojas['datos'])) {
             return array('ok' => true);
         }
-        return $this->enTransaccion(function () use ($hojas, $idPedido, $idUsuario) {
-            foreach ($hojas['datos'] as $hoja) {
-                if (!empty($hoja['idIncidencia']) && !$this->anadirPedidoALaIncidencia($hoja['idIncidencia'], $idPedido, $idUsuario)) {
-                    return false;
-                }
-                if ($this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = NULL WHERE id = ?', array((int) $hoja['id'])) === false) {
-                    return false;
-                }
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirEnlazarConPedido($hojas, $idPedido, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirEnlazarConPedido($hojas, $idPedido, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de enlazarConPedido(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        foreach ($hojas['datos'] as $hoja) {
+            if (!empty($hoja['idIncidencia']) && !$this->anadirPedidoALaIncidencia($hoja['idIncidencia'], $idPedido, $idUsuario)) {
+                return false;
             }
-            return array('ok' => true);
-        });
+            if ($this->consultaDML('UPDATE stocksRegularizaciont SET idPedidoTemporal = NULL WHERE id = ?', array((int) $hoja['id'])) === false) {
+                return false;
+            }
+        }
+        return array('ok' => true);
     }
 
     public function productosDePesoDelPedido($idPedido, $idTienda)
@@ -1981,56 +2209,69 @@ class ClaseHojasConteo extends TFModelo
                 return $this->rechazo('No existe un producto marcado.');
             }
         }
-        return $this->enTransaccion(function () use ($idPedido, $ids, $idUsuario, $idTienda, $aplicar) {
-            $this->bloquearPedido($idPedido, 0);
-            // Solo los que se ofrecen: sin hoja de 0 de este pedido ni aplicado abierto
-            $ofrecidos = array_map('intval', array_column($this->productosDePesoDelPedido($idPedido, $idTienda), 'idArticulo'));
-            $ids = array_values(array_intersect($ids, $ofrecidos));
-            if (count($ids) === 0) {
-                return array('ok' => true, 'id' => 0, 'aplicados' => 0);
-            }
-            $hoja = $this->consultaDML(
-                'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, ?, NOW(), NOW())',
-                array((int) $idTienda, (int) $idUsuario, self::TIPO_DE_UN_PEDIDO, self::HOJA_CONTADA, self::MOTIVO_CEROS)
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirHojaDeCeros($idPedido, $ids, $idUsuario, $idTienda, $aplicar);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirHojaDeCeros($idPedido, $ids, $idUsuario, $idTienda, $aplicar)
+    {
+        // @ Objetivo
+        // Las escrituras de hojaDeCeros(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $this->bloquearPedido($idPedido, 0);
+        // Solo los que se ofrecen: sin hoja de 0 de este pedido ni aplicado abierto
+        $ofrecidos = array_map('intval', array_column($this->productosDePesoDelPedido($idPedido, $idTienda), 'idArticulo'));
+        $ids = array_values(array_intersect($ids, $ofrecidos));
+        if (count($ids) === 0) {
+            return array('ok' => true, 'id' => 0, 'aplicados' => 0);
+        }
+        $hoja = $this->consultaDML(
+            'INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo, fechaInicio, fechaFinal) VALUES (NOW(), ?, ?, ?, ?, ?, NOW(), NOW())',
+            array((int) $idTienda, (int) $idUsuario, self::TIPO_DE_UN_PEDIDO, self::HOJA_CONTADA, self::MOTIVO_CEROS)
+        );
+        if ($hoja === false) {
+            return false;
+        }
+        $lineas = array();
+        foreach ($ids as $idArticulo) {
+            $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array($idArticulo, (int) $idTienda));
+            $stockHoy = empty($stock['datos']) ? 0.0 : (float) $stock['datos'][0]['stockOn'];
+            $linea = $this->consultaDML(
+                'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado, porQue)'
+                . ' VALUES (?, ?, ?, NOW(), ?, 0, ?, ?, ?, ?, ?)',
+                array($hoja['insert_id'], $idArticulo, (int) $idTienda, $stockHoy, 0 - $stockHoy, K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO,
+                    'Llegó a 0 al hacer el pedido nº ' . (int) $idPedido)
             );
-            if ($hoja === false) {
+            if ($linea === false) {
                 return false;
             }
-            $lineas = array();
-            foreach ($ids as $idArticulo) {
-                $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array($idArticulo, (int) $idTienda));
-                $stockHoy = empty($stock['datos']) ? 0.0 : (float) $stock['datos'][0]['stockOn'];
-                $linea = $this->consultaDML(
-                    'INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, fechaRegularizacion, stockActual, stockFinal, stockModif, stockOperacion, idUsuario, estado, porQue)'
-                    . ' VALUES (?, ?, ?, NOW(), ?, 0, ?, ?, ?, ?, ?)',
-                    array($hoja['insert_id'], $idArticulo, (int) $idTienda, $stockHoy, 0 - $stockHoy, K_STOCKARTICULO_SUMA, (int) $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO,
-                        'Llegó a 0 al hacer el pedido nº ' . (int) $idPedido)
-                );
-                if ($linea === false) {
-                    return false;
-                }
-                $lineas[] = $linea['insert_id'];
+            $lineas[] = $linea['insert_id'];
+        }
+        // Su incidencia del conteo: con el pedido como documento y ya resuelta
+        $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], 0, $idUsuario);
+        if ($incidencia === false || !$this->anadirPedidoALaIncidencia($incidencia, $idPedido, $idUsuario)
+            || $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id'])) === false
+            || !$this->resolverIncidencia($incidencia, 'Productos de peso del pedido nº ' . (int) $idPedido . ' que han llegado a 0.', $idUsuario)) {
+            return false;
+        }
+        $aplicados = 0;
+        foreach ($aplicar ? $lineas : array() as $idLinea) {
+            $comprobado = $this->aplicable($idLinea, 'Directo', $idTienda);
+            if (isset($comprobado['motivo'])) {
+                continue;
             }
-            // Su incidencia del conteo: con el pedido como documento y ya resuelta
-            $incidencia = $this->abrirIncidencia('Contar la hoja nº ' . $hoja['insert_id'], 'hoja', $hoja['insert_id'], 0, $idUsuario);
-            if ($incidencia === false || !$this->anadirPedidoALaIncidencia($incidencia, $idPedido, $idUsuario)
-                || $this->consultaDML('UPDATE stocksRegularizaciont SET idIncidencia = ? WHERE id = ?', array($incidencia, $hoja['insert_id'])) === false
-                || !$this->resolverIncidencia($incidencia, 'Productos de peso del pedido nº ' . (int) $idPedido . ' que han llegado a 0.', $idUsuario)) {
+            if (!$this->escribirAplicado($comprobado, 'Directo', $idTienda, $idUsuario)) {
                 return false;
             }
-            $aplicados = 0;
-            foreach ($aplicar ? $lineas : array() as $idLinea) {
-                $comprobado = $this->aplicable($idLinea, 'Directo', $idTienda);
-                if (isset($comprobado['motivo'])) {
-                    continue;
-                }
-                if (!$this->escribirAplicado($comprobado, 'Directo', $idTienda, $idUsuario)) {
-                    return false;
-                }
-                $aplicados++;
-            }
-            return array('ok' => true, 'id' => (int) $hoja['insert_id'], 'aplicados' => $aplicados);
-        });
+            $aplicados++;
+        }
+        return array('ok' => true, 'id' => (int) $hoja['insert_id'], 'aplicados' => $aplicados);
     }
 
     private function productosDelPedido($idPedido, $idTemporal)
@@ -2127,19 +2368,35 @@ class ClaseHojasConteo extends TFModelo
         if ($hoja === null || !in_array($hoja['estado'], $anulables, true)) {
             return $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
         }
-        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
-            if ($this->tieneAplicados($id)) {
-                return $this->rechazo('La hoja nº ' . (int) $id . ' tiene aplicados: anúlalos antes desde Aplicados abiertos.');
-            }
-            $estado = $this->consultaDML(
-                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
-                array(self::HOJA_ANULADA, (int) $idUsuario, (int) $id)
-            );
-            if ($estado === false) {
-                return false;
-            }
-            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se anuló.', $idUsuario) ? array('ok' => true) : false;
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirAnular($id, $idUsuario, $hoja);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirAnular($id, $idUsuario, $hoja)
+    {
+        // @ Objetivo
+        // Las escrituras de anular(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_EN_CREACION, self::HOJA_EN_CONTEO, self::HOJA_CONTADA))) {
+            return $this->rechazo('Solo se anula una hoja en creación, en conteo o contada.');
+        }
+        if ($this->tieneAplicados($id)) {
+            return $this->rechazo('La hoja nº ' . (int) $id . ' tiene aplicados: anúlalos antes desde Aplicados abiertos.');
+        }
+        $estado = $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
+            array(self::HOJA_ANULADA, (int) $idUsuario, (int) $id)
+        );
+        if ($estado === false) {
+            return false;
+        }
+        return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se anuló.', $idUsuario) ? array('ok' => true) : false;
     }
 
     public function deshacerAnulacion($id, $razon, $idUsuario)
@@ -2188,22 +2445,38 @@ class ClaseHojasConteo extends TFModelo
                 return $this->rechazo('El pedido ya tiene otra hoja abierta, la nº ' . (int) $otra['datos'][0]['id'] . ': anúlala antes o cuenta con ella.');
             }
         }
-        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja, $estado, $razon) {
-            $cambiada = $this->consultaDML(
-                'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ? AND estado = ?',
-                array($estado, (int) $idUsuario, (int) $id, self::HOJA_ANULADA)
-            );
-            if ($cambiada === false) {
-                return false;
-            }
-            if (empty($hoja['idIncidencia'])) {
-                return array('ok' => true);
-            }
-            // La razón reabre la incidencia de la hoja, por el punto único de alta
-            $incidencias = new ClaseIncidencia(parent::getDbo());
-            $paso = $incidencias->addIncidencia('mod_producto', '{}', 'Se deshizo la anulación: ' . $razon, '0', (int) $hoja['idIncidencia'], false, (int) $idUsuario);
-            return isset($paso['error']) ? false : array('ok' => true);
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirDeshacerAnulacion($id, $idUsuario, $hoja, $estado, $razon);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirDeshacerAnulacion($id, $idUsuario, $hoja, $estado, $razon)
+    {
+        // @ Objetivo
+        // Las escrituras de deshacerAnulacion(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        if (!$this->hojaSigueEn($id, array(self::HOJA_ANULADA))) {
+            return $this->rechazo('Solo se deshace la anulación de una hoja anulada.');
+        }
+        $cambiada = $this->consultaDML(
+            'UPDATE stocksRegularizaciont SET estado = ?, fechaModificacion = NOW(), modify_by = ? WHERE id = ? AND estado = ?',
+            array($estado, (int) $idUsuario, (int) $id, self::HOJA_ANULADA)
+        );
+        if ($cambiada === false) {
+            return false;
+        }
+        if (empty($hoja['idIncidencia'])) {
+            return array('ok' => true);
+        }
+        // La razón reabre la incidencia de la hoja, por el punto único de alta
+        $incidencias = new ClaseIncidencia(parent::getDbo());
+        $paso = $incidencias->addIncidencia('mod_producto', '{}', 'Se deshizo la anulación: ' . $razon, '0', (int) $hoja['idIncidencia'], false, (int) $idUsuario);
+        return isset($paso['error']) ? false : array('ok' => true);
     }
 
     const TIPO_RECONTEO = 'Reconteo';
@@ -2298,13 +2571,26 @@ class ClaseHojasConteo extends TFModelo
                 : 'ningún producto de las hojas marcadas tiene diferencia.'));
         }
         ksort($origenes);
-        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $elegidos, $porQue, $origenes, $modo) {
-            $creada = $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
-            if (empty($creada['ok'])) {
-                return false;
-            }
-            return $this->anotarElReconteo($this->hoja($creada['id']), $origenes, $modo, $idUsuario) ? $creada : false;
-        });
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirReconteo($idTienda, $idUsuario, $elegidos, $porQue, $origenes, $modo);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirReconteo($idTienda, $idUsuario, $elegidos, $porQue, $origenes, $modo)
+    {
+        // @ Objetivo
+        // Las escrituras de reconteo(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $creada = $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
+        if (empty($creada['ok'])) {
+            return false;
+        }
+        return $this->anotarElReconteo($this->hoja($creada['id']), $origenes, $modo, $idUsuario) ? $creada : false;
     }
 
     private function anotarElReconteo($hoja, $origenes, $modo, $idUsuario)
@@ -2479,29 +2765,42 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         $candidatos = array_merge(array_slice($orden, $posicion), array_slice($orden, 0, $posicion));
-        return $this->enTransaccion(function () use ($candidatos, $idUsuario) {
-            foreach ($candidatos as $candidato) {
-                // Con la fila bloqueada: si otro móvil la cogió entre medias, la lee ya reservada y pasa a la siguiente.
-                $libre = $this->consulta(
-                    'SELECT id FROM stocksRegularizacion WHERE id = ? AND estado = ? AND stockFinal IS NULL AND ' . $this->condicionLibrePara() . ' FOR UPDATE',
-                    array((int) $candidato['id'], K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario)
-                );
-                if (empty($libre['datos'])) {
-                    continue;
-                }
-                $reservada = $this->consultaDML(
-                    'UPDATE stocksRegularizacion SET idUsuarioCuenta = ?, cuentaDesde = NOW() WHERE id = ?',
-                    array((int) $idUsuario, (int) $candidato['id'])
-                );
-                if ($reservada === false) {
-                    return false;
-                }
-                $codigo = $this->consulta('SELECT codBarras FROM articulosCodigoBarras WHERE idArticulo = ? ORDER BY idArticulo LIMIT 1', array((int) $candidato['idArticulo']));
-                $candidato['codBarras'] = empty($codigo['datos']) ? '' : $codigo['datos'][0]['codBarras'];
-                return array('ok' => true, 'linea' => $candidato);
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirSiguienteParaContar($candidatos, $idUsuario);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirSiguienteParaContar($candidatos, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de siguienteParaContar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        foreach ($candidatos as $candidato) {
+            // Con la fila bloqueada: si otro móvil la cogió entre medias, la lee ya reservada y pasa a la siguiente.
+            $libre = $this->consulta(
+                'SELECT id FROM stocksRegularizacion WHERE id = ? AND estado = ? AND stockFinal IS NULL AND ' . $this->condicionLibrePara() . ' FOR UPDATE',
+                array((int) $candidato['id'], K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario)
+            );
+            if (empty($libre['datos'])) {
+                continue;
             }
-            return array('ok' => true, 'linea' => null);
-        });
+            $reservada = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET idUsuarioCuenta = ?, cuentaDesde = NOW() WHERE id = ?',
+                array((int) $idUsuario, (int) $candidato['id'])
+            );
+            if ($reservada === false) {
+                return false;
+            }
+            $codigo = $this->consulta('SELECT codBarras FROM articulosCodigoBarras WHERE idArticulo = ? ORDER BY idArticulo LIMIT 1', array((int) $candidato['idArticulo']));
+            $candidato['codBarras'] = empty($codigo['datos']) ? '' : $codigo['datos'][0]['codBarras'];
+            return array('ok' => true, 'linea' => $candidato);
+        }
+        return array('ok' => true, 'linea' => null);
     }
 
     public function saltarConteo($idHoja, $idLinea, $idUsuario)
@@ -2535,58 +2834,71 @@ class ClaseHojasConteo extends TFModelo
         if ($valor === '' || !is_numeric($valor) || (float) $valor < 0) {
             return $this->rechazo('Anota lo contado: un número, cero o más.');
         }
-        return $this->enTransaccion(function () use ($hoja, $idHoja, $idLinea, $valor, $idUsuario, $idTienda, $confirmado) {
-            $filas = $this->consulta(
-                'SELECT r.*, u.nombre AS quien FROM stocksRegularizacion r LEFT JOIN usuarios u ON u.id = r.idUsuarioCuenta'
-                . ' WHERE r.id = ? AND r.idstocksRegularizaciont = ? AND r.estado = ? FOR UPDATE',
-                array((int) $idLinea, (int) $idHoja, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
-            );
-            if (empty($filas['datos'])) {
-                return $this->rechazo('Ese producto no está entre los que se cuentan en la hoja.');
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirGuardarConteo($hoja, $idHoja, $idLinea, $valor, $idUsuario, $idTienda, $confirmado);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirGuardarConteo($hoja, $idHoja, $idLinea, $valor, $idUsuario, $idTienda, $confirmado)
+    {
+        // @ Objetivo
+        // Las escrituras de guardarConteo(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        $filas = $this->consulta(
+            'SELECT r.*, u.nombre AS quien FROM stocksRegularizacion r LEFT JOIN usuarios u ON u.id = r.idUsuarioCuenta'
+            . ' WHERE r.id = ? AND r.idstocksRegularizaciont = ? AND r.estado = ? FOR UPDATE',
+            array((int) $idLinea, (int) $idHoja, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
+        );
+        if (empty($filas['datos'])) {
+            return $this->rechazo('Ese producto no está entre los que se cuentan en la hoja.');
+        }
+        $linea = $filas['datos'][0];
+        if ($linea['stockFinal'] === null && $this->reservadaPorOtro($idLinea, $idUsuario)) {
+            return $this->rechazo('Otra persona está contando ese producto.');
+        }
+        $anterior = $linea['conteoAnterior'];
+        if ($linea['stockFinal'] !== null) {
+            if (!$confirmado) {
+                return array(
+                    'ok' => false,
+                    'motivo' => 'Ese producto ya estaba contado.',
+                    'yaConstaba' => array(
+                        'quien' => $linea['quien'] !== null ? $linea['quien'] : 'otra persona',
+                        'cuando' => $linea['fechaConteo'],
+                        'cantidad' => (float) $linea['stockFinal'],
+                    ),
+                );
             }
-            $linea = $filas['datos'][0];
-            if ($linea['stockFinal'] === null && $this->reservadaPorOtro($idLinea, $idUsuario)) {
-                return $this->rechazo('Otra persona está contando ese producto.');
-            }
-            $anterior = $linea['conteoAnterior'];
-            if ($linea['stockFinal'] !== null) {
-                if (!$confirmado) {
-                    return array(
-                        'ok' => false,
-                        'motivo' => 'Ese producto ya estaba contado.',
-                        'yaConstaba' => array(
-                            'quien' => $linea['quien'] !== null ? $linea['quien'] : 'otra persona',
-                            'cuando' => $linea['fechaConteo'],
-                            'cantidad' => (float) $linea['stockFinal'],
-                        ),
-                    );
-                }
-                $anterior = trim((string) $linea['conteoAnterior'] . "\n" . $linea['fechaConteo'] . ' | ' . ($linea['quien'] !== null ? $linea['quien'] : 'otra persona')
-                    . ' | contado ' . (float) $linea['stockFinal'] . ' | stock ' . (float) $linea['stockActual']);
-            }
-            $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
-            $stockAhora = empty($stock['datos']) ? 0 : (float) $stock['datos'][0]['stockOn'];
-            $guardada = $this->consultaDML(
-                // La hora en que se abrió la tarjeta se queda: con la de ahora, da el rato en que se contó (TQB/CC-2026-046)
-                'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?,'
-                . ' conteoAnterior = ?, actualizado_en = NOW() WHERE id = ?',
-                array($stockAhora, (float) $valor, (int) $idUsuario, (string) $anterior, (int) $idLinea)
-            );
-            if ($guardada === false) {
+            $anterior = trim((string) $linea['conteoAnterior'] . "\n" . $linea['fechaConteo'] . ' | ' . ($linea['quien'] !== null ? $linea['quien'] : 'otra persona')
+                . ' | contado ' . (float) $linea['stockFinal'] . ' | stock ' . (float) $linea['stockActual']);
+        }
+        $stock = $this->consulta('SELECT stockOn FROM articulosStocks WHERE idArticulo = ? AND idTienda = ?', array((int) $linea['idArticulo'], (int) $idTienda));
+        $stockAhora = empty($stock['datos']) ? 0 : (float) $stock['datos'][0]['stockOn'];
+        $guardada = $this->consultaDML(
+            // La hora en que se abrió la tarjeta se queda: con la de ahora, da el rato en que se contó (TQB/CC-2026-046)
+            'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, fechaConteo = NOW(), idUsuarioCuenta = ?,'
+            . ' conteoAnterior = ?, actualizado_en = NOW() WHERE id = ?',
+            array($stockAhora, (float) $valor, (int) $idUsuario, (string) $anterior, (int) $idLinea)
+        );
+        if ($guardada === false) {
+            return false;
+        }
+        // El primer conteo pasa la hoja a «En conteo», y su incidencia lo anota (TQB/CC-2026-049); la hora de fin es la
+        // del último conteo.
+        if ($hoja['estado'] === self::HOJA_EN_CREACION) {
+            $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja));
+            if ($estado !== false && !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Conteo empezado con tarjetas.', $idUsuario)) {
                 return false;
             }
-            // El primer conteo pasa la hoja a «En conteo», y su incidencia lo anota (TQB/CC-2026-049); la hora de fin es la
-            // del último conteo.
-            if ($hoja['estado'] === self::HOJA_EN_CREACION) {
-                $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja));
-                if ($estado !== false && !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Conteo empezado con tarjetas.', $idUsuario)) {
-                    return false;
-                }
-            } else {
-                $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array((int) $idUsuario, (int) $idHoja));
-            }
-            return $estado === false ? false : array('ok' => true);
-        });
+        } else {
+            $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array((int) $idUsuario, (int) $idHoja));
+        }
+        return $estado === false ? false : array('ok' => true);
     }
 
     public function imagenDelProducto($idArticulo)
@@ -2758,49 +3070,71 @@ class ClaseHojasConteo extends TFModelo
         return ($respuesta !== false && $codigo === 200) ? $respuesta : false;
     }
 
-    private function enTransaccion($trabajo)
+    private function empezarTransaccion()
     {
         // @ Objetivo
-        // Hacer el trabajo entero o nada. Si la conexión ya está dentro de una transacción, con un
-        // punto de guardado, para no confirmar la de quien llama; si no, con una propia. Una operación
-        // dentro de otra de esta clase usa su propio punto de guardado.
-        $db = parent::getDbo();
+        // Empezar una operación entera o nada. Dentro de la transacción de quien llama, con un punto de guardado propio
+        // para no confirmarla; si no, con una transacción propia. Una operación dentro de otra de esta clase usa su punto.
+        // @ Devolvemos
+        //      (string) El punto de guardado, o '' con una transacción propia.
         $fila = $this->consulta('SELECT @@in_transaction AS dentro');
-        $dentro = !empty($fila['datos']) && (int) $fila['datos'][0]['dentro'] === 1;
-        $punto = 'hoja_conteo_' . $this->anidadas;
-        $this->anidadas++;
-        if ($dentro) {
-            $db->savepoint($punto);
+        $punto = '';
+        if (!empty($fila['datos']) && (int) $fila['datos'][0]['dentro'] === 1) {
+            $punto = 'hoja_conteo_' . $this->anidadas;
+            parent::getDbo()->savepoint($punto);
         } else {
-            $db->begin_transaction();
+            parent::getDbo()->begin_transaction();
         }
-        // Un error dentro del trabajo (la base lanza excepciones) se trata como un trabajo fallido: se deshace
-        $descripcion = '';
-        try {
-            $resultado = $trabajo();
-        } catch (Throwable $e) {
-            $descripcion = $e->getMessage();
-            $resultado = false;
-        }
+        $this->anidadas++;
+        return $punto;
+    }
+
+    private function terminarTransaccion($punto, $trabajo, $detalle = '')
+    {
+        // @ Objetivo
+        // Confirmar la operación si su trabajo salió bien, o deshacerla entera: con un fallo (false) y con un rechazo. El
+        // fallo da al usuario un aviso fijo y deja su detalle —el de la excepción o el de la última consulta— en el registro.
+        // @ Parametros
+        //      $punto -> lo que devolvió empezarTransaccion().
+        //      $trabajo -> array ['ok' => true, ..], un rechazo ['ok' => false, 'motivo' => ..], o false si falló.
+        //      $detalle -> el mensaje de la excepción; por defecto, ''.
+        // @ Devolvemos
+        //      El trabajo, o el rechazo con el aviso fijo si falló.
         $this->anidadas--;
-        if ($resultado === false) {
-            if ($dentro) {
+        $respuesta = $trabajo;
+        if (is_array($trabajo) && !empty($trabajo['ok'])) {
+            if ($punto !== '') {
+                parent::getDbo()->release_savepoint($punto);
+            } else {
+                parent::getDbo()->commit();
+            }
+        } else {
+            if ($punto !== '') {
                 $this->consultaDML('ROLLBACK TO SAVEPOINT ' . $punto);
             } else {
-                $db->rollback();
+                parent::getDbo()->rollback();
             }
-            if ($descripcion === '') {
-                $fallo = $this->getFallo();
-                $descripcion = isset($fallo['descripcion']) ? $fallo['descripcion'] : '';
+            if (!is_array($trabajo)) {
+                if ($detalle === '') {
+                    $fallo = $this->getFallo();
+                    if (isset($fallo['descripcion'])) {
+                        $detalle = $fallo['descripcion'];
+                    }
+                }
+                error_log('ClaseHojasConteo: no se pudo guardar la hoja de conteo: ' . $detalle);
+                $respuesta = $this->rechazo('No se pudo guardar la hoja de conteo.');
             }
-            return $this->rechazo('No se pudo guardar la hoja de conteo: ' . $descripcion);
         }
-        if ($dentro) {
-            $db->release_savepoint($punto);
-        } else {
-            $db->commit();
-        }
-        return $resultado;
+        return $respuesta;
+    }
+
+    private function hojaSigueEn($id, $estados)
+    {
+        // @ Objetivo
+        // Dentro de la transacción, bloquear la hoja y decir si sigue en uno de esos estados: una petición que la cambió
+        // después de que esta la leyera ya terminó, o esta espera a que termine y la ve como quedó.
+        $fila = $this->consulta('SELECT estado FROM stocksRegularizaciont WHERE id = ? FOR UPDATE', array((int) $id));
+        return !empty($fila['datos']) && in_array($fila['datos'][0]['estado'], $estados, true);
     }
 
     private function rechazo($motivo)
