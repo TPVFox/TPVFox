@@ -19,7 +19,22 @@ function addCosteProveedor(idArticulo, valor, nfila, dedonde){
     console.log("Entre en addCosteProveedor");
     productos[nfila].ultimoCoste=valor;
     recalculoImporte(productos[nfila].nunidades, nfila);
+    marcarCosteCambiado(productos[nfila], dedonde);
     addTemporal(dedonde);
+}
+
+function marcarCosteCambiado(producto, dedonde){
+    // @Objetivo: en el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro
+    // color; si vuelve a ese coste, se quita (TQC/CC-2026-016).
+    if (dedonde !== 'albaran'){
+        return;
+    }
+    var fila = "#Row" + producto.nfila;
+    if (producto.CosteAnt !== undefined && parseFloat(producto.CosteAnt) !== parseFloat(producto.ultimoCoste)){
+        $(fila).addClass('warning');
+    } else {
+        $(fila).removeClass('warning');
+    }
 }
 
 

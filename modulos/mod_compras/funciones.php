@@ -332,6 +332,11 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         $funcOnclick = ' retornarFila(' . $producto['nfila'] . ', ' . "'" . $dedonde . "'" . ');';
         $iconE_R = '<span class="glyphicon glyphicon-export"></span>';
     }
+    // En el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro color (TQC/CC-2026-016)
+    if ($dedonde === 'albaran' && isset($producto['CosteAnt'])
+        && floatval($producto['CosteAnt']) !== $producto['ultimoCoste']) {
+        $classtr = $classtr === '' ? ' class="warning" ' : ' class="tachado warning" ';
+    }
     if ($solo_lectura === '') {
         // Si es solo lectura no se muestra , para evitar que lo elimine
         $btnELiminar_Retornar = '<td class="eliminar"><a onclick="' . $funcOnclick . '">' . $iconE_R . '</a></td>';
