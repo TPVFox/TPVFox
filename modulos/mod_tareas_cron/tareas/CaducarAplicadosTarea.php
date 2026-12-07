@@ -52,6 +52,10 @@ class CaducarAplicadosTarea
             $firma = 1;
         }
         $hojas = new ClaseHojasConteo();
+        // Antes de caducar, los que apuntan a un temporal que ya no los tiene se sueltan, con su paso (TQB/CC-2026-050)
+        if ($hojas->soltarTemporalesPerdidos($firma) === false) {
+            DiarioCron::log('Caducar aplicados: no se pudieron revisar los albaranes temporales', $id, 'error');
+        }
         foreach ($hojas->aplicadosCaducados($dias) as $fila) {
             $paso = strtr($texto, array(
                 '{días}' => (string) $dias,
@@ -65,6 +69,10 @@ class CaducarAplicadosTarea
             if (empty($anulado['ok'])) {
                 $motivo = isset($anulado['motivo']) ? $anulado['motivo'] : 'no se pudo escribir';
                 DiarioCron::log('Caducar aplicados: no se anuló el aplicado nº ' . $fila['id'] . ': ' . $motivo, $id, 'error');
+                // En su temporal, su incidencia lo dice una vez (TQB/CC-2026-050)
+                if (!$hojas->avisarTemporalOlvidado($fila['id'], $firma)) {
+                    DiarioCron::log('Caducar aplicados: no se anotó en la incidencia del aplicado nº ' . $fila['id'], $id, 'error');
+                }
             }
         }
     }

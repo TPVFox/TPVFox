@@ -800,10 +800,69 @@ class ClaseHojasConteo extends TFModelo
                     if ($marcado === false) {
                         return false;
                     }
+                    // Su incidencia lo cuenta, sin cambiar de estado ni de responsable (TQB/CC-2026-050)
+                    $mensaje = 'Preparado el albarán temporal nº ' . (int) $idTemporal . ' de ' . ($tipo === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas')
+                        . ', sin guardar: «' . $texto . '». El aplicado sigue abierto hasta que se guarde el albarán.';
+                    if (!$this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario)) {
+                        return false;
+                    }
                 }
             }
             return array('ok' => true);
         });
+    }
+
+    public function soltarTemporalesPerdidos($idUsuario)
+    {
+        // @ Objetivo
+        // Para la tarea «Caducar aplicados» (TQB/CC-2026-050): un aplicado abierto que apunta a un temporal que ya no lo
+        // tiene —se borró el temporal o se quitó su línea, desde compras o ventas— deja de apuntarle, y su incidencia lo
+        // cuenta. Así vuelve a poder anularse y caducar.
+        // @ Devolvemos
+        //      los aplicados soltados, o false si falla uno (los anteriores quedan hechos).
+        $filas = $this->consulta(
+            'SELECT id, idArticulo, idTemporal, tipoTemporal, idIncidencia FROM stocksRegularizacion'
+            . ' WHERE idstocksRegularizaciont IS NULL AND estado = ? AND idTemporal IS NOT NULL ORDER BY id',
+            array(K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        $soltados = array();
+        foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
+            if ($this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
+                continue;
+            }
+            $hecho = $this->enTransaccion(function () use ($fila, $idUsuario) {
+                $suelto = $this->consultaDML('UPDATE stocksRegularizacion SET idTemporal = NULL, tipoTemporal = NULL, actualizado_en = NOW() WHERE id = ?', array((int) $fila['id']));
+                $mensaje = 'El albarán temporal nº ' . (int) $fila['idTemporal'] . ' ya no lo tiene: el aplicado vuelve a estar sin explicar.';
+                return ($suelto === false || !$this->anotarEnIncidencia($fila['idIncidencia'], $mensaje, $idUsuario)) ? false : array('ok' => true);
+            });
+            if (empty($hecho['ok'])) {
+                return false;
+            }
+            $soltados[] = (int) $fila['id'];
+        }
+        return $soltados;
+    }
+
+    public function avisarTemporalOlvidado($idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Para la tarea «Caducar aplicados» (TQB/CC-2026-050): un aplicado que pasó el plazo pero sigue en su temporal no se
+        // anula; su incidencia lo dice una sola vez.
+        $filas = $this->consulta('SELECT idArticulo, idTemporal, tipoTemporal, idIncidencia FROM stocksRegularizacion WHERE id = ?', array((int) $idLinea));
+        if (empty($filas['datos']) || empty($filas['datos'][0]['idIncidencia'])) {
+            return true;
+        }
+        $fila = $filas['datos'][0];
+        if (!$this->enTemporal($fila['idTemporal'], $fila['tipoTemporal'], $fila['idArticulo'])) {
+            return true;
+        }
+        $mensaje = 'No se anuló: está en el albarán temporal nº ' . (int) $fila['idTemporal'] . ' de '
+            . ($fila['tipoTemporal'] === self::TEMPORAL_COMPRAS ? 'compras' : 'ventas') . ', sin guardar.';
+        $dicho = $this->consulta('SELECT id FROM modulo_incidencia WHERE num_incidencia = ? AND mensaje = ? LIMIT 1', array((int) $fila['idIncidencia'], $mensaje));
+        if (!empty($dicho['datos'])) {
+            return true;
+        }
+        return $this->anotarEnIncidencia($fila['idIncidencia'], $mensaje, $idUsuario);
     }
 
     private function temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda)
@@ -1635,13 +1694,20 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Un paso en la incidencia de la hoja, si la tiene, que conserva su estado y su responsable (TQB/CC-2026-049).
-        if (empty($hoja['idIncidencia'])) {
+        return $this->anotarEnIncidencia($hoja['idIncidencia'] ?? null, $mensaje, $idUsuario);
+    }
+
+    private function anotarEnIncidencia($numero, $mensaje, $idUsuario)
+    {
+        // @ Objetivo
+        // Un paso en una incidencia, si la hay, que conserva su estado y su responsable: cuenta un hecho, no la mueve.
+        if (empty($numero)) {
             return true;
         }
-        $fila = $this->consulta('SELECT estado FROM modulo_incidenciat WHERE id = ?', array((int) $hoja['idIncidencia']));
+        $fila = $this->consulta('SELECT estado FROM modulo_incidenciat WHERE id = ?', array((int) $numero));
         $estado = empty($fila['datos']) ? false : array_search($fila['datos'][0]['estado'], ClaseIncidencia::ESTADOS, true);
         $incidencias = new ClaseIncidencia(parent::getDbo());
-        $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $estado === false ? '0' : (string) $estado, (int) $hoja['idIncidencia'], false, (int) $idUsuario);
+        $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $estado === false ? '0' : (string) $estado, (int) $numero, false, (int) $idUsuario);
         return !isset($paso['error']);
     }
 
