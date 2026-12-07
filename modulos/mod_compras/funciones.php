@@ -1149,6 +1149,116 @@ function pedidoAbiertoParaPosstock($CPed, $puedeCrear, $idProveedor)
     return $respuesta;
 }
 
+function htmlVentanaElegirPedido($puedeVerLista)
+{
+    // @ Objetivo:
+    // La ventana de «Contar» del listado de pedidos sin un solo pedido marcado: lo pide y, a quien puede abrirla,
+    // ofrece la lista de hojas de conteo.
+    // @ Parametros:
+    //  $puedeVerLista -> (bool) Si quien pide puede abrir la lista de hojas.
+    // @ Devolvemos:
+    //  (string) El HTML de la ventana.
+    $html = '<p>Para crear una hoja desde pedidos tienes que seleccionar un pedido. Puedes consultar el estado de las hojas de conteo aquí.</p>';
+    if ($puedeVerLista) {
+        $html .= '<p><a class="btn btn-default" href="../mod_producto/ListaArticulosRegularizacion.php">Ver las hojas de conteo</a></p>';
+    }
+    return $html;
+}
+
+function htmlVentanaResponsableConteo($idPedido, $personas)
+{
+    // @ Objetivo:
+    // La ventana de «Contar» de un pedido sin hoja abierta: quién se encarga del conteo, «Sin asignar» por defecto, y
+    // el botón de crear la hoja con la persona elegida.
+    // @ Parametros:
+    //  $idPedido -> (int) El pedido.
+    //  $personas -> (array) Las personas que se pueden elegir, cada una con 'id' y 'nombre'.
+    // @ Devolvemos:
+    //  (string) El HTML de la ventana.
+    $opciones = '<option value="0" selected>Sin asignar</option>';
+    foreach ($personas as $persona) {
+        $opciones .= '<option value="' . (int) $persona['id'] . '">' . htmlspecialchars($persona['nombre'], ENT_QUOTES) . '</option>';
+    }
+    $html = '<p>Quién se encarga del conteo. Sin asignar, la incidencia la ven todos los que ven incidencias.</p>'
+        . '<p><select id="responsableConteo" class="form-control">' . $opciones . '</select></p>'
+        . '<p><button type="button" class="btn btn-primary" onclick="crearHojaDelPedido(' . (int) $idPedido
+        . ', document.getElementById(\'responsableConteo\').value)">Crear la hoja</button></p>';
+    return $html;
+}
+
+function htmlVentanaHojaDelPedido($idPedido, $idTemporal, $idHoja, $anadidos, $quitados)
+{
+    // @ Objetivo:
+    // La ventana de un pedido que ya tiene hoja de conteo abierta: abrirla y, si el pedido ha cambiado, actualizar el
+    // conteo, con lo que añade y lo que quita.
+    // @ Parametros:
+    //  $idPedido -> (int) El pedido guardado, o 0 si está en preparación.
+    //  $idTemporal -> (int) Su temporal, o 0.
+    //  $idHoja -> (int) La hoja abierta.
+    //  $anadidos -> (int) Los productos que el pedido tiene de más.
+    //  $quitados -> (int) Los que ya no tiene, sin contar.
+    // @ Devolvemos:
+    //  (string) El HTML de la ventana.
+    $html = '<p>Ya hay una hoja de conteo para este pedido.</p>'
+        . '<p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' . (int) $idHoja . '&amp;accion=editar">Abrir la hoja</a></p>';
+    if ($anadidos > 0 || $quitados > 0) {
+        $html .= '<p>El pedido ha cambiado: actualizar el conteo añade ' . (int) $anadidos . ' productos y quita ' . (int) $quitados . ' sin contar.</p>'
+            . '<p><button type="button" class="btn btn-default" onclick="actualizarConteoPedido(' . (int) $idPedido . ', ' . (int) $idTemporal
+            . ', ' . (int) $idHoja . ')">Actualizar el conteo</button></p>';
+    }
+    return $html;
+}
+
+function htmlVentanaProductosA0($idPedido, $productos)
+{
+    // @ Objetivo:
+    // La pregunta de los productos de peso de un pedido guardado que han llegado a 0, con su stock del programa. Sin
+    // productos que ofrecer, no hay pregunta.
+    // @ Parametros:
+    //  $idPedido -> (int) El pedido guardado.
+    //  $productos -> (array) Los productos, cada uno con 'idArticulo', 'nombre' y 'stock'.
+    // @ Devolvemos:
+    //  (string) El HTML de la ventana, o vacío si no hay productos.
+    $html = '';
+    if (count($productos) > 0) {
+        $html = '<p>¿Se ha terminado alguno de estos productos de peso? Marca los que no tengan nada: se crea una hoja'
+            . ' de conteo con ellos contados a 0 y, con el permiso de regularizar, su stock pasa a 0. Los demás no cambian.</p>'
+            . '<table class="table table-condensed"><thead><tr><th></th><th>Producto</th><th>Stock del programa</th></tr></thead><tbody>';
+        foreach ($productos as $producto) {
+            $html .= '<tr><td><input type="checkbox" class="productoA0" value="' . (int) $producto['idArticulo'] . '"></td>'
+                . '<td>' . htmlspecialchars($producto['nombre'], ENT_QUOTES) . '</td><td>' . htmlspecialchars((string) $producto['stock'], ENT_QUOTES) . '</td></tr>';
+        }
+        $html .= '</tbody></table>'
+            . '<button class="btn btn-primary" onclick="crearHojaDeCeros(' . (int) $idPedido . ')">Crear la hoja</button> '
+            . '<button class="btn btn-default" onclick="cerrarPopUp()">Ninguno</button>';
+    }
+    return $html;
+}
+
+function htmlVentanaHojaDeCeros($idHoja, $aplicados)
+{
+    // @ Objetivo:
+    // Lo que ha pasado al crear la hoja de los productos de peso a 0: la hoja creada con su enlace y si el stock ha
+    // cambiado, o que no se ha creado ninguna.
+    // @ Parametros:
+    //  $idHoja -> (int) La hoja creada, o 0 si no se creó.
+    //  $aplicados -> (int) Los productos cuyo stock pasó a 0.
+    // @ Devolvemos:
+    //  (string) El HTML de la ventana.
+    if ($idHoja > 0) {
+        $html = '<p>Se ha creado la hoja nº ' . (int) $idHoja . '. <a href="../mod_producto/hojaConteo.php?id=' . (int) $idHoja . '&amp;accion=ver">Ver la hoja</a></p>';
+        if ($aplicados > 0) {
+            $html .= '<p>El stock de ' . (int) $aplicados . ' producto(s) ha pasado a 0.</p>';
+        } else {
+            $html .= '<p>No se ha cambiado el stock: lo aplica quien tenga permiso para regularizar.</p>';
+        }
+    } else {
+        $html = '<p>No se ha creado ninguna hoja: esos productos ya tenían una hoja de 0 de este pedido o un aplicado abierto.</p>';
+    }
+    $html .= '<button class="btn btn-default" onclick="cerrarPopUp()">Cerrar</button>';
+    return $html;
+}
+
 function anadirLineasNuevasAlPedido($productos, $nuevos)
 {
     // @ Objetivo:

@@ -1,6 +1,6 @@
 <?php
 // Contar desde un pedido de compras, guardado o en preparación: crea la hoja de conteo «De un pedido», o dice cuál es la
-// que ya está abierta y lo que cambiaría actualizarla. Corre en el ámbito de tareas.php.
+// que ya está abierta y lo que cambiaría actualizarla, con su ventana. Corre en el ámbito de tareas.php.
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 $idPedido = intval($_POST['idPedido']);
 $idTemporal = intval($_POST['idTemporal']);
@@ -23,6 +23,7 @@ if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista'
             $diferencia = $CHojas->diferenciaConElPedido($idPedido, $idTemporal, $Tienda['idTienda']);
             $respuesta['anadidos'] = $diferencia['anadidos'];
             $respuesta['quitados'] = $diferencia['quitados'];
+            $respuesta['html'] = htmlVentanaHojaDelPedido($idPedido, $idTemporal, $contar['id'], $diferencia['anadidos'], $diferencia['quitados']);
         }
     }
 }

@@ -26,14 +26,13 @@ function addCosteProveedor(idArticulo, valor, nfila, dedonde){
 function marcarCosteCambiado(producto, dedonde){
     // @Objetivo: en el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro
     // color; si vuelve a ese coste, se quita.
-    if (dedonde !== 'albaran'){
-        return;
-    }
-    var fila = "#Row" + producto.nfila;
-    if (producto.CosteAnt !== undefined && parseFloat(producto.CosteAnt) !== parseFloat(producto.ultimoCoste)){
-        $(fila).addClass('warning');
-    } else {
-        $(fila).removeClass('warning');
+    if (dedonde === 'albaran'){
+        var fila = "#Row" + producto.nfila;
+        if (producto.CosteAnt !== undefined && parseFloat(producto.CosteAnt) !== parseFloat(producto.ultimoCoste)){
+            $(fila).addClass('warning');
+        } else {
+            $(fila).removeClass('warning');
+        }
     }
 }
 
@@ -1026,7 +1025,7 @@ function repetirPedido(idPedido){
 function contarPedido(idPedido, idTemporal){
     // @ Objetivo:
     // Contar desde un pedido de compras, guardado o en preparación: crea la hoja de conteo del pedido y la abre. Si ya
-    // hay una hoja abierta y el pedido ha cambiado, pregunta si se actualiza.
+    // hay una hoja abierta y el pedido ha cambiado, la ventana que devuelve la orden ofrece abrirla o actualizarla.
     var parametros = {
         "pulsado"   : 'contarPedido',
         "idPedido"  : idPedido,
@@ -1043,11 +1042,7 @@ function contarPedido(idPedido, idTemporal){
                 abrirModal('Contar el pedido', resultado.error);
             } else if (resultado.creada === false && (resultado.anadidos > 0 || resultado.quitados > 0)) {
                 // La hoja ya existe y el pedido cambió: a mano, antes de tocarla se dice lo que hará
-                if (confirm('Ya hay una hoja de conteo de este pedido. Añade ' + resultado.anadidos + ' productos y quita ' + resultado.quitados + ' sin contar. ¿Actualizar el conteo?')) {
-                    actualizarConteoPedido(idPedido, idTemporal, resultado.id);
-                } else {
-                    window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
-                }
+                abrirModal('Contar el pedido', resultado.html);
             } else {
                 window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
             }
@@ -1058,23 +1053,16 @@ function contarPedido(idPedido, idTemporal){
     });
 }
 
-function escaparTextoDeLaVentana(texto){
-    // @ Objetivo: un texto de otra persona dentro del HTML de una ventana.
-    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 function contarDesdeElListado(ids){
     // @ Objetivo:
-    // «Contar» en el listado de pedidos: una ventana según lo marcado. Sin uno solo, avisa y ofrece la
-    // lista de hojas si se tiene permiso; con uno, pide su estado: sin hoja abierta, quién se encarga («Sin asignar» por
-    // defecto); con ella, el aviso de que ya existe y abrirla o actualizarla. No crea nada.
-    if (ids.length !== 1) {
-        var enlace = (typeof urlHojasDeConteo !== 'undefined')
-            ? '<p><a class="btn btn-default" href="' + escaparTextoDeLaVentana(urlHojasDeConteo) + '">Ver las hojas de conteo</a></p>' : '';
-        abrirModal('Contar un pedido', '<p>Para crear una hoja desde pedidos tienes que seleccionar un pedido. Puedes consultar el estado de las hojas de conteo aquí.</p>' + enlace);
-        return;
+    // «Contar» en el listado de pedidos: abre la ventana que devuelve la orden según lo marcado. Sin un solo pedido, la
+    // orden va sin pedido y la ventana pide elegir uno; con uno, ofrece quién se encarga o, si ya tiene hoja, abrirla o
+    // actualizarla. No crea nada.
+    var idPedido = 0;
+    if (ids.length === 1) {
+        idPedido = ids[0];
     }
-    var idPedido = ids[0];
+    console.log('Pedimos la ventana de contar del pedido ' + idPedido);
     $.ajax({
         data       : {"pulsado": 'estadoContarPedido', "idPedido": idPedido, "idTemporal": 0},
         url        : 'tareas.php',
@@ -1083,22 +1071,8 @@ function contarDesdeElListado(ids){
             var resultado = $.parseJSON(response);
             if (resultado.error) {
                 abrirModal('Contar el pedido', resultado.error);
-            } else if (resultado.hoja) {
-                var hoja = resultado.hoja;
-                var html = '<p>Ya hay una hoja de conteo para este pedido.</p><p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + hoja.id + '&accion=editar">Abrir la hoja</a></p>';
-                if (hoja.anadidos > 0 || hoja.quitados > 0) {
-                    html += '<p>El pedido ha cambiado: actualizar el conteo añade ' + hoja.anadidos + ' productos y quita ' + hoja.quitados + ' sin contar.</p>'
-                        + '<p><button type="button" class="btn btn-default" onclick="actualizarConteoPedido(' + idPedido + ', 0, ' + hoja.id + ')">Actualizar el conteo</button></p>';
-                }
-                abrirModal('Contar el pedido', html);
             } else {
-                var opciones = '<option value="0" selected>Sin asignar</option>';
-                (resultado.personas || []).forEach(function (persona) {
-                    opciones += '<option value="' + parseInt(persona.id, 10) + '">' + escaparTextoDeLaVentana(persona.nombre) + '</option>';
-                });
-                abrirModal('Contar el pedido', '<p>Quién se encarga del conteo. Sin asignar, la incidencia la ven todos los que ven incidencias.</p>'
-                    + '<select id="responsableConteo" class="form-control">' + opciones + '</select>'
-                    + '<p style="margin-top:15px"><button type="button" class="btn btn-primary" onclick="crearHojaDelPedido(' + idPedido + ', document.getElementById(\'responsableConteo\').value)">Crear la hoja</button></p>');
+                abrirModal('Contar el pedido', resultado.html);
             }
         },
         error      : function () {
@@ -1112,32 +1086,37 @@ var creandoHojaDelPedido = false;
 function crearHojaDelPedido(idPedido, responsable){
     // @ Objetivo:
     // «Crear la hoja» de la ventana de contar: con quien se encarga como responsable de su incidencia. Una segunda
-    // pulsación con la orden en camino no la repite; si la hoja ya existía, lo dice y ofrece abrirla.
+    // pulsación con la orden en camino no la repite; si la hoja ya existía, la ventana ofrece abrirla.
     if (creandoHojaDelPedido) {
-        return;
-    }
-    creandoHojaDelPedido = true;
-    $.ajax({
-        data       : {"pulsado": 'contarPedido', "idPedido": idPedido, "idTemporal": 0, "responsable": parseInt(responsable, 10) || 0},
-        url        : 'tareas.php',
-        type       : 'post',
-        success    :  function (response) {
-            creandoHojaDelPedido = false;
-            var resultado = $.parseJSON(response);
-            if (resultado.error) {
-                abrirModal('Contar el pedido', resultado.error);
-            } else if (resultado.creada === false) {
-                abrirModal('Contar el pedido', '<p>La hoja ya existía: otra persona la acaba de crear. No se ha cambiado.</p>'
-                    + '<p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar">Abrir la hoja</a></p>');
-            } else {
-                window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
-            }
-        },
-        error      : function () {
-            creandoHojaDelPedido = false;
-            abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
+        console.log('La orden de crear la hoja del pedido ' + idPedido + ' ya está en camino');
+    } else {
+        creandoHojaDelPedido = true;
+        var idResponsable = parseInt(responsable, 10);
+        if (isNaN(idResponsable)) {
+            idResponsable = 0;
         }
-    });
+        console.log('Creamos la hoja del pedido ' + idPedido + ' con el responsable ' + idResponsable);
+        $.ajax({
+            data       : {"pulsado": 'contarPedido', "idPedido": idPedido, "idTemporal": 0, "responsable": idResponsable},
+            url        : 'tareas.php',
+            type       : 'post',
+            success    :  function (response) {
+                creandoHojaDelPedido = false;
+                var resultado = $.parseJSON(response);
+                if (resultado.error) {
+                    abrirModal('Contar el pedido', resultado.error);
+                } else if (resultado.creada === false) {
+                    abrirModal('Contar el pedido', resultado.html);
+                } else {
+                    window.location.href = '../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar';
+                }
+            },
+            error      : function () {
+                creandoHojaDelPedido = false;
+                abrirModal('Contar el pedido', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
+            }
+        });
+    }
 }
 
 function actualizarConteoPedido(idPedido, idTemporal, idHoja){
@@ -1167,16 +1146,10 @@ function actualizarConteoPedido(idPedido, idTemporal, idHoja){
     });
 }
 
-function escaparHtmlCeros(texto){
-    // @ Objetivo:
-    // Escribir como texto lo que viene de la base antes de meterlo en una ventana: un nombre con una etiqueta no se ejecuta.
-    return String(texto).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
 function preguntaCeros(idPedido){
     // @ Objetivo:
-    // Después de guardar un pedido con productos de peso: preguntar cuáles han llegado a 0, con su stock del programa.
-    // Sin productos que ofrecer, no pregunta.
+    // Después de guardar un pedido con productos de peso: abrir la pregunta de cuáles han llegado a 0, que devuelve la
+    // orden con su stock del programa. Sin productos que ofrecer, no pregunta.
     var parametros = {
         "pulsado"   : 'productosA0',
         "idPedido"  : idPedido
@@ -1188,21 +1161,9 @@ function preguntaCeros(idPedido){
         type       : 'post',
         success    :  function (response) {
             var resultado =  $.parseJSON(response);
-            if (!resultado.productos || resultado.productos.length === 0) {
-                return;
+            if (resultado.html) {
+                abrirModal('Productos de peso que se han terminado', resultado.html);
             }
-            var html = '<p>¿Se ha terminado alguno de estos productos de peso? Marca los que no tengan nada: se crea una hoja'
-                + ' de conteo con ellos contados a 0 y, con el permiso de regularizar, su stock pasa a 0. Los demás no cambian.</p>'
-                + '<table class="table table-condensed"><thead><tr><th></th><th>Producto</th><th>Stock del programa</th></tr></thead><tbody>';
-            for (var i = 0; i < resultado.productos.length; i++) {
-                var producto = resultado.productos[i];
-                html += '<tr><td><input type="checkbox" class="productoA0" value="' + escaparHtmlCeros(producto.idArticulo) + '"></td>'
-                    + '<td>' + escaparHtmlCeros(producto.nombre) + '</td><td>' + escaparHtmlCeros(producto.stock) + '</td></tr>';
-            }
-            html += '</tbody></table>'
-                + '<button class="btn btn-primary" onclick="crearHojaDeCeros(' + idPedido + ')">Crear la hoja</button> '
-                + '<button class="btn btn-default" onclick="cerrarPopUp()">Ninguno</button>';
-            abrirModal('Productos de peso que se han terminado', html);
         },
         error      : function () {
             // La pregunta no condiciona el pedido, que ya está guardado: solo se deja constancia
@@ -1229,51 +1190,40 @@ function crearHojaDeCeros(idPedido){
     // Crear la hoja de los productos marcados como llegados a 0. Sin marcar ninguno, se cierra y no se crea nada.
     // Mientras una orden está en camino no se manda otra: un doble clic no crea dos hojas.
     if (creandoHojaDeCeros) {
-        return;
-    }
-    VerProductosA0();
-    if (productosA0.length === 0) {
-        cerrarPopUp();
-        return;
-    }
-    creandoHojaDeCeros = true;
-    var parametros = {
-        "pulsado"   : 'hojaDeCeros',
-        "idPedido"  : idPedido,
-        "productos" : productosA0
-    };
-    console.log('Creamos la hoja de los productos a 0 del pedido ' + idPedido);
-    $.ajax({
-        data       : parametros,
-        url        : 'tareas.php',
-        type       : 'post',
-        success    :  function (response) {
-            creandoHojaDeCeros = false;
-            var resultado =  $.parseJSON(response);
-            if (resultado.error) {
-                abrirModal('Productos de peso a 0', resultado.error);
-            } else {
-                // La ventana dice qué ha pasado: la hoja creada con su enlace y si el stock ha cambiado
-                var idHoja = parseInt(resultado.id, 10) || 0;
-                var html = '';
-                if (idHoja > 0) {
-                    var aplicados = parseInt(resultado.aplicados, 10) || 0;
-                    html = '<p>Se ha creado la hoja nº ' + idHoja + '. <a href="../mod_producto/hojaConteo.php?id=' + idHoja + '&accion=ver">Ver la hoja</a></p>'
-                        + (aplicados > 0
-                            ? '<p>El stock de ' + aplicados + ' producto(s) ha pasado a 0.</p>'
-                            : '<p>No se ha cambiado el stock: lo aplica quien tenga permiso para regularizar.</p>');
-                } else {
-                    html = '<p>No se ha creado ninguna hoja: esos productos ya tenían una hoja de 0 de este pedido o un aplicado abierto.</p>';
+        console.log('La orden de crear la hoja de los productos a 0 del pedido ' + idPedido + ' ya está en camino');
+    } else {
+        VerProductosA0();
+        if (productosA0.length === 0) {
+            cerrarPopUp();
+        } else {
+            creandoHojaDeCeros = true;
+            var parametros = {
+                "pulsado"   : 'hojaDeCeros',
+                "idPedido"  : idPedido,
+                "productos" : productosA0
+            };
+            console.log('Creamos la hoja de los productos a 0 del pedido ' + idPedido);
+            $.ajax({
+                data       : parametros,
+                url        : 'tareas.php',
+                type       : 'post',
+                success    :  function (response) {
+                    creandoHojaDeCeros = false;
+                    var resultado =  $.parseJSON(response);
+                    if (resultado.error) {
+                        abrirModal('Productos de peso a 0', resultado.error);
+                    } else {
+                        // La ventana dice qué ha pasado: la hoja creada con su enlace y si el stock ha cambiado
+                        abrirModal('Productos de peso a 0', resultado.html);
+                    }
+                },
+                error      : function () {
+                    creandoHojaDeCeros = false;
+                    abrirModal('Productos de peso a 0', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
                 }
-                html += '<button class="btn btn-default" onclick="cerrarPopUp()">Cerrar</button>';
-                abrirModal('Productos de peso a 0', html);
-            }
-        },
-        error      : function () {
-            creandoHojaDeCeros = false;
-            abrirModal('Productos de peso a 0', 'No se pudo comunicar con el servidor. Inténtalo de nuevo.');
+            });
         }
-    });
+    }
 }
 
 function modalPedidosCambioEstado(){

@@ -113,10 +113,6 @@ if (count($pedidosDef) == 0) {
             if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1) {
                 echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Contar' . "','" . 'pedido' . "'" . ')">Contar</button>';
             }
-            // La ventana de «Contar» ofrece ir a la lista de hojas solo a quien puede abrirla
-            if ($ClasePermisos->comprobarPermisos($ClasePermisos->permisos, 'mod_producto', 'ListaArticulosRegularizacion.php')['permiso'] == 'Ok') {
-                echo "<script>var urlHojasDeConteo = '../mod_producto/ListaArticulosRegularizacion.php';</script>";
-            }
             if ($ClasePermisos->getAccion("Ver") == 1) {
                 echo '<button class="btn btn-default" onclick="metodoClick(' . "'" . 'Ver' . "','" . 'pedido' . "'" . ')">Ver</button>';
             }
