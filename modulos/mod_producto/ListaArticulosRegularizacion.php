@@ -371,7 +371,8 @@ if ($verAjustes) {
                                     if ((int) $hoja['productos'] > 0) {
                                         echo ' <a title="Imprimir hoja" style="cursor:pointer" class="glyphicon glyphicon-print"'
                                             . " onclick=\"imprimirHojaConteo('ciega', '" . htmlspecialchars((string) $hoja['idsArticulos']) . "', 'Hoja de conteo nº " . (int) $hoja['id'] . "', " . (int) $hoja['id'] . ', '
-                                            . ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION ? 'true' : 'false') . ")\"></a>";
+                                            . ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CREACION ? 'true' : 'false') . ', '
+                                            . ($hoja['estado'] === ClaseHojasConteo::HOJA_EN_CONTEO && $puedeContarHoja ? 'true' : 'false') . ")\"></a>";
                                     }
                                     echo '</td>';
                                     ?>
