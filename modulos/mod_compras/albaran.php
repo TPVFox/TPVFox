@@ -453,10 +453,10 @@ if ($idDocumentoTemporal === 0) {
             }
             ?>
 
-            <?php if ($accion !== 'ver' && isset($incidencias['datos']) && count($incidencias['datos']) > 0) { ?>
-                <?php if ($estado === 'Sin Guardar') { ?>
+            <?php if ($accion !== 'ver') { ?>
+                <?php if ($idDocumentoTemporal > 0 && (new ClaseHojasConteo())->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idDocumentoTemporal)) { ?>
                     <div class="alert alert-warning">Este albarán documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos.</div>
-                <?php } else { ?>
+                <?php } elseif (isset($incidencias['datos']) && count($incidencias['datos']) > 0) { ?>
                     <div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>
                 <?php } ?>
             <?php } ?>
