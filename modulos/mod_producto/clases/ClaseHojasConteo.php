@@ -1241,8 +1241,9 @@ class ClaseHojasConteo extends TFModelo
         if ($hoja['fechaFinal'] > $ahora['datos'][0]['ahora']) {
             return $this->rechazo('La hora de fin del conteo es posterior a este momento.');
         }
+        $productos = $this->productos($id);
         $contados = 0;
-        foreach ($this->productos($id) as $producto) {
+        foreach ($productos as $producto) {
             if ($producto['stockFinal'] !== null) {
                 $contados++;
             }
@@ -1250,7 +1251,8 @@ class ClaseHojasConteo extends TFModelo
         if ($contados === 0) {
             return $this->rechazo('No hay ningún producto contado. Una hoja sin datos se anula.');
         }
-        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja) {
+        $resultado = $this->resultadoDelConteo($productos);
+        return $this->enTransaccion(function () use ($id, $idUsuario, $hoja, $resultado) {
             $lineas = $this->consultaDML(
                 'UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual, fechaRegularizacion = IFNULL(fechaConteo, ?), idUsuario = ?, estado = ?, actualizado_en = NOW()'
                 . ' WHERE idstocksRegularizaciont = ? AND estado = ? AND stockFinal IS NOT NULL',
@@ -1263,8 +1265,48 @@ class ClaseHojasConteo extends TFModelo
             if ($lineas === false || $estado === false) {
                 return false;
             }
-            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se dio por terminada.', $idUsuario) ? array('ok' => true) : false;
+            return $this->resolverIncidenciaDeLaHoja($hoja, 'La hoja se dio por terminada: ' . $resultado . '.', $idUsuario) ? array('ok' => true) : false;
         });
+    }
+
+    private function resultadoDelConteo($productos)
+    {
+        // @ Objetivo
+        // El resultado de la hoja para su incidencia, con las cuentas del «Resumen» de la pantalla: productos, contados,
+        // cuántos con diferencia y lo que falta y sobra (TQB/CC-2026-048).
+        include_once dirname(__DIR__) . '/funciones.php';
+        $contados = 0;
+        $conDiferencia = 0;
+        $faltan = 0.0;
+        $sobran = 0.0;
+        foreach ($productos as $producto) {
+            if ($producto['stockFinal'] === null) {
+                continue;
+            }
+            $contados++;
+            $diferencia = $producto['stockActual'] === null ? 0.0 : (float) $producto['stockFinal'] - (float) $producto['stockActual'];
+            if (abs($diferencia) >= 0.0005) {
+                $conDiferencia++;
+                if ($diferencia < 0) {
+                    $faltan -= $diferencia;
+                } else {
+                    $sobran += $diferencia;
+                }
+            }
+        }
+        $total = count($productos);
+        $texto = $total . ($total === 1 ? ' producto, ' : ' productos, ') . $contados . ($contados === 1 ? ' contado, ' : ' contados, ');
+        if ($conDiferencia === 0) {
+            return $texto . 'ninguno con diferencia';
+        }
+        $partes = array();
+        if ($faltan >= 0.0005) {
+            $partes[] = 'faltan ' . cantidadHojaConteo($faltan);
+        }
+        if ($sobran >= 0.0005) {
+            $partes[] = 'sobran ' . cantidadHojaConteo($sobran);
+        }
+        return $texto . $conDiferencia . ' con diferencia (' . implode(', ', $partes) . ')';
     }
 
     public function aplicadosAbiertos($idArticulo, $idTienda, $bloquear = false)
