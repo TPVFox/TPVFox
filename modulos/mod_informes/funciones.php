@@ -306,97 +306,28 @@ function getRangoFechas($cabecera)
 function arbolFamiliasConteo($familias)
 {
     // @ Objetivo
-    // El árbol de las familias en el orden en que se recorre: cada familia antes que sus subfamilias, y las
-    // hermanas por nombre.
-    // @ Parametros
-    // $familias -> array de filas con idFamilia, familiaNombre y familiaPadre.
-    // @ Devolvemos
-    // array idFamilia => nombre, ruta (de la de arriba a ella, «Verdura › Hoja»), nivel (0 la de arriba) y orden
-    // (su puesto al recorrer el árbol).
-    $hijos = array();
-    $existe = array();
-    foreach ($familias as $familia) {
-        $existe[(int) $familia['idFamilia']] = true;
-    }
-    foreach ($familias as $familia) {
-        $padre = isset($existe[(int) $familia['familiaPadre']]) ? (int) $familia['familiaPadre'] : 0;
-        $hijos[$padre][] = $familia;
-    }
-    $arbol = array();
-    $recorrer = function ($padre, $nivel, $rutaPadre) use (&$recorrer, &$arbol, $hijos) {
-        if (!isset($hijos[$padre])) {
-            return;
-        }
-        $hermanas = $hijos[$padre];
-        usort($hermanas, function ($a, $b) {
-            return strcmp(mb_strtolower($a['familiaNombre']), mb_strtolower($b['familiaNombre']));
-        });
-        foreach ($hermanas as $familia) {
-            $id = (int) $familia['idFamilia'];
-            $ruta = $rutaPadre === '' ? $familia['familiaNombre'] : $rutaPadre . ' › ' . $familia['familiaNombre'];
-            $arbol[$id] = array('nombre' => $familia['familiaNombre'], 'ruta' => $ruta, 'nivel' => $nivel, 'orden' => count($arbol));
-            $recorrer($id, $nivel + 1, $ruta);
-        }
-    };
-    $recorrer(0, 0, '');
-    return $arbol;
+    // La hoja impresa usa ClaseHojasConteo::arbolFamilias(), la misma que ordena el móvil.
+    global $RutaServidor, $HostNombre, $URLCom;
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    return ClaseHojasConteo::arbolFamilias($familias);
 }
 
 function familiaDeConteo($idsFamilias, $arbol)
 {
     // @ Objetivo
-    // La familia en la que sale un producto en la hoja: la más concreta de las suyas —la de más nivel— y, entre
-    // varias del mismo nivel, la primera del árbol. Sin ninguna que exista, null.
-    $elegida = null;
-    foreach ($idsFamilias as $id) {
-        $id = (int) $id;
-        if (!isset($arbol[$id])) {
-            continue;
-        }
-        if ($elegida === null
-            || $arbol[$id]['nivel'] > $arbol[$elegida]['nivel']
-            || ($arbol[$id]['nivel'] === $arbol[$elegida]['nivel'] && $arbol[$id]['orden'] < $arbol[$elegida]['orden'])) {
-            $elegida = $id;
-        }
-    }
-    return $elegida;
+    // La hoja impresa usa ClaseHojasConteo::familiaDelProducto(), la misma que ordena el móvil.
+    global $RutaServidor, $HostNombre, $URLCom;
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    return ClaseHojasConteo::familiaDelProducto($idsFamilias, $arbol);
 }
 
 function agruparProductosConteo($productos, $arbol)
 {
     // @ Objetivo
-    // Los productos de la hoja, en grupos por familia: cada producto una vez, en su familia más concreta; los
-    // grupos en el orden del árbol, los productos por nombre, y los que no tienen familia al final.
-    // @ Parametros
-    // $productos -> array de filas con idArticulo, articulo_name y familias (sus idFamilia).
-    // @ Devolvemos
-    // array de grupos: familia (su ruta, «Verdura › Hoja», o «Sin familia») y productos.
-    $porFamilia = array();
-    $sinFamilia = array();
-    foreach ($productos as $producto) {
-        $id = familiaDeConteo($producto['familias'], $arbol);
-        if ($id === null) {
-            $sinFamilia[] = $producto;
-        } else {
-            $porFamilia[$id][] = $producto;
-        }
-    }
-    $porNombre = function ($a, $b) {
-        return strcmp(mb_strtolower($a['articulo_name']), mb_strtolower($b['articulo_name']));
-    };
-    uksort($porFamilia, function ($a, $b) use ($arbol) {
-        return $arbol[$a]['orden'] - $arbol[$b]['orden'];
-    });
-    $grupos = array();
-    foreach ($porFamilia as $id => $lista) {
-        usort($lista, $porNombre);
-        $grupos[] = array('familia' => $arbol[$id]['ruta'], 'productos' => $lista);
-    }
-    if (count($sinFamilia) > 0) {
-        usort($sinFamilia, $porNombre);
-        $grupos[] = array('familia' => 'Sin familia', 'productos' => $sinFamilia);
-    }
-    return $grupos;
+    // La hoja impresa usa ClaseHojasConteo::agruparProductos(), la misma que ordena el móvil.
+    global $RutaServidor, $HostNombre, $URLCom;
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    return ClaseHojasConteo::agruparProductos($productos, $arbol);
 }
 
 function cantidadConteoImpresa($valor, $tipo)

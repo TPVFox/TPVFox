@@ -2,7 +2,6 @@
 
 include_once $URLCom . '/clases/ClaseTFModelo.php';
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
-include_once $URLCom . '/modulos/mod_informes/funciones.php';
 include_once $URLCom . '/controllers/parametros.php';
 
 // @ Objetivo
@@ -372,7 +371,6 @@ class ClaseHojasConteo extends TFModelo
         //      $dias -> el plazo, en días.
         // @ Devolvemos
         //      (array) una fila por aplicado caducado, con el texto de su diferencia y la fecha del conteo.
-        include_once dirname(__DIR__) . '/funciones.php';
         $filas = $this->consulta(
             'SELECT ap.id, a.articulo_name AS producto, ap.stockModif - ap.anulado AS resto, c.idstocksRegularizaciont AS hoja, c.fechaRegularizacion AS fechaConteo'
             . ' FROM stocksRegularizacion ap JOIN modulo_incidenciat i ON i.id = ap.idIncidencia'
@@ -382,7 +380,7 @@ class ClaseHojasConteo extends TFModelo
         );
         $caducados = array();
         foreach ((array) $filas['datos'] as $fila) {
-            $fila['diferencia'] = textoDiferenciaHojaConteo($fila['resto']);
+            $fila['diferencia'] = self::textoDiferencia($fila['resto']);
             $fila['fecha'] = '';
             if (!empty($fila['fechaConteo'])) {
                 $fila['fecha'] = date('d/m/Y', strtotime($fila['fechaConteo']));
@@ -1986,7 +1984,6 @@ class ClaseHojasConteo extends TFModelo
         //      $productos -> los productos de la hoja.
         // @ Devolvemos
         //      (string) el texto.
-        include_once dirname(__DIR__) . '/funciones.php';
         $contados = 0;
         $conDiferencia = 0;
         $faltan = 0.0;
@@ -2021,10 +2018,10 @@ class ClaseHojasConteo extends TFModelo
         } else {
             $partes = array();
             if ($faltan >= 0.0005) {
-                $partes[] = 'faltan ' . cantidadHojaConteo($faltan);
+                $partes[] = 'faltan ' . self::cantidad($faltan);
             }
             if ($sobran >= 0.0005) {
-                $partes[] = 'sobran ' . cantidadHojaConteo($sobran);
+                $partes[] = 'sobran ' . self::cantidad($sobran);
             }
             $texto .= $conDiferencia . ' con diferencia (' . implode(', ', $partes) . ')';
         }
@@ -3228,7 +3225,6 @@ class ClaseHojasConteo extends TFModelo
         //      $modo -> 'diferencias' o 'completo'; $dias y $productos -> el plazo y el tope sin hojas.
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
-        include_once dirname(__DIR__) . '/funciones.php';
         $ids = $this->identificadores($idsHojas);
         $motivo = '';
         if (!in_array($modo, array('diferencias', 'completo'), true) || ($modo === 'completo' && count($ids) === 0)) {
@@ -3298,7 +3294,7 @@ class ClaseHojasConteo extends TFModelo
             // De cada producto vale su primera fila: su último conteo, o su primera hoja en el reconteo completo
             $vistos[$idArticulo] = true;
             if ($modo === 'diferencias') {
-                $texto = textoDiferenciaHojaConteo($fila['stockModif']);
+                $texto = self::textoDiferencia($fila['stockModif']);
                 if ($texto === '' || $texto === 'Coincide') {
                     continue;
                 }
@@ -3532,7 +3528,7 @@ class ClaseHojasConteo extends TFModelo
         $orden = array();
         if (count($sinContar) > 0) {
             $familias = $this->consulta('SELECT idFamilia, familiaNombre, familiaPadre FROM familias');
-            $arbol = arbolFamiliasConteo((array) $familias['datos']);
+            $arbol = self::arbolFamilias((array) $familias['datos']);
             $ids = array_keys($sinContar);
             $deCada = $this->consulta(
                 'SELECT idArticulo, idFamilia FROM articulosFamilias WHERE idArticulo IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
@@ -3550,7 +3546,7 @@ class ClaseHojasConteo extends TFModelo
                 }
                 $articulos[] = array('idArticulo' => $idArticulo, 'articulo_name' => $producto['articulo_name'], 'familias' => $suyas);
             }
-            foreach (agruparProductosConteo($articulos, $arbol) as $grupo) {
+            foreach (self::agruparProductos($articulos, $arbol) as $grupo) {
                 foreach ($grupo['productos'] as $articulo) {
                     $orden[] = $sinContar[$articulo['idArticulo']];
                 }
@@ -3962,6 +3958,171 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         return $respuesta;
+    }
+
+    public static function cantidad($cantidad)
+    {
+        // @ Objetivo
+        // Una cantidad de un conteo sin ceros de más: 7, 2,5 o 0,125.
+        // @ Parametros
+        //      $cantidad -> el número.
+        // @ Devolvemos
+        //      (string) con coma y hasta tres decimales.
+        return rtrim(rtrim(number_format((float) $cantidad, 3, ',', ''), '0'), ',');
+    }
+
+    public static function textoDiferencia($diferencia)
+    {
+        // @ Objetivo
+        // La diferencia de un conteo, con palabras: «Faltan 2», «Sobran 1» o «Coincide».
+        // @ Parametros
+        //      $diferencia -> contado menos stock, o null si no se contó.
+        // @ Devolvemos
+        //      (string) el texto; vacío con null.
+        $respuesta = '';
+        if ($diferencia !== null) {
+            $diferencia = (float) $diferencia;
+            $respuesta = 'Coincide';
+            if ($diferencia <= -0.0005) {
+                $respuesta = 'Faltan ' . self::cantidad(abs($diferencia));
+            } elseif ($diferencia >= 0.0005) {
+                $respuesta = 'Sobran ' . self::cantidad($diferencia);
+            }
+        }
+        return $respuesta;
+    }
+
+    public static function arbolFamilias($familias)
+    {
+        // @ Objetivo
+        // El árbol de las familias en el orden en que se recorre: cada familia antes que sus subfamilias, y las
+        // hermanas por nombre. Una familia cuyo padre no existe cuelga de arriba.
+        // @ Parametros
+        //      $familias -> array de filas con idFamilia, familiaNombre y familiaPadre.
+        // @ Devolvemos
+        //      array idFamilia => nombre, ruta (de la de arriba a ella, «Verdura › Hoja»), nivel (0 la de arriba) y orden
+        //      (su puesto al recorrer el árbol).
+        $existe = array();
+        foreach ($familias as $familia) {
+            $existe[(int) $familia['idFamilia']] = true;
+        }
+        $hijos = array();
+        foreach ($familias as $familia) {
+            $padre = 0;
+            if (isset($existe[(int) $familia['familiaPadre']])) {
+                $padre = (int) $familia['familiaPadre'];
+            }
+            $hijos[$padre][] = $familia;
+        }
+        return self::ramaDelArbol($hijos, 0, 0, '', array());
+    }
+
+    private static function ramaDelArbol($hijos, $padre, $nivel, $rutaPadre, $arbol)
+    {
+        // @ Objetivo
+        // Añadir al árbol las hijas de una familia, por nombre, cada una seguida de las suyas.
+        // @ Parametros
+        //      $hijos -> idFamilia del padre => sus filas; $padre, $nivel y $rutaPadre -> la familia de la que cuelgan;
+        //      $arbol -> el árbol hasta ahora.
+        // @ Devolvemos
+        //      (array) el árbol con la rama añadida.
+        if (isset($hijos[$padre])) {
+            $nombres = array();
+            foreach ($hijos[$padre] as $posicion => $familia) {
+                $nombres[$posicion] = mb_strtolower($familia['familiaNombre']);
+            }
+            asort($nombres, SORT_STRING);
+            foreach (array_keys($nombres) as $posicion) {
+                $familia = $hijos[$padre][$posicion];
+                $id = (int) $familia['idFamilia'];
+                $ruta = $familia['familiaNombre'];
+                if ($rutaPadre !== '') {
+                    $ruta = $rutaPadre . ' › ' . $familia['familiaNombre'];
+                }
+                $arbol[$id] = array('nombre' => $familia['familiaNombre'], 'ruta' => $ruta, 'nivel' => $nivel, 'orden' => count($arbol));
+                $arbol = self::ramaDelArbol($hijos, $id, $nivel + 1, $ruta, $arbol);
+            }
+        }
+        return $arbol;
+    }
+
+    public static function familiaDelProducto($idsFamilias, $arbol)
+    {
+        // @ Objetivo
+        // La familia en la que sale un producto en la hoja: la más concreta de las suyas —la de más nivel— y, entre
+        // varias del mismo nivel, la primera del árbol.
+        // @ Parametros
+        //      $idsFamilias -> las familias del producto; $arbol -> el de arbolFamilias().
+        // @ Devolvemos
+        //      (int) la familia, o null sin ninguna que exista.
+        $elegida = null;
+        foreach ($idsFamilias as $id) {
+            $id = (int) $id;
+            if (!isset($arbol[$id])) {
+                continue;
+            }
+            if ($elegida === null
+                || $arbol[$id]['nivel'] > $arbol[$elegida]['nivel']
+                || ($arbol[$id]['nivel'] === $arbol[$elegida]['nivel'] && $arbol[$id]['orden'] < $arbol[$elegida]['orden'])) {
+                $elegida = $id;
+            }
+        }
+        return $elegida;
+    }
+
+    public static function agruparProductos($productos, $arbol)
+    {
+        // @ Objetivo
+        // Los productos de la hoja, en grupos por familia: cada producto una vez, en su familia más concreta; los
+        // grupos en el orden del árbol, los productos por nombre, y los que no tienen familia al final.
+        // @ Parametros
+        //      $productos -> array de filas con idArticulo, articulo_name y familias (sus idFamilia);
+        //      $arbol -> el de arbolFamilias().
+        // @ Devolvemos
+        //      array de grupos: familia (su ruta, «Verdura › Hoja», o «Sin familia») y productos.
+        $porFamilia = array();
+        $sinFamilia = array();
+        foreach ($productos as $producto) {
+            $id = self::familiaDelProducto($producto['familias'], $arbol);
+            if ($id === null) {
+                $sinFamilia[] = $producto;
+            } else {
+                $porFamilia[$id][] = $producto;
+            }
+        }
+        $ordenes = array();
+        foreach (array_keys($porFamilia) as $id) {
+            $ordenes[$id] = $arbol[$id]['orden'];
+        }
+        asort($ordenes);
+        $grupos = array();
+        foreach (array_keys($ordenes) as $id) {
+            $grupos[] = array('familia' => $arbol[$id]['ruta'], 'productos' => self::porNombre($porFamilia[$id]));
+        }
+        if (count($sinFamilia) > 0) {
+            $grupos[] = array('familia' => 'Sin familia', 'productos' => self::porNombre($sinFamilia));
+        }
+        return $grupos;
+    }
+
+    private static function porNombre($productos)
+    {
+        // @ Objetivo
+        // Los productos ordenados por su nombre, sin distinguir mayúsculas.
+        // @ Parametros
+        //      $productos -> array de filas con articulo_name.
+        // @ Devolvemos
+        //      (array) las mismas filas, en ese orden.
+        $nombres = array();
+        foreach ($productos as $posicion => $producto) {
+            $nombres[$posicion] = mb_strtolower($producto['articulo_name']);
+        }
+        asort($nombres, SORT_STRING);
+        $ordenados = array();
+        foreach (array_keys($nombres) as $posicion) {
+            $ordenados[] = $productos[$posicion];
+        }
+        return $ordenados;
     }
 
     private function empezarTransaccion()

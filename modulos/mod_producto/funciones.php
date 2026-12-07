@@ -1291,23 +1291,22 @@ function sumar_reduce($result, $item)
     return $result;
 }
 
-// La diferencia de un conteo, con palabras: «Faltan 2», «Sobran 1» o «Coincide».
 function textoDiferenciaHojaConteo($diferencia)
 {
-    if ($diferencia === null) {
-        return '';
-    }
-    $diferencia = (float) $diferencia;
-    if (abs($diferencia) < 0.0005) {
-        return 'Coincide';
-    }
-    return ($diferencia < 0 ? 'Faltan ' : 'Sobran ') . cantidadHojaConteo(abs($diferencia));
+    // @ Objetivo
+    // La diferencia de un conteo, con palabras, para las pantallas: la de ClaseHojasConteo::textoDiferencia().
+    global $RutaServidor, $HostNombre, $URLCom;
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    return ClaseHojasConteo::textoDiferencia($diferencia);
 }
 
-// Una cantidad de un conteo sin ceros de más: 7, 2,5 o 0,125.
 function cantidadHojaConteo($cantidad)
 {
-    return rtrim(rtrim(number_format((float) $cantidad, 3, ',', ''), '0'), ',');
+    // @ Objetivo
+    // Una cantidad de un conteo sin ceros de más, para las pantallas: la de ClaseHojasConteo::cantidad().
+    global $RutaServidor, $HostNombre, $URLCom;
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    return ClaseHojasConteo::cantidad($cantidad);
 }
 
 function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
