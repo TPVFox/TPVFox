@@ -1125,6 +1125,30 @@ function pedidoAbiertoDelProveedor($CPed, $idProveedor)
     return $respuesta;
 }
 
+function pedidoAbiertoParaPosstock($CPed, $puedeCrear, $idProveedor)
+{
+    // @ Objetivo:
+    // Lo que comparten las dos órdenes de POSStock: comprobar el permiso de crear pedidos y leer el pedido abierto
+    // del proveedor. El detalle de un fallo de la base va al registro; al usuario, el aviso.
+    // @ Parametros:
+    //  $CPed -> (PedidosCompras) La clase de los pedidos.
+    //  $puedeCrear -> (bool) Si quien pide puede crear pedidos.
+    //  $idProveedor -> (int) El proveedor.
+    // @ Devolvemos:
+    //  (array) Lo que devuelve pedidoAbiertoDelProveedor() o, sin permiso o con un fallo de la base, 'error' con el
+    //  aviso compuesto.
+    if (!$puedeCrear) {
+        $respuesta = array('error' => $CPed->montarAdvertencia('warning', 'No tiene permiso para crear pedidos.', 'OK'));
+    } else {
+        $respuesta = pedidoAbiertoDelProveedor($CPed, $idProveedor);
+        if (isset($respuesta['error'])) {
+            error_log('mod_compras pedido abierto del proveedor ' . $idProveedor . ': ' . json_encode($respuesta));
+            $respuesta = array('error' => $CPed->montarAdvertencia('danger', 'No se pudo consultar el pedido del proveedor.', 'OK'));
+        }
+    }
+    return $respuesta;
+}
+
 function anadirLineasNuevasAlPedido($productos, $nuevos)
 {
     // @ Objetivo:

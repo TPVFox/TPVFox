@@ -1082,7 +1082,7 @@ function contarDesdeElListado(ids){
         success    :  function (response) {
             var resultado = $.parseJSON(response);
             if (resultado.error) {
-                abrirModal('Contar el pedido', escaparTextoDeLaVentana(resultado.error));
+                abrirModal('Contar el pedido', resultado.error);
             } else if (resultado.hoja) {
                 var hoja = resultado.hoja;
                 var html = '<p>Ya hay una hoja de conteo para este pedido.</p><p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + hoja.id + '&accion=editar">Abrir la hoja</a></p>';
@@ -1125,7 +1125,7 @@ function crearHojaDelPedido(idPedido, responsable){
             creandoHojaDelPedido = false;
             var resultado = $.parseJSON(response);
             if (resultado.error) {
-                abrirModal('Contar el pedido', escaparTextoDeLaVentana(resultado.error));
+                abrirModal('Contar el pedido', resultado.error);
             } else if (resultado.creada === false) {
                 abrirModal('Contar el pedido', '<p>La hoja ya existía: otra persona la acaba de crear. No se ha cambiado.</p>'
                     + '<p><a class="btn btn-primary" href="../mod_producto/hojaConteo.php?id=' + resultado.id + '&accion=editar">Abrir la hoja</a></p>');

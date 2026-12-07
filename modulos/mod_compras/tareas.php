@@ -74,6 +74,9 @@ switch ($pulsado) {
         break;
 
     case 'pedidoAbiertoProveedor':
+        include $URLCom . '/modulos/mod_compras/tareas/pedidoAbiertoProveedor.php';
+        break;
+
     case 'pedidoDesdePosstock':
         include $URLCom . '/modulos/mod_compras/tareas/pedidoDesdePosstock.php';
         break;

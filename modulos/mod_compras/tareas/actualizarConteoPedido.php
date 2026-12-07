@@ -3,11 +3,12 @@
 // tiene, si no se ha contado. Corre en el ámbito de tareas.php.
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
-    $respuesta['error'] = 'No tiene permiso para crear hojas de conteo.';
+    $respuesta['error'] = $CPed->montarAdvertencia('warning', 'No tiene permiso para crear hojas de conteo.', 'OK');
 } else {
-    $actualizar = (new ClaseHojasConteo())->actualizarConteoPedido(intval($_POST['idPedido']), intval($_POST['idTemporal']), $Tienda['idTienda'], $Usuario['id']);
+    $CHojas = new ClaseHojasConteo();
+    $actualizar = $CHojas->actualizarConteoPedido(intval($_POST['idPedido']), intval($_POST['idTemporal']), $Tienda['idTienda'], $Usuario['id']);
     if (empty($actualizar['ok'])) {
-        $respuesta['error'] = $actualizar['motivo'];
+        $respuesta['error'] = $CPed->montarAdvertencia('warning', htmlspecialchars($actualizar['motivo']), 'OK');
     } else {
         $respuesta = $actualizar;
     }

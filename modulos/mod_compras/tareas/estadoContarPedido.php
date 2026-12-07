@@ -4,12 +4,12 @@
 // tareas.php.
 include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
 if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
-    $respuesta['error'] = 'No tiene permiso para crear hojas de conteo.';
+    $respuesta['error'] = $CPed->montarAdvertencia('warning', 'No tiene permiso para crear hojas de conteo.', 'OK');
 } else {
     $CHojas = new ClaseHojasConteo();
     $estado = $CHojas->estadoDelPedido(intval($_POST['idPedido']), intval($_POST['idTemporal']), $Tienda['idTienda']);
     if (empty($estado['ok'])) {
-        $respuesta['error'] = $estado['motivo'];
+        $respuesta['error'] = $CPed->montarAdvertencia('warning', htmlspecialchars($estado['motivo']), 'OK');
     } else {
         $respuesta['ok'] = true;
         $respuesta['hoja'] = $estado['hoja'];
