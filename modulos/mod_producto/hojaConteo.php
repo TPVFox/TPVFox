@@ -127,7 +127,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                 <?php if ($avisoLectura !== '') { ?>
                     <?php echo $avisoLectura; ?>
                 <?php } else { ?>
-                    <div class="alert alert-warning">No existe esa hoja de conteo.</div>
+                    <?php echo $CHojas->montarAdvertencia('warning', 'No existe esa hoja de conteo.', 'OK'); ?>
                 <?php } ?>
             </div>
         <?php } else { ?>
@@ -140,7 +140,7 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                     <?php if ($contar) { ?>
                         <button type="button" class="btn btn-primary" accesskey="G" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, false)">Guardar (Alt+G)</button>
-                        <button type="button" class="btn btn-success" onclick="guardarHojaConteo(<?php echo (int) $hoja['id']; ?>, true)">Dar por terminada</button>
+                        <button type="button" class="btn btn-success" onclick="darPorTerminadaHojaConteo(<?php echo (int) $hoja['id']; ?>)">Dar por terminada</button>
                     <?php } ?>
                     <?php if ($enCreacion && $puedeContar && count($productos) > 0) { ?>
                         <button type="button" class="btn btn-primary" onclick="iniciarConteoHojaConteo(<?php echo (int) $hoja['id']; ?>)">Iniciar conteo</button>
@@ -415,9 +415,10 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
             </div>
         <?php } ?>
     </div>
-    <?php // El modal de los listados de productos y proveedores
+    <?php // El modal de los listados de productos y proveedores, y de las preguntas de la hoja
     echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
     include $URLCom . '/plugins/modal/ventanaModal.php';
+    include $URLCom . '/modulos/mod_producto/template/view_avisosHojaConteo.php';
     ?>
 </body>
 

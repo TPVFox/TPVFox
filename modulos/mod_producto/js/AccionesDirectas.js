@@ -298,13 +298,12 @@ function AccionBuscarProductos(caja, tecla) {
       console.log("******** Respuesta de buscarProductosHojaConteo *********");
       var resultado = $.parseJSON(response);
       if (resultado.ok === false) {
-        $("#avisoHojaConteo").html('<div class="alert alert-danger"></div>');
-        $("#avisoHojaConteo .alert").text(resultado.motivo);
+        $("#avisoHojaConteo").html(resultado.error);
         return;
       }
       if (resultado.Nitems === 1 && idcaja !== "cajaBusqueda") {
         if (resultado["datos"][0]["estadoTabla"] == "Baja") {
-          alert("Este producto no se puede añadir ya que el estado del producto es BAJA");
+          avisarHojaConteo("avisoProductoBaja", "avisoHojaConteo");
         } else {
           anadirUnProductoHojaConteo(resultado["datos"][0]["idArticulo"]);
         }

@@ -58,7 +58,7 @@ $testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
     <?php include_once $URLCom . '/modulos/mod_menu/menu.php'; ?>
     <div class="container">
         <?php if ($aviso !== '') { ?>
-            <div class="alert alert-<?php echo $tipoAviso; ?>"><?php echo escapar($aviso); ?></div>
+            <?php echo $CHojas->montarAdvertencia($tipoAviso, escapar($aviso), 'OK'); ?>
         <?php } ?>
         <div class="col-md-12 text-center">
             <h2>Configuración de las hojas de conteo</h2>

@@ -1385,21 +1385,46 @@ function peticionHojaConteo(parametros, alTerminar) {
 			try {
 				resultado = JSON.parse(response);
 			} catch (e) {
-				$('#avisoHojaConteo').html('<div class="alert alert-danger">Respuesta no válida del servidor.</div>');
+				avisarHojaConteo('avisoRespuestaNoValida', 'avisoHojaConteo');
 				return;
 			}
 			if (!resultado.ok) {
-				$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');
-				$('#avisoHojaConteo .alert').text(resultado.motivo);
+				$('#avisoHojaConteo').html(resultado.error);
 				return;
 			}
 			alTerminar(resultado);
 		},
 		error: function () {
 			peticionHojaConteoEnCurso = false;
-			$('#avisoHojaConteo').html('<div class="alert alert-danger">No se pudo comunicar con el servidor.</div>');
+			avisarHojaConteo('avisoSinComunicacion', 'avisoHojaConteo');
 		}
 	});
+}
+
+// Lo que una pregunta abierta en la ventana necesita al aceptarla: la hoja, la línea, el motivo...
+var preguntaHojaConteo = {};
+
+function avisarHojaConteo(plantilla, donde, texto) {
+	// @ Objetivo: poner en la pantalla un aviso de la vista, ya compuesto en el servidor
+	// @ Parametros: plantilla -> el id de su <template>; donde -> el id del sitio; texto -> si lo hay, lo que va en su hueco
+	$('#' + donde).html($('#' + plantilla).html());
+	if (texto !== undefined) {
+		$('#' + donde + ' .textoAviso').text(texto);
+	}
+}
+
+function preguntarHojaConteo(titulo, plantilla, textos) {
+	// @ Objetivo: abrir la ventana con una pregunta o un formulario de la vista; cada texto va al hueco de su clase
+	abrirModal(titulo, $('#' + plantilla).html());
+	for (var clase in textos) {
+		$('.modal-body .' + clase).text(textos[clase]);
+	}
+}
+
+function resultadoHojaConteo(titulo, aviso) {
+	// @ Objetivo: enseñar en la ventana lo que dijo el servidor al terminar una orden; «Ver la hoja» recarga con lo nuevo
+	abrirModal(titulo, $('#resultadoHojaConteo').html());
+	$('.modal-body .avisoResultado').html(aviso);
 }
 
 function abrirIncidenciasHojaConteo(id) {
@@ -1412,7 +1437,7 @@ function abrirIncidenciasHojaConteo(id) {
 		success: function (response) {
 			var resultado = JSON.parse(response);
 			if (resultado.error) {
-				alert(resultado.consulta);
+				$('#avisoHojaConteo').html(resultado.error);
 				return;
 			}
 			abrirModal('Listado de incidencias', resultado.html);
@@ -1438,7 +1463,8 @@ function noQuedaHojaConteo(idLinea) {
 }
 
 function guardarHojaConteo(idHoja, terminar) {
-	// @ Objetivo: guardar lo contado y la hora de fin; con «Dar por terminada», después terminarla
+	// @ Objetivo: guardar lo contado y la hora de fin; con «Dar por terminada», después terminarla. Si no guardó algún
+	// producto porque otra persona lo está contando, lo dice en la ventana y la hoja no se da por terminada
 	// Solo lo que esta persona ha cambiado desde que abrió la hoja: las cajas que no tocó se quedan como las dejó quien las contó
 	var contado = {};
 	$('.contadoHojaConteo').each(function () {
@@ -1447,7 +1473,11 @@ function guardarHojaConteo(idHoja, terminar) {
 		}
 	});
 	var fechaFinal = String($('#fechaFinalHojaConteo').val() || '').replace('T', ' ');
-	peticionHojaConteo({ pulsado: 'guardarHojaConteo', id: idHoja, fechaFinal: fechaFinal, contado: contado }, function () {
+	peticionHojaConteo({ pulsado: 'guardarHojaConteo', id: idHoja, fechaFinal: fechaFinal, contado: contado }, function (resultado) {
+		if (resultado.aviso) {
+			resultadoHojaConteo('Guardar la hoja', resultado.aviso);
+			return;
+		}
 		if (!terminar) {
 			location.reload();
 			return;
@@ -1456,6 +1486,18 @@ function guardarHojaConteo(idHoja, terminar) {
 			location.reload();
 		});
 	});
+}
+
+function darPorTerminadaHojaConteo(idHoja) {
+	// @ Objetivo: «Dar por terminada»: pregunta en la ventana antes de guardar y terminar
+	preguntaHojaConteo = { idHoja: idHoja };
+	preguntarHojaConteo('Dar por terminada', 'preguntaTerminarHoja', {});
+}
+
+function darPorTerminadaHojaConteoConfirmada() {
+	// @ Objetivo: aceptada la ventana, guarda lo contado y da la hoja por terminada
+	cerrarPopUp();
+	guardarHojaConteo(preguntaHojaConteo.idHoja, true);
 }
 
 function nuevaHojaConteo() {
@@ -1535,7 +1577,7 @@ function documentarAplicados() {
 	// @ Objetivo: llevar los aplicados marcados al albarán Especial de la causa elegida y del día del conteo
 	var marcados = leerChecked('check_aplicado');
 	if (marcados.length === 0) {
-		alert('Marca algún aplicado.');
+		avisarHojaConteo('avisoMarcaAplicado', 'avisoHojaConteo');
 		return;
 	}
 	var ids = [];
@@ -1555,27 +1597,23 @@ function anularAplicado(idLinea, resto) {
 	// @ Objetivo: abrir la ventana para anular un aplicado abierto, entero o en parte; las unidades van en positivo
 	// (todas las que quedan por defecto) y el botón no se activa hasta que se escribe qué pasó
 	var quedan = Math.abs(resto);
-	var contenido = '<p>Se deshace la diferencia en el stock de hoy, no el valor contado.</p>'
-		+ '<div class="form-group"><label for="unidadesAnular">Unidades a anular (quedan ' + quedan + ')</label>'
-		+ '<input type="text" class="form-control" id="unidadesAnular" value="' + quedan + '"></div>'
-		+ '<div class="form-group"><label for="textoAnular">¿Qué pasó?</label>'
-		+ '<input type="text" class="form-control" id="textoAnular" '
-		+ 'oninput="$(\'#botonAnularAplicado\').prop(\'disabled\', this.value.trim() === \'\')"></div>'
-		+ '<button type="button" class="btn btn-warning" id="botonAnularAplicado" disabled '
-		+ 'onclick="confirmarAnularAplicado(' + idLinea + ', ' + resto + ')">Anular</button>';
-	abrirModal('Anular el aplicado', contenido);
+	preguntaHojaConteo = { idLinea: idLinea, resto: resto };
+	preguntarHojaConteo('Anular el aplicado', 'formAnularAplicado', { quedanAnular: quedan });
+	$('#unidadesAnular').val(quedan);
 }
 
-function confirmarAnularAplicado(idLinea, resto) {
-	// @ Objetivo: anular el aplicado con lo escrito en la ventana; las unidades se mandan con el signo del aplicado
+function confirmarAnularAplicado() {
+	// @ Objetivo: anular el aplicado de la ventana con lo escrito en ella; las unidades se mandan con el signo del aplicado
+	var idLinea = preguntaHojaConteo.idLinea;
+	var resto = preguntaHojaConteo.resto;
 	var unidades = Number(String($('#unidadesAnular').val()).replace(',', '.'));
 	var texto = String($('#textoAnular').val()).trim();
 	if (texto === '') {
-		alert('Escribe qué pasó.');
+		avisarHojaConteo('avisoEscribeQuePaso', 'avisoVentanaHojaConteo');
 		return;
 	}
 	if (isNaN(unidades) || unidades <= 0 || unidades > Math.abs(resto)) {
-		alert('Las unidades tienen que ser un número mayor que 0 y no más de las que quedan (' + Math.abs(resto) + ').');
+		avisarHojaConteo('avisoUnidadesAnular', 'avisoVentanaHojaConteo');
 		return;
 	}
 	var signo = resto < 0 ? -1 : 1;
@@ -1587,34 +1625,36 @@ function confirmarAnularAplicado(idLinea, resto) {
 }
 
 function aplicarConteoHoja(idLinea) {
-    // @ Objetivo: aplicar al stock la diferencia contada de un producto, con el motivo elegido.
-    var origen = $('#origenAplicado').val();
-    console.log('aplicarConteoHoja', idLinea, origen);
-    if (!confirm('¿Aplicar al stock la diferencia de este producto (' + origen + ')?')) {
-        return;
-    }
-    peticionHojaConteo({ pulsado: 'aplicarConteoHoja', idLinea: idLinea, origen: origen }, function () {
-        location.reload();
-    });
+	// @ Objetivo: aplicar al stock la diferencia contada de un producto, con el motivo elegido: pregunta en la ventana
+	var origen = $('#origenAplicado').val();
+	console.log('aplicarConteoHoja', idLinea, origen);
+	preguntaHojaConteo = { idLinea: idLinea, origen: origen };
+	preguntarHojaConteo('Aplicar al stock', 'preguntaAplicarProducto', { origenPregunta: origen });
+}
+
+function aplicarConteoHojaConfirmado() {
+	// @ Objetivo: aceptada la ventana, aplica el producto con su motivo
+	cerrarPopUp();
+	peticionHojaConteo({ pulsado: 'aplicarConteoHoja', idLinea: preguntaHojaConteo.idLinea, origen: preguntaHojaConteo.origen }, function () {
+		location.reload();
+	});
 }
 
 function aplicarHojaConteo(id) {
-    // @ Objetivo: aplicar al stock cada producto de la hoja con diferencia, uno a uno; los que no se pueden se saltan.
-    var origen = $('#origenAplicado').val();
-    console.log('aplicarHojaConteo', id, origen);
-    if (!confirm('¿Aplicar al stock la diferencia de cada producto de la hoja (' + origen + ')? Cada uno queda como un aplicado propio.')) {
-        return;
-    }
-    peticionHojaConteo({ pulsado: 'aplicarHojaConteo', id: id, origen: origen }, function (respuesta) {
-        // Los saltados, con su motivo: cada motivo y los productos a los que les pasa.
-        var texto = 'Aplicados: ' + respuesta.aplicados + '. Saltados: ' + respuesta.saltados + '.';
-        var motivos = respuesta.saltadosPorMotivo || {};
-        for (var motivo in motivos) {
-            texto += '\n\n' + motivo + '\n  ' + motivos[motivo].join(', ');
-        }
-        alert(texto);
-        location.reload();
-    });
+	// @ Objetivo: aplicar al stock cada producto de la hoja con diferencia, uno a uno; los que no se pueden se saltan.
+	// Pregunta en la ventana
+	var origen = $('#origenAplicado').val();
+	console.log('aplicarHojaConteo', id, origen);
+	preguntaHojaConteo = { id: id, origen: origen };
+	preguntarHojaConteo('Aplicar al stock', 'preguntaAplicarHoja', { origenPregunta: origen });
+}
+
+function aplicarHojaConteoConfirmado() {
+	// @ Objetivo: aceptada la ventana, aplica la hoja y enseña en la ventana cuántos aplicó y cuántos saltó, y por qué
+	cerrarPopUp();
+	peticionHojaConteo({ pulsado: 'aplicarHojaConteo', id: preguntaHojaConteo.id, origen: preguntaHojaConteo.origen }, function (respuesta) {
+		resultadoHojaConteo('Aplicar la hoja', respuesta.aviso);
+	});
 }
 
 function guardarMotivoHojaConteo(id) {
@@ -1625,11 +1665,15 @@ function guardarMotivoHojaConteo(id) {
 }
 
 function anularHojaConteo(id) {
-	// @ Objetivo: anular una hoja de conteo, desde la hoja o desde la lista, tras confirmarlo
-	if (!confirm('¿Anular esta hoja de conteo? Sus conteos dejan de salir en el mayor.')) {
-		return;
-	}
-	peticionHojaConteo({ pulsado: 'anularHojaConteo', id: id }, function () {
+	// @ Objetivo: anular una hoja de conteo, desde la hoja o desde la lista: pregunta en la ventana
+	preguntaHojaConteo = { id: id };
+	preguntarHojaConteo('Anular la hoja', 'preguntaAnularHoja', {});
+}
+
+function anularHojaConteoConfirmada() {
+	// @ Objetivo: aceptada la ventana, anula la hoja y recarga
+	cerrarPopUp();
+	peticionHojaConteo({ pulsado: 'anularHojaConteo', id: preguntaHojaConteo.id }, function () {
 		location.reload();
 	});
 }
@@ -1639,7 +1683,7 @@ function verHojaConteoMarcada(accion) {
 	// lista de albaranes
 	var marcadas = leerChecked('check_hoja');
 	if (marcadas.length !== 1) {
-		alert('Que items tienes seleccionados? \n Solo puedes tener uno seleccionado');
+		avisarHojaConteo('avisoUnaHoja', 'avisoHojaConteo');
 		return;
 	}
 	window.location.href = './hojaConteo.php?id=' + marcadas[0].value + '&accion=' + accion;
@@ -1661,18 +1705,20 @@ function ponerAhoraHojaConteo() {
 }
 
 function deshacerAnulacionHojaConteo(idHoja) {
-	// @ Objetivo: deshacer la anulación de la hoja: pide la razón, obligatoria, que reabre su incidencia;
-	// la hoja vuelve al estado en que estaba y se recarga
-	var razon = prompt('¿Por qué se deshace la anulación? La razón queda en la incidencia de la hoja.');
-	if (razon === null) {
-		return;
-	}
-	razon = String(razon).trim();
+	// @ Objetivo: deshacer la anulación de la hoja: la ventana pide la razón, obligatoria, que reabre su incidencia
+	preguntaHojaConteo = { idHoja: idHoja };
+	preguntarHojaConteo('Deshacer la anulación', 'preguntaDeshacerAnulacion', {});
+}
+
+function deshacerAnulacionHojaConteoConfirmada() {
+	// @ Objetivo: con la razón escrita, la hoja vuelve al estado en que estaba y se recarga; sin ella, lo dice en la ventana
+	var razon = String($('#razonDeshacer').val()).trim();
 	if (razon === '') {
-		alert('Escribe la razón para deshacer la anulación.');
+		avisarHojaConteo('avisoEscribeRazon', 'avisoVentanaHojaConteo');
 		return;
 	}
-	peticionHojaConteo({ pulsado: 'deshacerAnulacionHojaConteo', id: idHoja, razon: razon }, function () {
+	cerrarPopUp();
+	peticionHojaConteo({ pulsado: 'deshacerAnulacionHojaConteo', id: preguntaHojaConteo.idHoja, razon: razon }, function () {
 		location.reload();
 	});
 }
@@ -1682,23 +1728,19 @@ function reconteoHojasConteo() {
 	// Sin hojas marcadas, las diferencias de los últimos días, hasta unos productos, con los valores de la
 	// configuración del local (reconteoHojaConteo); con hojas marcadas, elegir entre sus diferencias y las hojas enteras.
 	var hojas = leerChecked('check_hoja').map(function (marcada) { return marcada.value; }).join(',');
-	var contenido;
+	preguntaHojaConteo = { hojas: hojas };
 	if (hojas === '') {
-		contenido = '<p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="90" value="' + parseInt(reconteoHojaConteo.dias, 10) + '"> días,'
-			+ ' hasta <input type="number" id="productosReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="200" value="' + parseInt(reconteoHojaConteo.productos, 10) + '"> productos.</p>'
-			+ '<p>De cada producto vale su último conteo: si coincide, no entra. Entran primero los más recientes.</p>';
+		preguntarHojaConteo('Reconteo', 'formReconteoDiferencias', {});
+		$('#diasReconteo').val(parseInt(reconteoHojaConteo.dias, 10));
+		$('#productosReconteo').val(parseInt(reconteoHojaConteo.productos, 10));
 	} else {
-		contenido = '<p>Recontar las hojas marcadas:</p>'
-			+ '<div class="radio"><label><input type="radio" name="modoReconteo" value="diferencias" checked> Solo las diferencias de las hojas marcadas</label></div>'
-			+ '<div class="radio"><label><input type="radio" name="modoReconteo" value="completo"> Las hojas enteras</label></div>';
+		preguntarHojaConteo('Reconteo', 'formReconteoHojas', {});
 	}
-	contenido += '<p>Se crea una hoja de conteo nueva con esos productos.</p>'
-		+ '<button type="button" class="btn btn-primary" onclick="enviarReconteoHojasConteo(\'' + hojas + '\')">Crear la hoja de reconteo</button>';
-	abrirModal('Reconteo', contenido);
 }
 
-function enviarReconteoHojasConteo(hojas) {
+function enviarReconteoHojasConteo() {
 	// @ Objetivo: «Crear la hoja de reconteo» de la ventana: manda lo elegido y abre la hoja creada para editarla
+	var hojas = preguntaHojaConteo.hojas;
 	var parametros = { pulsado: 'reconteoHojaConteo', hojas: hojas };
 	if (hojas === '') {
 		parametros.modo = 'diferencias';
@@ -1714,17 +1756,20 @@ function enviarReconteoHojasConteo(hojas) {
 }
 
 function anularHojasConteoMarcadas() {
-	// @ Objetivo: en la lista de hojas, anular las marcadas tras una confirmación, una tras otra; al acabar,
-	// recargar la lista
+	// @ Objetivo: en la lista de hojas, anular las marcadas: pregunta en la ventana, con cuántas son
 	var marcadas = leerChecked('check_hoja');
 	if (marcadas.length === 0) {
-		alert('Marca las hojas que quieres anular.');
+		avisarHojaConteo('avisoMarcaHojas', 'avisoHojaConteo');
 		return;
 	}
-	if (!confirm('¿Anular las ' + marcadas.length + ' hojas marcadas? Sus conteos dejan de salir en el mayor.')) {
-		return;
-	}
-	var ids = marcadas.map(function (marcada) { return marcada.value; });
+	preguntaHojaConteo = { ids: marcadas.map(function (marcada) { return marcada.value; }) };
+	preguntarHojaConteo('Anular las hojas', 'preguntaAnularMarcadas', { numeroPregunta: marcadas.length });
+}
+
+function anularHojasConteoMarcadasConfirmada() {
+	// @ Objetivo: aceptada la ventana, anula las marcadas una tras otra; al acabar, recarga la lista
+	var ids = preguntaHojaConteo.ids;
+	cerrarPopUp();
 	var anularSiguiente = function (indice) {
 		if (indice >= ids.length) {
 			location.reload();
@@ -1749,12 +1794,16 @@ function verConteosMayor() {
 }
 
 function iniciarConteoHojaConteo(idHoja) {
-	// @ Objetivo: «Iniciar conteo» de una hoja en creación: con el visto bueno, guarda la hora y el
-	// stock de cada producto, pasa la hoja a conteo y la abre para poner lo contado.
-	if (!confirm('Al iniciar el conteo se guardan la hora y el stock de cada producto, y ya no se pueden añadir ni quitar productos.\n\n'
-		+ 'Imprime la hoja o usa tarjetas para contar: si cuentas sin ellas, se compara con el stock de este momento.\n\n¿Iniciar el conteo?')) {
-		return;
-	}
+	// @ Objetivo: «Iniciar conteo» de una hoja en creación: pregunta en la ventana, que avisa de lo que guarda
+	preguntaHojaConteo = { idHoja: idHoja };
+	preguntarHojaConteo('Iniciar el conteo', 'preguntaIniciarConteo', {});
+}
+
+function iniciarConteoHojaConteoConfirmado() {
+	// @ Objetivo: aceptada la ventana, guarda la hora y el stock de cada producto, pasa la hoja a conteo y la abre para
+	// poner lo contado
+	var idHoja = preguntaHojaConteo.idHoja;
+	cerrarPopUp();
 	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja, desde: 'hoja' }, function () {
 		window.location.href = 'hojaConteo.php?id=' + idHoja + '&accion=editar';
 	});
@@ -1764,8 +1813,8 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 	// @ Objetivo: imprimir la hoja para contar en papel, con la hoja de conteo impresa de informes, desde la hoja
 	// o desde la lista: «Para contar» (modo 'ciega') o «Con el stock» (modo 'normal'); ids son los productos de la
 	// hoja, titulo su nombre e idHoja su número, que lleva su tipo y su motivo a la cabecera.
-	// Desde la lista, una hoja en creación (enCreacion) se imprime para contarla ya: con el visto bueno, primero se
-	// empieza el conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
+	// Desde la lista, una hoja en creación (enCreacion) se imprime para contarla ya: pregunta en la ventana y, aceptada,
+	// primero se empieza el conteo —hora y stock de cada producto— y, al tener el PDF, se recarga para ver la hoja en conteo.
 	// Desde la hoja en conteo (enConteo), primero se pide volver a tomar el inicio, que solo se hace sin nada contado;
 	// si se tomó, al tener el PDF se recarga con el stock nuevo.
 	if (enConteo) {
@@ -1777,17 +1826,22 @@ function imprimirHojaConteo(modo, ids, titulo, idHoja, enCreacion, enConteo) {
 		return;
 	}
 	if (enCreacion) {
-		if (!confirm('Solo imprime si vas a contar ahora. Al imprimir, la hoja pasa a En conteo y ya no se pueden añadir ni quitar productos.\n\n¿Vas a hacer el conteo?')) {
-			return;
-		}
-		peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja }, function () {
-			enviarImpresionHojaConteo(modo, ids, titulo, idHoja, function () {
-				location.reload();
-			});
-		});
+		preguntaHojaConteo = { modo: modo, ids: ids, titulo: titulo, idHoja: idHoja };
+		preguntarHojaConteo('Imprimir la hoja', 'preguntaImprimirEnCreacion', {});
 		return;
 	}
 	enviarImpresionHojaConteo(modo, ids, titulo, idHoja);
+}
+
+function imprimirHojaConteoConfirmado() {
+	// @ Objetivo: aceptada la ventana, empieza el conteo de la hoja en creación, la imprime y, con el PDF, recarga
+	var impresion = preguntaHojaConteo;
+	cerrarPopUp();
+	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: impresion.idHoja }, function () {
+		enviarImpresionHojaConteo(impresion.modo, impresion.ids, impresion.titulo, impresion.idHoja, function () {
+			location.reload();
+		});
+	});
 }
 
 function enviarImpresionHojaConteo(modo, ids, titulo, idHoja, alTerminar) {
@@ -1802,8 +1856,7 @@ function enviarImpresionHojaConteo(modo, ids, titulo, idHoja, alTerminar) {
 		mostrar_stock: modo === 'ciega' ? '0' : '1'
 	}, function (resp) {
 		if (resp.error) {
-			$('#avisoHojaConteo').html('<div class="alert alert-danger"></div>');
-			$('#avisoHojaConteo .alert').text(resp.error);
+			avisarHojaConteo('avisoConTexto', 'avisoHojaConteo', resp.error);
 		} else if (resp.url) {
 			window.open(resp.url, '_blank');
 			if (alTerminar) {
@@ -1846,7 +1899,7 @@ function peticionConteoMovil(parametros, alTerminar) {
 			} catch (e) {
 				if (!esImagen) {
 					colocarTarjetaConteoMovil();
-					alert('Respuesta no válida del servidor. Lo ya guardado se conserva.');
+					avisarHojaConteo('avisoRespuestaNoValidaMovil', 'avisoHojaConteo');
 				}
 				return;
 			}
@@ -1859,7 +1912,7 @@ function peticionConteoMovil(parametros, alTerminar) {
 			if (!esImagen) {
 				conteoMovil.enCurso = false;
 				colocarTarjetaConteoMovil();
-				alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
+				avisarHojaConteo('avisoSinComunicacionMovil', 'avisoHojaConteo');
 			}
 		}
 	});
@@ -1874,13 +1927,13 @@ function siguienteConteoMovil(idHoja, despuesDe) {
 	}
 	peticionConteoMovil(parametros, function (respuesta) {
 		if (!respuesta.ok) {
-			alert(respuesta.motivo);
+			$('#avisoHojaConteo').html(respuesta.error);
 			return;
 		}
 		if (respuesta.linea === null) {
 			conteoMovil.linea = null;
 			colocarTarjetaConteoMovil();
-			$('#tarjetaMovil').html('<div class="alert alert-success">No quedan productos por contar. Puedes dar la hoja por terminada desde el ordenador.</div>');
+			$('#tarjetaMovil').html($('#avisoNoQuedanMovil').html());
 			return;
 		}
 		if (conteoMovil.linea !== null) {
@@ -1892,16 +1945,11 @@ function siguienteConteoMovil(idHoja, despuesDe) {
 }
 
 function pintarTarjetaConteoMovil(linea) {
-	// @ Objetivo: enseñar la tarjeta del producto: su nombre y su código de barras, sin el stock del programa
+	// @ Objetivo: enseñar la tarjeta del producto, la de la vista: su nombre y su código de barras, sin el stock del
+	// programa. El aviso de la tarjeta anterior se quita
 	conteoMovil.linea = linea;
-	// La imagen, en una caja de alto fijo: todas las tarjetas miden lo mismo, con imagen o sin ella
-	$('#tarjetaMovil').html('<div id="imagenMovilCaja" style="height:200px;text-align:center"><img id="imagenMovil" alt="" style="display:none;max-height:200px;max-width:100%;object-fit:contain"></div>'
-		+ '<h3 id="nombreMovil"></h3><p id="eanMovil" class="text-muted"></p>'
-		+ '<input type="number" inputmode="decimal" min="0" step="any" id="cantidadMovil" class="form-control input-lg" placeholder="Cantidad contada">'
-		+ '<button type="button" class="btn btn-default btn-lg btn-block" onclick="noQuedaConteoMovil()">No queda</button>'
-		+ '<button type="button" class="btn btn-primary btn-lg btn-block" onclick="guardarConteoMovil(false)">Guardar y siguiente</button>'
-		+ '<button type="button" class="btn btn-link" onclick="saltarConteoMovil()">Saltar</button>'
-		+ '<button type="button" class="btn btn-link" onclick="volverConteoMovil()">Volver</button>');
+	$('#avisoHojaConteo').html('');
+	$('#tarjetaMovil').html($('#tarjetaConteoMovil').html());
 	$('#nombreMovil').text(linea.articulo_name);
 	$('#eanMovil').text(linea.codBarras);
 	$('#cantidadMovil').val(linea.contado !== undefined ? linea.contado : '');
@@ -1969,8 +2017,7 @@ function empezarSinEsperarConteoMovil() {
 }
 
 function enseñarEsperaConteoMovil(total) {
-	$('#tarjetaMovil').html('<div class="alert alert-info"><p>Preparando las imágenes…</p><p id="avanceCargaMovil"></p>'
-		+ '<button type="button" class="btn btn-default btn-lg btn-block" onclick="empezarSinEsperarConteoMovil()">Empezar sin esperar</button></div>');
+	$('#tarjetaMovil').html($('#esperaConteoMovil').html());
 	$('#avanceCargaMovil').text('0 de ' + total);
 }
 
@@ -2091,10 +2138,11 @@ function precargarTandaImagenesConteoMovil(idHoja, pendientes, entrando) {
 
 function guardarConteoMovil(confirmar) {
 	// @ Objetivo: guardar lo contado de la tarjeta. Solo se guarda lo que la persona anotó: con el campo vacío no se
-	// guarda ni se avanza; el 0 se digita o lo pone «No queda». Si el producto ya constaba, se pregunta antes de pisarlo.
+	// guarda ni se avanza; el 0 se digita o lo pone «No queda». Si el producto ya constaba, se pregunta en la ventana
+	// antes de pisarlo.
 	var cantidad = $('#cantidadMovil').val();
 	if (conteoMovil.linea === null || String(cantidad).trim() === '') {
-		alert('Anota lo contado antes de guardar. Si no queda nada, pulsa «No queda» y después «Guardar y siguiente».');
+		avisarHojaConteo('avisoAnotaContado', 'avisoHojaConteo');
 		return;
 	}
 	var linea = conteoMovil.linea;
@@ -2106,12 +2154,10 @@ function guardarConteoMovil(confirmar) {
 		}
 		if (respuesta.yaConstaba) {
 			var aviso = respuesta.yaConstaba;
-			if (confirm('Ese producto ya lo contó ' + aviso.quien + ' el ' + aviso.cuando + ': ' + aviso.cantidad + '. ¿Guardas el tuyo y conservas el anterior?')) {
-				guardarConteoMovil(true);
-			}
+			preguntarHojaConteo('Ya estaba contado', 'preguntaYaConstaba', { quienYaConstaba: aviso.quien, cuandoYaConstaba: aviso.cuando, cantidadYaConstaba: aviso.cantidad });
 			return;
 		}
-		alert(respuesta.motivo);
+		$('#avisoHojaConteo').html(respuesta.error);
 	});
 }
 
@@ -2129,7 +2175,7 @@ function saltarConteoMovil() {
 	var linea = conteoMovil.linea;
 	peticionConteoMovil({ pulsado: 'saltarConteoMovil', id: conteoMovil.idHoja, idLinea: linea.id }, function (respuesta) {
 		if (!respuesta.ok) {
-			alert(respuesta.motivo);
+			$('#avisoHojaConteo').html(respuesta.error);
 			return;
 		}
 		siguienteConteoMovil(conteoMovil.idHoja, linea.id);

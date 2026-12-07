@@ -210,11 +210,11 @@ if ($verAjustes) {
                     $Productos = array();
                     $estadoCerrado = $cerrado['estado'] === K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO ? 'documentado' : mb_strtolower((string) $cerrado['estado']);
                     // El albarán y qué pasó quedan en su incidencia: se enlaza, si la tiene
-                    echo '<div class="alert alert-info">Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.'
+                    echo $CHojas->montarAdvertencia('info', 'Este aplicado ya está ' . htmlspecialchars($estadoCerrado) . '.'
                         . ($cerrado['numIncidencia'] !== null ? ' <a href="../mod_incidencias/incidencia.php?id=' . (int) $cerrado['numIncidencia'] . '">Ver su incidencia nº ' . (int) $cerrado['numIncidencia'] . '</a> ·' : '')
-                        . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
+                        . ' <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
                 } elseif ($avisoLectura === '' && $idAplicadoPedido > 0 && count($Productos) === 0) {
-                    echo '<div class="alert alert-info">No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a></div>';
+                    echo $CHojas->montarAdvertencia('info', 'No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
                 }
                 ?>
                 <div>
@@ -422,9 +422,10 @@ if ($verAjustes) {
             <?php } ?>
         </div>
     </div>
-    <?php // Incluimos paginas modales
+    <?php // Incluimos paginas modales, y los avisos y las ventanas de las hojas
     echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
     include $URLCom . '/plugins/modal/ventanaModal.php';
+    include $URLCom . '/modulos/mod_producto/template/view_avisosHojaConteo.php';
     ?>
 </body>
 

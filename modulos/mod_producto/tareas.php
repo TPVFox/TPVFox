@@ -47,8 +47,9 @@ switch ($pulsado) {
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
         $datosIncidencia = (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento((int) $_POST['id'], 'mod_producto', 'hoja');
         if (isset($datosIncidencia['error'])) {
-            $respuesta['error'] = $datosIncidencia['error'];
-            $respuesta['consulta'] = $datosIncidencia['consulta'];
+            // La consulta y su fallo ya quedan en el registro; a la pantalla, el aviso fijo
+            include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+            $respuesta['error'] = (new ClaseHojasConteo())->montarAdvertencia('danger', 'No se pudieron leer las incidencias de la hoja.', 'OK');
         } else {
             $respuesta['html'] = (new ClaseIncidencia(null))->htmlAdjuntas($datosIncidencia);
         }
@@ -275,6 +276,14 @@ switch ($pulsado) {
             $respuesta = $CHojasAplicar->aplicar(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
         } else {
             $respuesta = $CHojasAplicar->aplicarHoja(isset($_POST['id']) ? (int) $_POST['id'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
+            // Cuántos aplicó y cuántos saltó, y los saltados con su motivo: cada motivo y sus productos
+            if (!empty($respuesta['ok'])) {
+                $textoAplicados = 'Aplicados: ' . (int) $respuesta['aplicados'] . '. Saltados: ' . (int) $respuesta['saltados'] . '.';
+                foreach ($respuesta['saltadosPorMotivo'] as $motivoSaltados => $productosSaltados) {
+                    $textoAplicados .= '<p>' . htmlspecialchars($motivoSaltados) . '<br/>' . htmlspecialchars(implode(', ', $productosSaltados)) . '</p>';
+                }
+                $respuesta['aviso'] = $CHojasAplicar->montarAdvertencia('info', $textoAplicados, 'OK');
+            }
         }
         break;
 
@@ -507,6 +516,21 @@ switch ($pulsado) {
             case 'guardarHojaConteo':
                 $respuesta = $CHojas->guardar($idHoja, isset($_POST['fechaFinal']) ? $_POST['fechaFinal'] : '',
                     isset($_POST['contado']) ? $_POST['contado'] : array(), $idUsuarioHoja);
+                // Los productos que no guardó porque otra persona los está contando desde el móvil, por su nombre
+                if (!empty($respuesta['reservadas'])) {
+                    $lineasHoja = $CHojas->productos($idHoja);
+                    if (isset($lineasHoja['error'])) {
+                        $lineasHoja = array();
+                    }
+                    $nombresReservadas = array();
+                    foreach ($lineasHoja as $lineaHoja) {
+                        if (in_array((int) $lineaHoja['id'], $respuesta['reservadas'], true)) {
+                            $nombresReservadas[] = $lineaHoja['articulo_name'];
+                        }
+                    }
+                    $respuesta['aviso'] = $CHojas->montarAdvertencia('warning', 'No se guardó lo contado de estos productos, porque otra persona los está contando desde el móvil: '
+                        . htmlspecialchars(implode(', ', $nombresReservadas)) . '.', 'OK');
+                }
                 break;
             case 'terminarHojaConteo':
                 $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
@@ -590,5 +614,13 @@ switch ($pulsado) {
         $modal = modalAutocompleteEstadoProductos($productos, $posibles_estados);
         $respuesta['html'] = $modal;
         break;
+}
+// El rechazo de una orden de las hojas de conteo: además de su motivo, el aviso compuesto para la pantalla
+$ordenesHojaConteo = array('aplicarConteoHoja', 'aplicarHojaConteo', 'crearHojaConteo', 'nuevaHojaConteo', 'anadirProductosHojaConteo',
+    'quitarProductoHojaConteo', 'empezarHojaConteo', 'reimprimirHojaConteo', 'guardarHojaConteo', 'terminarHojaConteo', 'siguienteConteoMovil',
+    'guardarConteoMovil', 'saltarConteoMovil', 'imagenConteoMovil', 'imagenesConteoMovil', 'anularHojaConteo', 'guardarMotivoHojaConteo',
+    'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado');
+if (in_array($pulsado, $ordenesHojaConteo, true) && isset($respuesta['ok'], $respuesta['motivo']) && $respuesta['ok'] === false) {
+    $respuesta['error'] = (new ClaseHojasConteo())->montarAdvertencia('warning', htmlspecialchars((string) $respuesta['motivo']), 'OK');
 }
 echo json_encode($respuesta);

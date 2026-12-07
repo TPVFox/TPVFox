@@ -1399,7 +1399,7 @@ function htmlRespuestaRegularizacion($respuesta)
     // Lo que dice el modal de regularizar al grabar: que el conteo quedó registrado en su hoja y si se aplicó al
     // stock, o por qué no.
     if (empty($respuesta['ok'])) {
-        return '<div class="alert alert-danger">' . htmlspecialchars((string) ($respuesta['motivo'] ?? 'No se pudo regularizar.')) . '</div>';
+        return (new ClaseHojasConteo())->montarAdvertencia('danger', htmlspecialchars((string) ($respuesta['motivo'] ?? 'No se pudo regularizar.')), 'OK');
     }
     $html = '<p>El conteo quedó registrado en la hoja nº ' . (int) $respuesta['idHoja'] . '.</p>';
     if (!empty($respuesta['aplicado'])) {
@@ -1420,11 +1420,11 @@ function htmlAplicadosAbiertos($aplicados)
     if (count($aplicados) === 0) {
         return '';
     }
-    $html = '<div class="alert alert-warning" style="margin-top:8px">';
+    $html = '';
     foreach ($aplicados as $aplicado) {
         $motivo = $aplicado['origen'] === null || $aplicado['origen'] === '' ? 'ajuste antiguo' : $aplicado['origen'];
         $html .= '<div><b>Aplicado abierto:</b> ' . htmlspecialchars(textoDiferenciaHojaConteo($aplicado['stockModif']))
             . ', del ' . date('d/m/Y', strtotime($aplicado['fechaRegularizacion'])) . ' (' . htmlspecialchars($motivo) . ')</div>';
     }
-    return $html . '</div>';
+    return (new ClaseHojasConteo())->montarAdvertencia('warning', $html, 'OK');
 }

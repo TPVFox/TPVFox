@@ -36,13 +36,14 @@ $sePuedeContar = $hoja !== null && $puedeContar
         <?php if ($avisoLectura !== '') { ?>
             <?php echo $avisoLectura; ?>
         <?php } elseif ($hoja === null) { ?>
-            <div class="alert alert-warning">No existe esa hoja de conteo.</div>
+            <?php echo $CHojas->montarAdvertencia('warning', 'No existe esa hoja de conteo.', 'OK'); ?>
         <?php } elseif (!$sePuedeContar) { ?>
             <a href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>">Volver a la hoja</a>
-            <div class="alert alert-warning">No se puede contar esta hoja desde aquí: hace falta el permiso de contar y que la hoja esté en creación o en conteo.</div>
+            <?php echo $CHojas->montarAdvertencia('warning', 'No se puede contar esta hoja desde aquí: hace falta el permiso de contar y que la hoja esté en creación o en conteo.', 'OK'); ?>
         <?php } else { ?>
             <h4 class="text-center">Hoja de conteo nº <?php echo (int) $hoja['id']; ?></h4>
             <p class="text-center"><a href="hojaConteo.php?id=<?php echo (int) $hoja['id']; ?>&accion=editar">Ver la hoja</a></p>
+            <div id="avisoHojaConteo"></div>
             <p id="etiquetaGestoMovil" class="text-center text-muted" style="height:1.5em"></p>
             <div id="tarjetaMovil" class="text-center" style="touch-action: pan-y"></div>
             <script>
@@ -62,6 +63,11 @@ $sePuedeContar = $hoja !== null && $puedeContar
             </script>
         <?php } ?>
     </div>
+    <?php // La ventana de las preguntas, y los avisos y la tarjeta de la hoja
+    echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+    include $URLCom . '/plugins/modal/ventanaModal.php';
+    include $URLCom . '/modulos/mod_producto/template/view_avisosHojaConteo.php';
+    ?>
 </body>
 
 </html>
