@@ -679,60 +679,87 @@ class AlbaranesCompras extends ClaseCompras
         return $fecha;
     }
 
-    // Verdadero mientras se guarda un albarán que lleva aplicados de conteo: lo que documenta es guardarlo
-    private $documentaAplicados = false;
-
     public function guardarAlbaran()
     {
         // @ Objetivo:
         // Guardar el albarán. Sin aplicados de conteo, en pasos sueltos como siempre; con ellos, todo o nada: en una
         // transacción que se completa entera o se deshace entera, con el stock y la incidencia de cada aplicado.
-        $idTemporal = isset($_POST['idTemporal']) ? (int) $_POST['idTemporal'] : 0;
+        // @ Parametros:
+        //  No recibe: el temporal llega en $_POST['idTemporal'].
+        // @ Devolvemos:
+        //  (array) Los avisos de lo que no se pudo hacer, compuestos con montarAdvertencia(); vacío si se guardó.
+        $idTemporal = 0;
+        if (isset($_POST['idTemporal'])) {
+            $idTemporal = (int) $_POST['idTemporal'];
+        }
         $anterior = ModeloP::usarConexion($this->db);
         try {
             $hojas = new ClaseHojasConteo();
-            $this->documentaAplicados = $idTemporal > 0 && $hojas->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idTemporal);
-            if (!$this->documentaAplicados) {
-                return $this->guardarAlbaranEnPasos();
-            }
-            // Si la conexión ya está dentro de una transacción, con un punto de guardado, para no confirmar la de quien llama
-            $fila = parent::consulta('SELECT @@in_transaction AS dentro');
-            $dentro = gettype($fila) !== 'array' && (int) $fila->fetch_assoc()['dentro'] === 1;
-            if ($dentro) {
-                $this->db->savepoint('albaran_aplicados');
+            $documentaAplicados = $idTemporal > 0 && $hojas->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idTemporal);
+            if (!$documentaAplicados) {
+                $errores = $this->guardarAlbaranEnPasos(false);
             } else {
-                $this->db->begin_transaction();
-            }
-            try {
-                $errores = $this->guardarAlbaranEnPasos();
-                if (count($errores) === 0) {
-                    $dentro ? $this->db->release_savepoint('albaran_aplicados') : $this->db->commit();
+                // Si la conexión ya está dentro de una transacción, con un punto de guardado, para no confirmar la de quien llama
+                $dentro = false;
+                $consulta = parent::consulta('SELECT @@in_transaction AS dentro');
+                if (gettype($consulta) !== 'array') {
+                    $fila = $consulta->fetch_assoc();
+                    $dentro = (int) $fila['dentro'] === 1;
+                }
+                if ($dentro) {
+                    $this->db->savepoint('albaran_aplicados');
                 } else {
-                    $dentro ? parent::consulta('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
+                    $this->db->begin_transaction();
                 }
-            } catch (\Throwable $e) {
-                error_log('Guardado de albaran con aplicados deshecho (' . date('Y-m-d H:i:s') . '): ' . $e);
                 try {
-                    $dentro ? parent::consulta('ROLLBACK TO SAVEPOINT albaran_aplicados') : $this->db->rollback();
-                } catch (\Throwable $alDeshacer) {
-                    error_log('No se pudo deshacer el guardado: ' . $alDeshacer->getMessage());
+                    $errores = $this->guardarAlbaranEnPasos(true);
+                    if (count($errores) > 0) {
+                        $this->deshacerAlbaranConAplicados($dentro);
+                    } elseif ($dentro) {
+                        $this->db->release_savepoint('albaran_aplicados');
+                    } else {
+                        $this->db->commit();
+                    }
+                } catch (\Throwable $e) {
+                    error_log('Guardado de albaran con aplicados deshecho (' . date('Y-m-d H:i:s') . '): ' . $e);
+                    try {
+                        $this->deshacerAlbaranConAplicados($dentro);
+                    } catch (\Throwable $alDeshacer) {
+                        error_log('No se pudo deshacer el guardado: ' . $alDeshacer->getMessage());
+                    }
+                    $errores = array($this->montarAdvertencia('danger', 'No se ha podido guardar el albarán. No se ha cambiado nada y tu trabajo sigue en esta pantalla.<br/>Vuelve a pulsar Guardar.'));
                 }
-                $errores = array($this->montarAdvertencia('danger', 'No se ha podido guardar el albarán. No se ha cambiado nada y tu trabajo sigue en esta pantalla.<br/>Vuelve a pulsar Guardar.'));
             }
-            return $errores;
         } finally {
-            $this->documentaAplicados = false;
             ModeloP::usarConexion($anterior);
+        }
+        return $errores;
+    }
+
+    private function deshacerAlbaranConAplicados($dentro)
+    {
+        // @ Objetivo:
+        // Deshacer el guardado de un albarán con aplicados: hasta el punto de guardado si la conexión ya estaba en una
+        // transacción, o la transacción entera.
+        // @ Parametros:
+        //  $dentro -> (bool) Si la conexión ya estaba en una transacción al empezar.
+        // @ Devolvemos:
+        //  Nada.
+        if ($dentro) {
+            parent::consulta('ROLLBACK TO SAVEPOINT albaran_aplicados');
+        } else {
+            $this->db->rollback();
         }
     }
 
-    private function guardarAlbaranEnPasos()
+    private function guardarAlbaranEnPasos($documentaAplicados)
     {
         //@ Objetivo:
         // Se comprueba si no hay errroes, se Guardar un albarán, eliminar el temporal y comprobar cambio de precios
         // para insertarlos en el historico
         //@ Parámetros:
-        //  No recibe ya que no necesita, ya lo tiene todo de sistema. (POST,GET ...)
+        //  $documentaAplicados -> (bool) Si el albarán lleva aplicados de conteo: guardarlo los documenta.
+        //  El resto lo tiene de sistema. (POST,GET ...)
         //[NOTA]
         // - Si es nuevo, es decir no existe idAlbaran, se inserta.
         // - Si se esta modificando entonces , se modifica tabla albprot y resto de tablas se elimina los registros de ese
@@ -893,7 +920,7 @@ class AlbaranesCompras extends ClaseCompras
                             )
                         );
                     } else {
-                        if ($this->documentaAplicados) {
+                        if ($documentaAplicados) {
                             // Lo que documenta es guardar: los aplicados de este temporal pasan a documentados
                             $documentados = (new ClaseHojasConteo())->documentarPorTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idAlbaranTemporal, $addNuevo['id'], $Usuario['id']);
                             if (!$documentados) {

@@ -1101,26 +1101,31 @@ function pedidoAbiertoDelProveedor($CPed, $idProveedor)
     //  (array) Vacío si no hay pedido abierto; si lo hay, 'abierto' ('temporal' o 'pedido'), 'datos' (su fila),
     //  'numero' (el del temporal o el del pedido) y 'productos', sus líneas como las lleva el temporal. Con
     //  error de la base, 'error'.
+    $respuesta = array();
     $temporal = $CPed->SelectUnResult('pedprotemporales', 'idProveedor=' . intval($idProveedor) . ' ORDER BY id DESC LIMIT 1');
     if (isset($temporal['error'])) {
-        return $temporal;
-    }
-    if (isset($temporal['id'])) {
+        $respuesta = $temporal;
+    } elseif (isset($temporal['id'])) {
         $productos = json_decode((string) $temporal['Productos'], true);
-        return array('abierto' => 'temporal', 'datos' => $temporal, 'numero' => $temporal['id'], 'productos' => is_array($productos) ? $productos : array());
-    }
-    $pedido = $CPed->SelectUnResult('pedprot', 'idProveedor=' . intval($idProveedor) . ' AND estado="Guardado" AND DATE(Fecha)=CURDATE() ORDER BY id DESC LIMIT 1');
-    if (isset($pedido['error'])) {
-        return $pedido;
-    }
-    if (isset($pedido['id'])) {
-        $lineas = $CPed->ProductosPedido($pedido['id']);
-        if (isset($lineas['error'])) {
-            return $lineas;
+        if (!is_array($productos)) {
+            $productos = array();
         }
-        return array('abierto' => 'pedido', 'datos' => $pedido, 'numero' => $pedido['Numpedpro'], 'productos' => modificarArrayProductos($lineas));
+        $respuesta = array('abierto' => 'temporal', 'datos' => $temporal, 'numero' => $temporal['id'], 'productos' => $productos);
+    } else {
+        $pedido = $CPed->SelectUnResult('pedprot', 'idProveedor=' . intval($idProveedor) . ' AND estado="Guardado" AND DATE(Fecha)=CURDATE() ORDER BY id DESC LIMIT 1');
+        if (isset($pedido['error'])) {
+            $respuesta = $pedido;
+        } elseif (isset($pedido['id'])) {
+            $lineas = $CPed->ProductosPedido($pedido['id']);
+            if (isset($lineas['error'])) {
+                $respuesta = $lineas;
+            } else {
+                $productos = modificarArrayProductos($lineas);
+                $respuesta = array('abierto' => 'pedido', 'datos' => $pedido, 'numero' => $pedido['Numpedpro'], 'productos' => $productos);
+            }
+        }
     }
-    return array();
+    return $respuesta;
 }
 
 function anadirLineasNuevasAlPedido($productos, $nuevos)

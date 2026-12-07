@@ -818,42 +818,62 @@ class PedidosCompras extends ClaseCompras
         if (count($errores) > 0) {
             $respuesta['errores'] = $errores;
         } else {
-            $this->apuntarPreguntaDeCeros(isset($respuesta['id_guardo']) ? $respuesta['id_guardo'] : $pedidoTemporal['idPedpro'], $Tienda['idTienda']);
+            $idGuardado = $pedidoTemporal['idPedpro'];
+            if (isset($respuesta['id_guardo'])) {
+                $idGuardado = $respuesta['id_guardo'];
+            }
+            $this->apuntarPreguntaDeCeros($idGuardado, $Tienda['idTienda']);
         }
         return $respuesta;
     }
 
     private function enlazarHojaDeConteo($idTemporal, $idPedido, $idUsuario)
     {
-        // @ Objetivo
+        // @ Objetivo:
         // Enlazar la hoja de conteo del pedido en preparación con el pedido guardado. El pedido ya está guardado: si
         // el enlace falla, se sigue sin él; el fallo, con excepción o sin ella, queda en el registro.
+        // @ Parametros:
+        //  $idTemporal -> (int) El temporal del pedido, al que está enlazada la hoja.
+        //  $idPedido -> (int) El pedido guardado.
+        //  $idUsuario -> (int) Quien guarda.
+        // @ Devolvemos:
+        //  Nada.
         try {
-            $enlace = (new ClaseHojasConteo())->enlazarConPedido($idTemporal, $idPedido, $idUsuario);
+            $CHojas = new ClaseHojasConteo();
+            $enlace = $CHojas->enlazarConPedido($idTemporal, $idPedido, $idUsuario);
             if (empty($enlace['ok'])) {
-                $motivo = isset($enlace['motivo']) ? $enlace['motivo'] : 'sin motivo';
+                $motivo = 'sin motivo';
+                if (isset($enlace['motivo'])) {
+                    $motivo = $enlace['motivo'];
+                }
                 error_log('No se enlazó la hoja de conteo con el pedido ' . $idPedido . ': ' . $motivo);
             }
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             error_log('No se enlazó la hoja de conteo con el pedido ' . $idPedido . ': ' . $e->getMessage());
         }
     }
 
     private function apuntarPreguntaDeCeros($idPedido, $idTienda)
     {
-        // @ Objetivo
+        // @ Objetivo:
         // Si el pedido guardado tiene productos de peso que se pueden dar por llegados a 0, se apunta para
         // preguntarlo en el listado. No crea nada: preguntar no condiciona el pedido. Si el local ha desactivado la
         // pregunta en la configuración del conteo, no se apunta.
+        // @ Parametros:
+        //  $idPedido -> (int) El pedido guardado.
+        //  $idTienda -> (int) La tienda, para el stock de los productos.
+        // @ Devolvemos:
+        //  Nada: lo apuntado queda en $_SESSION['preguntaCeros'].
         try {
             $conteo = new ClaseHojasConteo();
-            if ($conteo->configuracionConteo()['preguntar_ceros_pedido'] !== 1) {
-                return;
+            $configuracion = $conteo->configuracionConteo();
+            if ($configuracion['preguntar_ceros_pedido'] === 1) {
+                $productos = $conteo->productosDePesoDelPedido($idPedido, $idTienda);
+                if (count($productos) > 0) {
+                    $_SESSION['preguntaCeros'] = (int) $idPedido;
+                }
             }
-            if (count($conteo->productosDePesoDelPedido($idPedido, $idTienda)) > 0) {
-                $_SESSION['preguntaCeros'] = (int) $idPedido;
-            }
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             error_log('No se preguntó por los productos a 0 del pedido ' . $idPedido . ': ' . $e->getMessage());
         }
     }
