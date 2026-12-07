@@ -33,7 +33,6 @@
         <accion nombre="Documentar" descripcion="Documentar aplicados abiertos con un albarán Especial" permiso="0"></accion>
     </vista>
     <vista nombre="ListaArticulosRegularizacion.php" descripcion="Hojas de conteo" permiso="1">
-        <accion nombre="Borrar" descripcion="Borrar ajustes antiguos" permiso="0"></accion>
         <accion nombre="Configurar" descripcion="Configurar las hojas de conteo del local" permiso="0"></accion>
     </vista>
 
