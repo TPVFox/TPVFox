@@ -3,6 +3,7 @@
 include_once dirname(__DIR__, 3) . '/clases/ClaseTFModelo.php';
 include_once dirname(__DIR__, 2) . '/mod_incidencias/clases/ClaseIncidencia.php';
 include_once dirname(__DIR__, 2) . '/mod_informes/funciones.php';
+include_once dirname(__DIR__, 3) . '/controllers/parametros.php';
 
 // @ Objetivo
 // La hoja de conteo: una lista de productos para contar, guardada como un documento en dos tablas,
@@ -311,12 +312,24 @@ class ClaseHojasConteo extends TFModelo
     // Una prueba la sustituye: recibe un grupo de direcciones y da la respuesta de cada una, con las mismas claves
     public $respuestaVariasWeb = null;
 
-    private function parametros()
+    private function parametrosConteo()
     {
         // @ Objetivo
-        // La configuración de este módulo: su parametros.xml, o el fichero que pongan las pruebas. false si no se lee.
+        // Los parámetros de la hoja de conteo: la sección <conteo> del parametros.xml del módulo —o de su copia en cache/,
+        // como el resto de parámetros del producto— o del fichero que pongan las pruebas.
+        // @ Devolvemos
+        //      (array) nombre => valor; vacío si no hay fichero o no tiene la sección.
         $fichero = $this->ficheroParametros !== '' ? $this->ficheroParametros : dirname(__DIR__) . '/parametros.xml';
-        return is_file($fichero) ? simplexml_load_file($fichero) : false;
+        $parametros = array();
+        if (is_file($fichero)) {
+            $leidos = (new ClaseParametros($fichero))->ArrayElementos('conteo');
+            foreach ($leidos as $nombre => $valor) {
+                if (is_string($valor)) {
+                    $parametros[$nombre] = trim($valor);
+                }
+            }
+        }
+        return $parametros;
     }
 
     // La configuración de la hoja de conteo de cada local se guarda en modulos_configuracion con el usuario 0, como la de
@@ -331,18 +344,30 @@ class ClaseHojasConteo extends TFModelo
         // @ Objetivo
         // La configuración de la hoja de conteo del local: los valores por defecto de parametros.xml y, encima, lo
         // guardado del local. El token no tiene valor por defecto: solo se guarda en el local.
-        $xml = $this->parametros();
+        // Los de respaldo, si el fichero no tiene la sección <conteo>
         $configuracion = array(
-            'consumo_interno' => ($xml !== false && isset($xml->configuracion->consumo_interno)) ? (int) $xml->configuracion->consumo_interno : 0,
-            'reserva_conteo_minutos' => ($xml !== false && isset($xml->configuracion->reserva_conteo_minutos)) ? (int) $xml->configuracion->reserva_conteo_minutos : 10,
-            'imagenes_url' => ($xml !== false && isset($xml->configuracion->imagenes_url)) ? trim((string) $xml->configuracion->imagenes_url) : '',
+            'consumo_interno' => 0,
+            'reserva_conteo_minutos' => 10,
+            'imagenes_url' => '',
             'imagenes_token' => '',
-            'max_aplicados_abiertos' => ($xml !== false && isset($xml->configuracion->max_aplicados_abiertos)) ? (int) $xml->configuracion->max_aplicados_abiertos : 1,
+            'max_aplicados_abiertos' => 1,
             'que_paso' => array(),
-            'preguntar_ceros_pedido' => ($xml !== false && isset($xml->configuracion->preguntar_ceros_pedido) && in_array((string) $xml->configuracion->preguntar_ceros_pedido, array('0', '1'), true)) ? (int) $xml->configuracion->preguntar_ceros_pedido : 1,
-            'reconteo_dias' => ($xml !== false && isset($xml->configuracion->reconteo_dias)) ? (int) $xml->configuracion->reconteo_dias : 7,
-            'reconteo_productos' => ($xml !== false && isset($xml->configuracion->reconteo_productos)) ? (int) $xml->configuracion->reconteo_productos : 30,
+            'preguntar_ceros_pedido' => 1,
+            'reconteo_dias' => 7,
+            'reconteo_productos' => 30,
         );
+        $parametros = $this->parametrosConteo();
+        foreach (array('consumo_interno', 'reserva_conteo_minutos', 'max_aplicados_abiertos', 'reconteo_dias', 'reconteo_productos') as $clave) {
+            if (isset($parametros[$clave])) {
+                $configuracion[$clave] = (int) $parametros[$clave];
+            }
+        }
+        if (isset($parametros['imagenes_url'])) {
+            $configuracion['imagenes_url'] = $parametros['imagenes_url'];
+        }
+        if (isset($parametros['preguntar_ceros_pedido']) && in_array($parametros['preguntar_ceros_pedido'], array('0', '1'), true)) {
+            $configuracion['preguntar_ceros_pedido'] = (int) $parametros['preguntar_ceros_pedido'];
+        }
         $guardada = $this->consulta(
             'SELECT configuracion FROM modulos_configuracion WHERE idusuario = ? AND nombre_modulo = ?',
             array(self::CONFIGURACION_USUARIO, self::CONFIGURACION_MODULO)
