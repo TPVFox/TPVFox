@@ -22,8 +22,8 @@ $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
 $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', $vistaHoja) == 1;
-$puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
-$puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
+// Anular un aplicado es la acción Anular de las hojas, la misma que anular una hoja
+$puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', $vistaHoja) == 1;
 $puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
 $seleccionados = 0;
 if (isset($_SESSION['productos_seleccionados'])) {
@@ -356,7 +356,7 @@ if ($verAjustes) {
                                 <td><?php echo htmlspecialchars($producto['motivo']); ?></td>
                                 <td><?php echo (int) $producto['dias']; ?></td>
                                 <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
-                                    <?php if ($puedeAnularAplicado && $abierto) { ?>
+                                    <?php if ($puedeAnularHoja && $abierto) { ?>
                                         <button type="button" class="btn btn-sm btn-warning"
                                             onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
                                     <?php } ?>

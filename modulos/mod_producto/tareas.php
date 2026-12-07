@@ -53,8 +53,7 @@ switch ($pulsado) {
             $CHojas = new ClaseHojasConteo();
             $respuesta['error'] = $CHojas->montarAdvertencia('danger', 'No se pudieron leer las incidencias de la hoja.', 'OK');
         } else {
-            $CIncidenciaAdjuntas = new ClaseIncidencia(null);
-            $respuesta['html'] = $CIncidenciaAdjuntas->htmlAdjuntas($datosIncidencia);
+            $respuesta['html'] = $CIncidencia->htmlAdjuntas($datosIncidencia);
         }
         break;
 
