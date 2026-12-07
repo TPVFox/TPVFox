@@ -224,28 +224,20 @@ function crearHojaConteoPosstock() {
 
 // ── Hacer el pedido desde el punto de pedido ─────────────────────────────────
 //
-// Con un solo proveedor en el filtro, lleva las filas del punto de pedido a su pedido en compras
-// (TQT/CC-2026-014). Primero pregunta a compras por el pedido abierto del proveedor: si lo hay y no se ha
-// visto, marca sus productos en las casillas y espera a que se termine de marcar. Después envía lo marcado
-// —o, sin nada marcado y si se acepta, las críticas y altas de las que el proveedor es el principal— y abre
-// el pedido. Compras añade solo lo que el pedido no tiene; POSStock nunca lo guarda.
+// Con un solo proveedor en el filtro, lleva las filas marcadas del punto de pedido a su pedido en compras
+// (TQT/CC-2026-014). Nada se envía sin estar marcado en la lista:
+//  1. Pregunta a compras por el pedido abierto del proveedor: sus productos se marcan y se bloquean —se quitan en
+//     compras—; la primera vez se avisa y se espera.
+//  2. Sin nada marcado, pregunta por las críticas y altas: si se acepta, las marca y espera a que se revisen.
+//  3. Con filas marcadas, si falta alguna crítica del proveedor principal, una ventana la nombra y deja marcarla,
+//     enviar sin ella o volver; si no falta ninguna, envía. Compras añade solo lo que el pedido no tiene.
 
 function _posstockCasillasPedido() {
     return Array.from(document.querySelectorAll("#posstockTablaWrap .posstockPedir"));
 }
 
-function _posstockLineaPedido(casilla) {
-    return {
-        idArticulo: parseInt(casilla.getAttribute("data-idarticulo"), 10),
-        unidades:   parseFloat(casilla.getAttribute("data-cantidad")) || 0,
-    };
-}
-
-function _posstockCriticasYAltas() {
-    return _posstockCasillasPedido().filter(function (casilla) {
-        var severidad = casilla.getAttribute("data-severidad");
-        return (severidad === "CRITICA" || severidad === "ALTA") && casilla.getAttribute("data-principal") === "1";
-    });
+function _posstockDelProveedorPrincipal(casilla, severidades) {
+    return severidades.indexOf(casilla.getAttribute("data-severidad")) !== -1 && casilla.getAttribute("data-principal") === "1";
 }
 
 function _posstockTextoDeAviso(aviso) {
@@ -258,34 +250,36 @@ function hacerPedidoPosstock() {
         alert("Para hacer el pedido, elige un solo proveedor en el filtro de proveedores.");
         return;
     }
-    var idProveedor = proveedores[0].id;
-    console.log("POSStock: hacer pedido del proveedor " + idProveedor + ", busco su pedido abierto");
+    var proveedor = proveedores[0];
+    console.log("POSStock: hacer pedido del proveedor " + proveedor.id + ", busco su pedido abierto");
     $.ajax({
         url:  "../mod_compras/tareas.php",
         type: "POST",
-        data: { pulsado: "pedidoAbiertoProveedor", idProveedor: idProveedor },
+        data: { pulsado: "pedidoAbiertoProveedor", idProveedor: proveedor.id },
         success: function (response) {
             var resultado = JSON.parse(response);
             if (resultado.error) {
                 alert(_posstockTextoDeAviso(resultado.error));
                 return;
             }
-            var visto = idProveedor + ":" + resultado.numero;
+            // Lo que ya va en el pedido, marcado y bloqueado: no se quita desde aquí
+            var enPedido = resultado.abierto ? (resultado.idsArticulos || []).map(String) : [];
+            _posstockCasillasPedido().forEach(function (casilla) {
+                if (enPedido.indexOf(casilla.getAttribute("data-idarticulo")) !== -1) {
+                    casilla.checked = true;
+                    casilla.disabled = true;
+                    casilla.title = "Ya en el pedido: se quita en compras";
+                }
+            });
+            var visto = proveedor.id + ":" + resultado.numero;
             if (resultado.abierto && window._posstockPedidoComprobado !== visto) {
-                // Sus productos, marcados: se termina de marcar y se pulsa otra vez
-                var enPedido = (resultado.idsArticulos || []).map(String);
-                _posstockCasillasPedido().forEach(function (casilla) {
-                    if (enPedido.indexOf(casilla.getAttribute("data-idarticulo")) !== -1) {
-                        casilla.checked = true;
-                    }
-                });
                 window._posstockPedidoComprobado = visto;
                 console.log("POSStock: pedido abierto nº " + resultado.numero + " con " + enPedido.length + " productos");
-                alert("El pedido nº " + resultado.numero + " de este proveedor ya lleva los productos marcados. "
-                    + "Marca los que faltan y pulsa otra vez «Hacer pedido».");
+                alert("El pedido nº " + resultado.numero + " de este proveedor ya lleva los productos marcados en gris: "
+                    + "se quitan en compras. Marca los que faltan y pulsa otra vez «Hacer pedido».");
                 return;
             }
-            _posstockEnviarPedido(idProveedor);
+            _posstockSeguirPedido(proveedor);
         },
         error: function () {
             alert("Error de comunicación al buscar el pedido del proveedor.");
@@ -293,29 +287,77 @@ function hacerPedidoPosstock() {
     });
 }
 
-function _posstockEnviarPedido(idProveedor) {
-    var marcadas = _posstockCasillasPedido().filter(function (casilla) { return casilla.checked; });
-    var casillas;
+function _posstockSeguirPedido(proveedor) {
+    var libres = _posstockCasillasPedido().filter(function (casilla) { return !casilla.disabled; });
+    var marcadas = libres.filter(function (casilla) { return casilla.checked; });
     if (marcadas.length === 0) {
+        // Sin nada marcado: las críticas y altas se marcan para revisarlas; no se envía nada
         if (!confirm("¿Quieres añadir todas las críticas y altas?")) {
             return;
         }
-        casillas = _posstockCriticasYAltas();
-    } else {
-        casillas = marcadas;
-        if (confirm("¿Añadir también las críticas y altas de las que este proveedor es el principal?")) {
-            _posstockCriticasYAltas().forEach(function (casilla) {
-                if (casillas.indexOf(casilla) === -1) {
-                    casillas.push(casilla);
-                }
-            });
+        var aMarcar = libres.filter(function (casilla) { return _posstockDelProveedorPrincipal(casilla, ["CRITICA", "ALTA"]); });
+        if (aMarcar.length === 0) {
+            alert("No hay críticas ni altas de este proveedor por marcar.");
+            return;
         }
-    }
-    if (casillas.length === 0) {
-        alert("No hay productos para el pedido.");
+        aMarcar.forEach(function (casilla) { casilla.checked = true; });
+        console.log("POSStock: marcadas " + aMarcar.length + " críticas y altas para revisar");
+        alert("Marcadas las críticas y altas. Revisa la lista y pulsa otra vez «Hacer pedido».");
         return;
     }
-    var lineas = casillas.map(_posstockLineaPedido);
+    var faltan = libres.filter(function (casilla) {
+        return !casilla.checked && _posstockDelProveedorPrincipal(casilla, ["CRITICA"]);
+    });
+    if (faltan.length > 0) {
+        _posstockAvisarCriticasSinMarcar(proveedor, faltan);
+        return;
+    }
+    _posstockEnviarPedido(proveedor.id);
+}
+
+function _posstockAvisarCriticasSinMarcar(proveedor, faltan) {
+    // Una ventana con botones que dicen lo que hacen: marcarlas, enviar sin ellas o volver
+    window._posstockCriticasSinMarcar = { proveedor: proveedor, casillas: faltan };
+    var nombres = faltan.map(function (casilla) { return $("<span>").text(casilla.getAttribute("data-nombre") || casilla.getAttribute("data-idarticulo")).html(); });
+    console.log("POSStock: faltan " + faltan.length + " críticas sin marcar");
+    abrirModal("Faltan productos críticos en el pedido",
+        "<p>Estos " + faltan.length + " productos críticos de <strong>" + $("<span>").text(proveedor.nombre || "").html()
+        + "</strong> no están marcados ni en el pedido:</p><p>" + nombres.join(" · ") + "</p>"
+        + '<p><button type="button" class="btn btn-primary" onclick="posstockMarcarCriticasSinMarcar()">Marcarlos y revisar</button> '
+        + '<button type="button" class="btn btn-default" onclick="posstockEnviarSinCriticas()">Enviar sin ellos</button> '
+        + '<button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button></p>');
+}
+
+function posstockMarcarCriticasSinMarcar() {
+    var pendiente = window._posstockCriticasSinMarcar;
+    cerrarPopUp();
+    if (!pendiente) {
+        return;
+    }
+    pendiente.casillas.forEach(function (casilla) { casilla.checked = true; });
+    window._posstockCriticasSinMarcar = undefined;
+    console.log("POSStock: marcadas las críticas que faltaban; se revisa y se pulsa otra vez");
+}
+
+function posstockEnviarSinCriticas() {
+    var pendiente = window._posstockCriticasSinMarcar;
+    cerrarPopUp();
+    if (!pendiente) {
+        return;
+    }
+    window._posstockCriticasSinMarcar = undefined;
+    _posstockEnviarPedido(pendiente.proveedor.id);
+}
+
+function _posstockEnviarPedido(idProveedor) {
+    var lineas = _posstockCasillasPedido().filter(function (casilla) {
+        return casilla.checked && !casilla.disabled;
+    }).map(function (casilla) {
+        return {
+            idArticulo: parseInt(casilla.getAttribute("data-idarticulo"), 10),
+            unidades:   parseFloat(casilla.getAttribute("data-cantidad")) || 0,
+        };
+    });
     console.log("POSStock: envío " + lineas.length + " productos al pedido del proveedor " + idProveedor);
     $.ajax({
         url:  "../mod_compras/tareas.php",
@@ -349,6 +391,8 @@ window.exportarPOSStockCSV              = exportarPOSStockCSV;
 window.imprimirPOSStockPDF              = imprimirPOSStockPDF;
 window.crearHojaConteoPosstock          = crearHojaConteoPosstock;
 window.hacerPedidoPosstock              = hacerPedidoPosstock;
+window.posstockMarcarCriticasSinMarcar  = posstockMarcarCriticasSinMarcar;
+window.posstockEnviarSinCriticas        = posstockEnviarSinCriticas;
 
 export {
     _posstockGetArticulosFiltrados,
@@ -356,4 +400,6 @@ export {
     imprimirPOSStockPDF,
     crearHojaConteoPosstock,
     hacerPedidoPosstock,
+    posstockMarcarCriticasSinMarcar,
+    posstockEnviarSinCriticas,
 };

@@ -1453,10 +1453,12 @@ function renderTablaPosstock(array $filas, array $cfg): string
                 $badgeC6Exc = ' <span class="label label-default" title="' . htmlspecialchars('Días de venta excepcional; cuentan como un día normal alto. ' . implode('; ', $recortes)) . '">Venta exc.</span>';
             }
 
-            // La casilla para llevar la fila al pedido del proveedor, con su cantidad recomendada (TQT/CC-2026-014)
+            // La casilla para llevar la fila al pedido del proveedor, con su cantidad recomendada; con «Stock OK», 1,
+            // para que ninguna línea entre a 0 y se valide en el pedido (TQT/CC-2026-014)
             if ($tipo === 'Punto de Pedido' && !empty($cfg['puede_pedir'])) {
                 $casillaPedido = '<input type="checkbox" class="posstockPedir" data-idarticulo="' . (int)($f['idArticulo'] ?? 0) . '"'
-                    . ' data-cantidad="' . $qRecomendada . '" data-severidad="' . htmlspecialchars((string)($f['severidad'] ?? '')) . '"'
+                    . ' data-nombre="' . htmlspecialchars((string)($f['nombre'] ?? '')) . '"'
+                    . ' data-cantidad="' . ($qRecomendada > 0 ? $qRecomendada : 1) . '" data-severidad="' . htmlspecialchars((string)($f['severidad'] ?? '')) . '"'
                     . ' data-principal="' . (!empty($f['proveedor_es_principal']) ? '1' : '0') . '"> ';
             }
 
