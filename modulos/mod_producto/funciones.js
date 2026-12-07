@@ -1859,8 +1859,8 @@ function peticionConteoMovil(parametros, alTerminar) {
 			if (!esImagen) {
 				conteoMovil.enCurso = false;
 				colocarTarjetaConteoMovil();
+				alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
 			}
-			alert('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
 		}
 	});
 }
