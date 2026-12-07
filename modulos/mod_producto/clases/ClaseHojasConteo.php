@@ -2181,7 +2181,8 @@ class ClaseHojasConteo extends TFModelo
         //    primero, hasta $productos;
         //  - con hojas, todas contadas: en modo 'diferencias', sus productos cuyo último conteo en ellas no coincide;
         //    en modo 'completo', todos sus productos. Sin límite: las hojas las ha elegido quien cuenta.
-        // El porqué de cada producto dice su diferencia y su hoja, o que es un reconteo completo de su hoja.
+        // El porqué de cada producto dice su diferencia y su hoja, o que es un reconteo completo de su hoja. Las
+        // incidencias de la hoja nueva y de cada hoja de origen se enlazan entre sí (TQB/CC-2026-052).
         // @ Devolvemos
         //      array ['ok' => true, 'id' => ..] o ['ok' => false, 'motivo' => ..].
         include_once dirname(__DIR__) . '/funciones.php';
@@ -2233,6 +2234,7 @@ class ClaseHojasConteo extends TFModelo
         $elegidos = array();
         $porQue = array();
         $vistos = array();
+        $origenes = array();
         foreach (empty($filas['datos']) ? array() : $filas['datos'] as $fila) {
             $idArticulo = (int) $fila['idArticulo'];
             if (isset($vistos[$idArticulo])) {
@@ -2250,6 +2252,7 @@ class ClaseHojasConteo extends TFModelo
                 $porQue[$idArticulo] = 'Reconteo completo, hoja nº ' . (int) $fila['idHoja'];
             }
             $elegidos[] = $idArticulo;
+            $origenes[(int) $fila['idHoja']][] = $idArticulo;
             if ($limite > 0 && count($elegidos) >= $limite) {
                 break;
             }
@@ -2259,7 +2262,50 @@ class ClaseHojasConteo extends TFModelo
                 ? 'ningún producto tiene diferencia en su último conteo de esos días.'
                 : 'ningún producto de las hojas marcadas tiene diferencia.'));
         }
-        return $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
+        ksort($origenes);
+        return $this->enTransaccion(function () use ($idTienda, $idUsuario, $elegidos, $porQue, $origenes, $modo) {
+            $creada = $this->crear($idTienda, $idUsuario, $elegidos, false, self::TIPO_RECONTEO, $porQue);
+            if (empty($creada['ok'])) {
+                return false;
+            }
+            return $this->anotarElReconteo($this->hoja($creada['id']), $origenes, $modo, $idUsuario) ? $creada : false;
+        });
+    }
+
+    private function anotarElReconteo($hoja, $origenes, $modo, $idUsuario)
+    {
+        // @ Objetivo
+        // Unir en las incidencias la hoja de reconteo con cada hoja de la que viene (TQB/CC-2026-052), un paso por hoja que
+        // conserva el estado y el responsable:
+        //  - en la del reconteo, la hoja de origen como documento;
+        //  - en la de la hoja de origen, si la tiene, el reconteo como documento; en el de desajustados, con sus productos.
+        $documentoReconteo = json_encode(array('vista' => 'hoja', 'idReal' => (string) (int) $hoja['id']));
+        foreach ($origenes as $idOrigen => $idsArticulos) {
+            $completo = $modo === 'completo';
+            $documentoOrigen = json_encode(array('vista' => 'hoja', 'idReal' => (string) (int) $idOrigen));
+            $enElReconteo = ($completo ? 'Reconteo completo de la hoja nº ' : 'Reconteo de productos desajustados de la hoja nº ') . $idOrigen . '.';
+            if (!$this->anotarEnIncidencia($hoja['idIncidencia'], $enElReconteo, $idUsuario, 'mod_producto', $documentoOrigen)) {
+                return false;
+            }
+            $origen = $this->hoja($idOrigen);
+            if ($completo) {
+                $enElOrigen = 'Se recuenta entera en la hoja nº ' . $hoja['id'] . '.';
+            } else {
+                $nombres = $this->consulta(
+                    'SELECT articulo_name FROM articulos WHERE idArticulo IN (' . implode(',', array_map('intval', $idsArticulos)) . ')'
+                    . ' ORDER BY FIELD(idArticulo, ' . implode(',', array_map('intval', $idsArticulos)) . ')'
+                );
+                $nombres = array_column(empty($nombres['datos']) ? array() : $nombres['datos'], 'articulo_name');
+                $ultimo = array_pop($nombres);
+                $lista = count($nombres) === 0 ? $ultimo : implode(', ', $nombres) . ' y ' . $ultimo;
+                $enElOrigen = (count($idsArticulos) === 1 ? 'Se recuenta en la hoja nº ' . $hoja['id'] . ' por desajustado: '
+                    : 'Se recuentan en la hoja nº ' . $hoja['id'] . ' por desajustados: ') . $lista . '.';
+            }
+            if (!$this->anotarEnIncidencia($origen['idIncidencia'] ?? null, $enElOrigen, $idUsuario, 'mod_producto', $documentoReconteo)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public function conteosDelProducto($idArticulo, $idTienda, $fechaInicial, $fechaFinal)
