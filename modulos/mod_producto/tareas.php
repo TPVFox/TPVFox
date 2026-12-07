@@ -276,14 +276,7 @@ switch ($pulsado) {
             $respuesta = $CHojasAplicar->aplicar(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
         } else {
             $respuesta = $CHojasAplicar->aplicarHoja(isset($_POST['id']) ? (int) $_POST['id'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
-            // Cuántos aplicó y cuántos saltó, y los saltados con su motivo: cada motivo y sus productos
-            if (!empty($respuesta['ok'])) {
-                $textoAplicados = 'Aplicados: ' . (int) $respuesta['aplicados'] . '. Saltados: ' . (int) $respuesta['saltados'] . '.';
-                foreach ($respuesta['saltadosPorMotivo'] as $motivoSaltados => $productosSaltados) {
-                    $textoAplicados .= '<p>' . htmlspecialchars($motivoSaltados) . '<br/>' . htmlspecialchars(implode(', ', $productosSaltados)) . '</p>';
-                }
-                $respuesta['aviso'] = $CHojasAplicar->montarAdvertencia('info', $textoAplicados, 'OK');
-            }
+            $respuesta = avisoAplicarHojaConteo($CHojasAplicar, $respuesta);
         }
         break;
 
@@ -467,41 +460,15 @@ switch ($pulsado) {
                 $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, array(), true);
                 break;
             case 'anadirProductosHojaConteo':
-                // Los productos se eligen con el método de la hoja de conteo de informes: una familia,
-                // unos identificadores y solo los activos. Su consulta se reutiliza tal cual.
-                // Por proveedor, sus productos se buscan con la consulta de POSStock y pasan como identificadores.
-                // Sin familia, identificadores ni proveedor, la consulta daría el catálogo entero: no se atiende.
-                $idProveedorHoja = (int) (isset($_POST['id_proveedor']) ? $_POST['id_proveedor'] : 0);
-                if ($idProveedorHoja > 0) {
-                    include_once $URLCom . '/modulos/mod_informes/clases/PosstockQueryRepository.php';
-                    $deProveedor = (new PosstockQueryRepository($BDTpv))->queryIdsArticulosByProveedoresTodos((string) $idProveedorHoja);
-                    if (isset($deProveedor['error']) || count($deProveedor) === 0) {
-                        $respuesta = array('ok' => false, 'motivo' => 'Ese proveedor no tiene productos.');
-                        break;
-                    }
-                    $_POST['ids_articulos'] = implode(',', array_column($deProveedor, 'idArticulo'));
-                    $_POST['id_familia'] = 0;
-                }
-                if (trim(isset($_POST['ids_articulos']) ? $_POST['ids_articulos'] : '') === '' && (int) (isset($_POST['id_familia']) ? $_POST['id_familia'] : 0) === 0) {
-                    $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o un proveedor, o escribe los identificadores de los productos.');
-                    break;
-                }
-                $respuesta = array();
-                include $URLCom . '/modulos/mod_informes/tareas/getArticulosConteoData.php';
-                if (isset($respuesta['error'])) {
-                    $respuesta = array('ok' => false, 'motivo' => $respuesta['error']);
-                } else {
-                    $respuesta = $CHojas->anadir($idHoja, array_column($respuesta['filas'], 'idArticulo'), $idTiendaHoja, $idUsuarioHoja);
-                }
+                include_once $URLCom . '/modulos/mod_informes/clases/PosstockQueryRepository.php';
+                include_once $URLCom . '/modulos/mod_informes/clases/ClaseInformes.php';
+                $respuesta = anadirProductosHojaConteo($CHojas, $idHoja, isset($_POST['ids_articulos']) ? (string) $_POST['ids_articulos'] : '',
+                    (int) (isset($_POST['id_familia']) ? $_POST['id_familia'] : 0), (int) (isset($_POST['id_proveedor']) ? $_POST['id_proveedor'] : 0),
+                    (isset($_POST['solo_activos']) ? $_POST['solo_activos'] : '1') !== '0', $idTiendaHoja, $idUsuarioHoja, $BDTpv);
                 break;
             case 'buscarProductosHojaConteo':
-                // La búsqueda de la fila de entrada, la misma de albaranes, facturas y pedidos de compras:
-                // con un resultado lo devuelve, y con varios, el listado del modal. La hoja no tiene proveedor.
                 include_once $URLCom . '/modulos/mod_compras/funciones.php';
-                $_POST['idProveedor'] = 0;
-                $_POST['dedonde'] = 'hojaConteo';
-                $respuesta = array();
-                include $URLCom . '/modulos/mod_compras/tareas/buscarProducto.php';
+                $respuesta = buscarProductosHojaConteo($_POST['id_input'], $_POST['campo'], $_POST['idcaja'], $_POST['valorCampo'], $BDTpv);
                 break;
             case 'quitarProductoHojaConteo':
                 $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
@@ -516,21 +483,7 @@ switch ($pulsado) {
             case 'guardarHojaConteo':
                 $respuesta = $CHojas->guardar($idHoja, isset($_POST['fechaFinal']) ? $_POST['fechaFinal'] : '',
                     isset($_POST['contado']) ? $_POST['contado'] : array(), $idUsuarioHoja);
-                // Los productos que no guardó porque otra persona los está contando desde el móvil, por su nombre
-                if (!empty($respuesta['reservadas'])) {
-                    $lineasHoja = $CHojas->productos($idHoja);
-                    if (isset($lineasHoja['error'])) {
-                        $lineasHoja = array();
-                    }
-                    $nombresReservadas = array();
-                    foreach ($lineasHoja as $lineaHoja) {
-                        if (in_array((int) $lineaHoja['id'], $respuesta['reservadas'], true)) {
-                            $nombresReservadas[] = $lineaHoja['articulo_name'];
-                        }
-                    }
-                    $respuesta['aviso'] = $CHojas->montarAdvertencia('warning', 'No se guardó lo contado de estos productos, porque otra persona los está contando desde el móvil: '
-                        . htmlspecialchars(implode(', ', $nombresReservadas)) . '.', 'OK');
-                }
+                $respuesta = avisoReservadasHojaConteo($CHojas, $idHoja, $respuesta);
                 break;
             case 'terminarHojaConteo':
                 $respuesta = $CHojas->terminar($idHoja, $idUsuarioHoja);
@@ -567,16 +520,9 @@ switch ($pulsado) {
                     isset($_POST['productos']) ? trim((string) $_POST['productos']) : '');
                 break;
             case 'crearHojaConteoDesdeInforme':
-                // Desde un informe —hoy, POSStock—: sus productos, el porqué de cada uno y el tipo del informe.
-                $tiposDeInforme = array('POSStock');
-                $tipoHoja = isset($_POST['tipo']) ? (string) $_POST['tipo'] : '';
-                if (!in_array($tipoHoja, $tiposDeInforme, true)) {
-                    $respuesta = array('ok' => false, 'motivo' => 'Ese informe no crea hojas de conteo.');
-                    break;
-                }
-                $idsInforme = isset($_POST['ids_articulos']) ? explode(',', (string) $_POST['ids_articulos']) : array();
-                $porQueInforme = isset($_POST['por_que']) ? json_decode((string) $_POST['por_que'], true) : array();
-                $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, $idsInforme, false, $tipoHoja, is_array($porQueInforme) ? $porQueInforme : array());
+                $respuesta = crearHojaConteoDesdeInforme($CHojas, isset($_POST['tipo']) ? (string) $_POST['tipo'] : '',
+                    isset($_POST['ids_articulos']) ? (string) $_POST['ids_articulos'] : '', isset($_POST['por_que']) ? (string) $_POST['por_que'] : '',
+                    $idTiendaHoja, $idUsuarioHoja);
                 break;
             case 'guardarMotivoHojaConteo':
                 $respuesta = $CHojas->guardarMotivo($idHoja, isset($_POST['motivo']) ? $_POST['motivo'] : '', $idUsuarioHoja);

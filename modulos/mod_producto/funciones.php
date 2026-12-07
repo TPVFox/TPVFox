@@ -1428,3 +1428,121 @@ function htmlAplicadosAbiertos($aplicados)
     }
     return (new ClaseHojasConteo())->montarAdvertencia('warning', $html, 'OK');
 }
+
+function anadirProductosHojaConteo($CHojas, $idHoja, $idsArticulos, $idFamilia, $idProveedor, $soloActivos, $idTienda, $idUsuario, $BDTpv)
+{
+    // @ Objetivo
+    // Añadir a la hoja los productos elegidos con el método de la hoja de conteo de informes: una familia, unos
+    // identificadores y solo los activos. Por proveedor, sus productos se buscan con la consulta de POSStock y pasan
+    // como identificadores. Sin familia, identificadores ni proveedor no se atiende: daría el catálogo entero.
+    // @ Parametros
+    // $CHojas: ClaseHojasConteo. $idsArticulos: identificadores separados por comas. $soloActivos: true, solo los activos.
+    // Necesita incluidas PosstockQueryRepository y ClaseInformes.
+    // @ Devolvemos
+    // Lo que devuelve ClaseHojasConteo::anadir(), o array('ok' => false, 'motivo' => ...) si no se atiende.
+    $respuesta = null;
+    if ($idProveedor > 0) {
+        $deProveedor = (new PosstockQueryRepository($BDTpv))->queryIdsArticulosByProveedoresTodos((string) $idProveedor);
+        if (isset($deProveedor['error']) || count($deProveedor) === 0) {
+            $respuesta = array('ok' => false, 'motivo' => 'Ese proveedor no tiene productos.');
+        } else {
+            $idsArticulos = implode(',', array_column($deProveedor, 'idArticulo'));
+            $idFamilia = 0;
+        }
+    }
+    if ($respuesta === null && trim($idsArticulos) === '' && $idFamilia === 0) {
+        $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o un proveedor, o escribe los identificadores de los productos.');
+    }
+    if ($respuesta === null) {
+        $articulos = (new ClaseInformes())->articulosParaConteo(trim($idsArticulos), $idFamilia, 0, $soloActivos);
+        if (isset($articulos['error'])) {
+            $respuesta = array('ok' => false, 'motivo' => $articulos['error']);
+        } else {
+            $respuesta = $CHojas->anadir($idHoja, array_column($articulos['filas'], 'idArticulo'), $idTienda, $idUsuario);
+        }
+    }
+    return $respuesta;
+}
+
+function buscarProductosHojaConteo($idInput, $campo, $idcaja, $busqueda, $BDTpv)
+{
+    // @ Objetivo
+    // La búsqueda de la fila de entrada de la hoja, la misma de albaranes, facturas y pedidos de compras, sin proveedor.
+    // Necesita incluido mod_compras/funciones.php.
+    // @ Devolvemos
+    // Nitems y, con un resultado fuera de la caja de búsqueda, sus datos; si no, el html del listado del modal.
+    // Si falla la consulta, error.
+    $respuesta = array();
+    $productos = BuscarProductos($idInput, $campo, $idcaja, $busqueda, $BDTpv, 0);
+    if (isset($productos['datos'])) {
+        $respuesta['Nitems'] = count($productos['datos']);
+        if ($respuesta['Nitems'] == 1 && $idcaja <> 'cajaBusqueda') {
+            $respuesta['datos'] = $productos['datos'];
+        } else {
+            $respuesta['html'] = htmlProductos($productos['datos'], $idInput, $campo, $busqueda, 'hojaConteo');
+        }
+    } else {
+        $respuesta['error'] = $productos;
+    }
+    return $respuesta;
+}
+
+function crearHojaConteoDesdeInforme($CHojas, $tipo, $idsTexto, $porQueJson, $idTienda, $idUsuario)
+{
+    // @ Objetivo
+    // Crear una hoja desde un informe —hoy, POSStock—: sus productos, el porqué de cada uno y el tipo del informe.
+    // @ Parametros
+    // $idsTexto: identificadores separados por comas. $porQueJson: el porqué de cada producto, en JSON.
+    // @ Devolvemos
+    // Lo que devuelve ClaseHojasConteo::crear(), o array('ok' => false, 'motivo' => ...) si el informe no crea hojas.
+    $tiposDeInforme = array('POSStock');
+    if (!in_array($tipo, $tiposDeInforme, true)) {
+        $respuesta = array('ok' => false, 'motivo' => 'Ese informe no crea hojas de conteo.');
+    } else {
+        $porQue = json_decode($porQueJson, true);
+        $respuesta = $CHojas->crear($idTienda, $idUsuario, $idsTexto === '' ? array() : explode(',', $idsTexto), false, $tipo,
+            is_array($porQue) ? $porQue : array());
+    }
+    return $respuesta;
+}
+
+function avisoReservadasHojaConteo($CHojas, $idHoja, $respuesta)
+{
+    // @ Objetivo
+    // Al guardar la hoja, el aviso con los productos que no guardó porque otra persona los está contando desde el
+    // móvil, por su nombre.
+    // @ Devolvemos
+    // $respuesta, con aviso si hubo reservadas.
+    if (!empty($respuesta['reservadas'])) {
+        $lineasHoja = $CHojas->productos($idHoja);
+        if (isset($lineasHoja['error'])) {
+            $lineasHoja = array();
+        }
+        $nombresReservadas = array();
+        foreach ($lineasHoja as $lineaHoja) {
+            if (in_array((int) $lineaHoja['id'], $respuesta['reservadas'], true)) {
+                $nombresReservadas[] = $lineaHoja['articulo_name'];
+            }
+        }
+        $respuesta['aviso'] = $CHojas->montarAdvertencia('warning', 'No se guardó lo contado de estos productos, porque otra persona los está contando desde el móvil: '
+            . htmlspecialchars(implode(', ', $nombresReservadas)) . '.', 'OK');
+    }
+    return $respuesta;
+}
+
+function avisoAplicarHojaConteo($CHojas, $respuesta)
+{
+    // @ Objetivo
+    // Al aplicar la hoja, el aviso de cuántos aplicó y cuántos saltó, y los saltados con su motivo: cada motivo y sus
+    // productos.
+    // @ Devolvemos
+    // $respuesta, con aviso si se aplicó.
+    if (!empty($respuesta['ok'])) {
+        $textoAplicados = 'Aplicados: ' . (int) $respuesta['aplicados'] . '. Saltados: ' . (int) $respuesta['saltados'] . '.';
+        foreach ($respuesta['saltadosPorMotivo'] as $motivoSaltados => $productosSaltados) {
+            $textoAplicados .= '<p>' . htmlspecialchars($motivoSaltados) . '<br/>' . htmlspecialchars(implode(', ', $productosSaltados)) . '</p>';
+        }
+        $respuesta['aviso'] = $CHojas->montarAdvertencia('info', $textoAplicados, 'OK');
+    }
+    return $respuesta;
+}

@@ -712,6 +712,72 @@ class ClaseInformes extends TFModelo
         ]);
     }
 
+    public function articulosParaConteo($idsArticulos, $idFamilia, $idSubfamilia, $soloActivos)
+    {
+        // @ Objetivo
+        // Los productos para contar: los de unos identificadores, una familia o una subfamilia, solo los activos si se
+        // pide, con su nombre y su stock, por nombre. Los leen la hoja de conteo rápida de informes y la hoja de conteo.
+        // @ Parametros
+        //      $idsArticulos -> (string) identificadores separados por comas, o vacío.
+        //      $idFamilia, $idSubfamilia -> (int) 0, sin ese filtro.
+        //      $soloActivos -> (bool) solo los productos activos.
+        // @ Devolvemos
+        //      array ['filas' => cada producto con idArticulo, nombre y stock_sistema, 'total' => cuántos], o ['error'].
+        $respuesta = array();
+        $condiciones = array();
+        $parametros = array();
+        if (trim((string) $idsArticulos) !== '') {
+            $ids = array();
+            foreach (explode(',', (string) $idsArticulos) as $id) {
+                if ((int) $id > 0) {
+                    $ids[] = (int) $id;
+                }
+            }
+            if (count($ids) === 0) {
+                $respuesta['error'] = 'IDs de artículos inválidos';
+            } else {
+                $condiciones[] = 'a.idArticulo IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+                $parametros = array_merge($parametros, $ids);
+            }
+        }
+        if ((int) $idFamilia > 0) {
+            $condiciones[] = 'a.idArticulo IN (SELECT idArticulo FROM articulosFamilias WHERE idFamilia = ?)';
+            $parametros[] = (int) $idFamilia;
+        }
+        if ((int) $idSubfamilia > 0) {
+            $condiciones[] = 'a.idArticulo IN (SELECT idArticulo FROM articulosFamilias WHERE idSubFamilia = ?)';
+            $parametros[] = (int) $idSubfamilia;
+        }
+        if ($soloActivos) {
+            $condiciones[] = "a.estado = 'Activo'";
+        }
+        if (!isset($respuesta['error'])) {
+            $sql = 'SELECT a.idArticulo, a.articulo_name, COALESCE(SUM(s.stockOn), 0) AS stock_sistema'
+                . ' FROM articulos a LEFT JOIN articulosStocks s ON s.idArticulo = a.idArticulo'
+                . (count($condiciones) > 0 ? ' WHERE ' . implode(' AND ', $condiciones) : '')
+                . ' GROUP BY a.idArticulo, a.articulo_name ORDER BY a.articulo_name';
+            try {
+                $leidos = $this->consulta($sql, $parametros);
+                if (isset($leidos['error'])) {
+                    throw new Exception((string) $leidos['error']);
+                }
+                $filas = array();
+                foreach ((array) $leidos['datos'] as $fila) {
+                    $filas[] = array(
+                        'idArticulo' => (int) $fila['idArticulo'],
+                        'nombre' => $fila['articulo_name'],
+                        'stock_sistema' => (float) $fila['stock_sistema'],
+                    );
+                }
+                $respuesta = array('filas' => $filas, 'total' => count($filas));
+            } catch (Throwable $e) {
+                error_log('ClaseInformes: no se pudieron leer los productos para contar: ' . $e->getMessage());
+                $respuesta = array('error' => 'No se pudieron leer los productos para contar.');
+            }
+        }
+        return $respuesta;
+    }
+
     private function buildFiltroRangoFechaSQL(string $campoFecha, string $fechaInicio, string $fechaFinal): string
     {
         return "{$campoFecha} >= '{$fechaInicio}' AND {$campoFecha} < DATE_ADD('{$fechaFinal}', INTERVAL 1 DAY)";
