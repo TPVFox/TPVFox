@@ -96,8 +96,8 @@
     <button type="button" class="btn btn-warning" id="botonAnularAplicado" disabled onclick="confirmarAnularAplicado()">Anular</button>
 </template>
 <template id="formReconteoDiferencias">
-    <p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="90" value=""> días,
-        hasta <input type="number" id="productosReconteo" class="form-control" style="display:inline-block;width:80px" min="1" max="200" value=""> productos.</p>
+    <p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control numeroEnLinea" min="1" max="90" value=""> días,
+        hasta <input type="number" id="productosReconteo" class="form-control numeroEnLinea" min="1" max="200" value=""> productos.</p>
     <p>De cada producto vale su último conteo: si coincide, no entra. Entran primero los más recientes.</p>
     <p>Se crea una hoja de conteo nueva con esos productos.</p>
     <button type="button" class="btn btn-primary" onclick="enviarReconteoHojasConteo()">Crear la hoja de reconteo</button>

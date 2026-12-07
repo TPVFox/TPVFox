@@ -53,3 +53,9 @@
 .botonDocumentarAplicados {
     margin-top: 10px;
 }
+
+/* Un número dentro de una frase: los días y los productos del reconteo */
+.numeroEnLinea {
+    display: inline-block;
+    width: 80px;
+}
