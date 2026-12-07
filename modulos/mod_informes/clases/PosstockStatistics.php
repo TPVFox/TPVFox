@@ -18,6 +18,7 @@
  *
  *   Estadística descriptiva:
  *     statsFloors($floors)                   — [mean, sd, n]
+ *     recortarVentasExcepcionales($porFecha, $desviaciones) — días de venta excepcional, al tope de los normales
  *     pearsonCorr($x, $y)                    — coeficiente de Pearson
  *     regressionStats($y)                    — OLS simple: slope, r², p_value, se
  *     jaccardNombre($a, $b)                  — similitud Jaccard sobre bolsa de palabras
@@ -532,6 +533,53 @@ class PosstockStatistics
         foreach ($floors as $v) $var += ($v - $mean) ** 2;
         $sd = $n > 1 ? sqrt($var / ($n - 1)) : 0.0;
         return [$mean, $sd, $n];
+    }
+
+    /**
+     * Recorta los días de venta excepcional de un producto (`TQT/CC-2026-013`).
+     *
+     * Entre los días con venta, un día es excepcional si pasa de la media más `$desviaciones` desviaciones
+     * de los demás días con venta que aún no se han apartado; los excepcionales se apartan y se repite
+     * mientras salga alguno nuevo. Cada día apartado pasa a contar como el tope de los días normales: su
+     * media más `$desviaciones` desviaciones. Con menos de `$minimoDias` días con venta, o con
+     * `$desviaciones` a cero, no se recorta nada.
+     *
+     * @param array<string, float> $porFecha Las unidades de cada día con movimiento, por fecha
+     * @return array{0: array<string, float>, 1: list<array{fecha: string, unidades: float, cuenta: float}>}
+     *   Las unidades por fecha con los días recortados, y cada día recortado con lo que vendió y lo que cuenta
+     */
+    public static function recortarVentasExcepcionales(array $porFecha, float $desviaciones, int $minimoDias = 5): array
+    {
+        $conVenta = array_filter($porFecha, static fn($unidades) => $unidades > 0);
+        if ($desviaciones <= 0 || count($conVenta) < $minimoDias) return [$porFecha, []];
+
+        $normales = $conVenta;
+        do {
+            $suma      = array_sum($normales);
+            $cuadrados = 0.0;
+            foreach ($normales as $unidades) $cuadrados += $unidades * $unidades;
+            $otros     = count($normales) - 1;
+            $apartados = [];
+            foreach ($normales as $fecha => $unidades) {
+                $media    = ($suma - $unidades) / $otros;
+                $varianza = $otros > 1 ? max(0.0, (($cuadrados - $unidades * $unidades) - $otros * $media * $media) / ($otros - 1)) : 0.0;
+                if ($unidades > $media + $desviaciones * sqrt($varianza)) $apartados[] = $fecha;
+            }
+            foreach ($apartados as $fecha) unset($normales[$fecha]);
+        } while (!empty($apartados) && count($normales) > 1);
+
+        if (count($normales) === count($conVenta)) return [$porFecha, []];
+
+        [$media, $desviacion] = self::statsFloors(array_values($normales));
+        $tope = $media + $desviaciones * $desviacion;
+        $recortados = [];
+        foreach (array_diff_key($conVenta, $normales) as $fecha => $unidades) {
+            $porFecha[$fecha] = $tope;
+            $recortados[] = ['fecha' => (string)$fecha, 'unidades' => (float)$unidades, 'cuenta' => round($tope, 4)];
+        }
+        usort($recortados, static fn($a, $b) => strcmp($a['fecha'], $b['fecha']));
+
+        return [$porFecha, $recortados];
     }
 
     /**

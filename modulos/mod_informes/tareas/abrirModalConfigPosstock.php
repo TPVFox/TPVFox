@@ -213,6 +213,7 @@ function abrirModalConfigPosstock($posstock)
     $c6b_cob_max_mult_actual  = (string)$posstock->c6b_cobertura_max_mult    ?: '2';
     $umbral_rec_rop_actual    = (string)$posstock->umbral_reconstituir_rop   ?: '10';
     $umbral_stock_neg_actual  = (string)$posstock->umbral_stock_negativo     ?: '2';
+    $desv_exc_actual          = isset($posstock->c6_excepcional_desviaciones) ? (string)$posstock->c6_excepcional_desviaciones : '3';
 
     $html .= '<div class="panel panel-default">';
     $html .= '  <div class="panel-heading small text-uppercase fw-bold"><i class="glyphicon glyphicon-shopping-cart"></i> Punto de pedido (C6a / C6b)</div>';
@@ -261,6 +262,15 @@ function abrirModalConfigPosstock($posstock)
     $html .= '          <span class="input-group-addon">-</span>';
     $html .= '          <input type="number" step="0.5" min="0" max="100" class="form-control text-right" name="inputUmbralStockNegativo" value="' . htmlspecialchars($umbral_stock_neg_actual) . '" required>';
     $html .= '          <span class="input-group-addon">ud.</span>';
+    $html .= '        </div>';
+    $html .= '      </div>';
+    $html .= '    </div>';
+    $html .= '    <div class="row" style="margin-top:10px;">';
+    $html .= '      <div class="col-xs-12 col-sm-5">';
+    $html .= '        <label class="control-label small" title="Un día con venta es excepcional si pasa de la media más estas desviaciones de los demás días con venta del producto, y cuenta como el tope de los días normales. 0 = no se recorta. Valor por defecto: 3.">Venta excepcional<br><small class="text-muted">(recorte — desviaciones sobre la media)</small></label>';
+    $html .= '        <div class="input-group input-group-sm">';
+    $html .= '          <input type="number" step="0.5" min="0" max="10" class="form-control text-right" name="inputDesviacionesExcepcional" value="' . htmlspecialchars($desv_exc_actual) . '" required>';
+    $html .= '          <span class="input-group-addon">desv.</span>';
     $html .= '        </div>';
     $html .= '      </div>';
     $html .= '    </div>';

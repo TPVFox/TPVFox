@@ -100,6 +100,14 @@ if (
     $mapa['inputUmbralStockNegativo'] = '2';
 }
 if (
+    !isset($mapa['inputDesviacionesExcepcional'])
+    || !is_numeric($mapa['inputDesviacionesExcepcional'])
+    || floatval($mapa['inputDesviacionesExcepcional']) < 0.0
+    || floatval($mapa['inputDesviacionesExcepcional']) > 10.0
+) {
+    $mapa['inputDesviacionesExcepcional'] = '3';
+}
+if (
     !isset($mapa['inputC3bDiasPost'])
     || !ctype_digit($mapa['inputC3bDiasPost'])
     || intval($mapa['inputC3bDiasPost']) < 7
@@ -337,6 +345,7 @@ if (!empty($errores)) {
     $posstock->c6b_cobertura_max_mult            = floatval($mapa['inputC6bCoberturaMaxMult']);
     $posstock->umbral_reconstituir_rop           = floatval($mapa['inputUmbralReconstituirRop']);
     $posstock->umbral_stock_negativo             = floatval($mapa['inputUmbralStockNegativo']);
+    $posstock->c6_excepcional_desviaciones       = floatval($mapa['inputDesviacionesExcepcional']);
     $posstock->c3b_dias_post_periodo             = intval($mapa['inputC3bDiasPost']);
     $posstock->c3a_multiplicador_cadencia        = $mapa['inputC3aMultiplicadorCadencia'];
     $posstock->c1_umbral_fraccionado             = floatval($mapa['inputC1UmbralFraccionado']);

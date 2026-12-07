@@ -1444,8 +1444,16 @@ function renderTablaPosstock(array $filas, array $cfg): string
                     . ($esPeso ? number_format($unidadesPedidas, 2, '.', '') : (int)round($unidadesPedidas)) . ' ' . $unidad . '</span>';
             }
 
+            // Días de venta excepcional recortados en el cálculo (TQT/CC-2026-013)
+            $badgeC6Exc = '';
+            if (!empty($f['dias_excepcionales'])) {
+                $cifra = static fn($v) => rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.');
+                $recortes = array_map(static fn($dia) => date('d/m/Y', strtotime($dia['fecha'])) . ': ' . $cifra($dia['unidades']) . ' → ' . $cifra($dia['cuenta']), $f['dias_excepcionales']);
+                $badgeC6Exc = ' <span class="label label-default" title="' . htmlspecialchars('Días de venta excepcional; cuentan como un día normal alto. ' . implode('; ', $recortes)) . '">Venta exc.</span>';
+            }
+
             // L1: badges de diagnóstico (acción principal + alertas)
-            $detalle = $badgeStockNoFiable . $badgeC6Q . $badgeC6Pedido . $badgeC6Rec;
+            $detalle = $badgeStockNoFiable . $badgeC6Q . $badgeC6Pedido . $badgeC6Rec . $badgeC6Exc;
             if ($mostrarTecnico) {
                 $detalle .= ' ' . $badgeC6Modelo . $badgeC6Fuente . $badgeC6LT;
                 $detalle .= ' <small class="text-muted">· ' . htmlspecialchars($c6m['comp']) . '</small>';

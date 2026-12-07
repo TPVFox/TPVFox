@@ -58,6 +58,8 @@ class PosstockC6Detector
      * @param string $stock_anchor        Fecha de rebobinado de stock; vacío = ff_mov
      * @param float  $umbral_rop_mult     Umbral: stock > N×ROP → reconstruir (defecto 10.0)
      * @param float  $umbral_stock_neg    Umbral: stock < -N → reconstruir (defecto 2.0)
+     * @param float  $desviaciones_excepcional Desviaciones sobre la media de los demás días con venta que hacen
+     *                                    excepcional un día; 0 = sin recorte (`TQT/CC-2026-013`)
      *
      * @return array  Filas de incidencia o ['error' => ...]
      */
@@ -81,7 +83,8 @@ class PosstockC6Detector
         string $tipo_override       = '',
         string $stock_anchor        = '',
         float  $umbral_rop_mult     = 10.0,
-        float  $umbral_stock_neg    = 2.0
+        float  $umbral_stock_neg    = 2.0,
+        float  $desviaciones_excepcional = 3.0
     ): array {
         $fi_stats = $fi_stats ?: $fi_mov;
         $ff_stats = $ff_stats ?: $ff_mov;
@@ -174,8 +177,10 @@ class PosstockC6Detector
 
         foreach ($ventas_cant as $id => $fechas_map) {
             $n           = count($fechas_map);
-            $total_units = array_sum($fechas_map);
             if ($n < $min_ventas_effective) continue;
+            // Los días de venta excepcional cuentan como el tope de los normales (TQT/CC-2026-013)
+            [$fechas_map, $dias_excepcionales] = PosstockStatistics::recortarVentasExcepcionales($fechas_map, $desviaciones_excepcional);
+            $total_units = array_sum($fechas_map);
 
             $d = $total_units / $periodo_dias;   // demanda diaria en unidades
             if ($d <= 0) continue;
@@ -308,6 +313,7 @@ class PosstockC6Detector
                     'SS'               => $SS,
                     'modelo_usado'     => $modelo_usado,
                     'alta_variabilidad' => $alta_variabilidad,
+                    'dias_excepcionales' => $dias_excepcionales,
                 ];
                 continue;
             }
@@ -340,6 +346,7 @@ class PosstockC6Detector
                 'posible_causa'       => $posible_causa,
                 'stock_reconstituido' => isset($stock_reconstituido_set[$id]),
                 'stock_rec_motivo'    => $stock_reconstituido_set[$id] ?? null,
+                'dias_excepcionales'  => $dias_excepcionales,
             ];
         }
 
@@ -384,6 +391,7 @@ class PosstockC6Detector
                         'modelo_usado'        => $modelo_rec,
                         'posible_causa'       => $causa_rec,
                         'stock_reconstituido' => true,
+                        'dias_excepcionales'  => $pr['dias_excepcionales'],
                     ];
                 }
             }

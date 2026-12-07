@@ -43,6 +43,8 @@
 			<umbral_reconstituir_rop>10</umbral_reconstituir_rop>
 			<!-- Umbral de stock negativo para reconstrucción: si stock < -N se recalcula desde la última entrada. Valor positivo (ej: 2 = reconstruir si stock < -2). -->
 			<umbral_stock_negativo>2</umbral_stock_negativo>
+			<!-- Punto de pedido: un día con venta es excepcional si pasa de la media más N desviaciones de los demás días con venta, y cuenta como el tope de los normales. 0 = sin recorte. -->
+			<c6_excepcional_desviaciones>3</c6_excepcional_desviaciones>
 			<!-- C1 — Umbral decimal básico: parte fraccionaria mínima para considerar un stock con decimales sospechosos (0.05 = 50g en balanza). -->
 			<c1_umbral_fraccionado>0.05</c1_umbral_fraccionado>
 			<!-- C1 — Umbral de magnitud: cierre/mínimo máximo (kg/ud) para considerar que el negativo puede ser drift de balanza. -->

@@ -484,6 +484,7 @@ class ClasePosstock
         $c6_proveedores  = (array)($params['proveedores_incluir']  ?? []);
         $c6_lead_time    = (int)  ($params['c6_lead_time_defecto'] ?? 14);
         $c6_nivel_serv   = (float)($params['c6_nivel_servicio']    ?? 0.95);
+        $c6_desv_exc     = max(0.0, (float)($params['c6_excepcional_desviaciones'] ?? 3.0));
 
         // C6a — ROP estacional (ventana ligada al periodo ±1)
         if (isset($casos_set['caso6a'])) {
@@ -507,7 +508,8 @@ class ClasePosstock
                 'Agotamiento Estimado',
                 '',
                 $umbral_rop_mult,
-                $umbral_stock_neg
+                $umbral_stock_neg,
+                $c6_desv_exc
             );
             if (isset($c6a['error'])) return $c6a;
             $incidencias = array_merge($incidencias, $c6a);
@@ -565,7 +567,8 @@ class ClasePosstock
                 'Punto de Pedido',
                 $ff_hoy,
                 $umbral_rop_mult,
-                $umbral_stock_neg
+                $umbral_stock_neg,
+                $c6_desv_exc
             );
             if (isset($c6b['error'])) return $c6b;
             // Marcar si el proveedor seleccionado es el proveedor principal del artículo
