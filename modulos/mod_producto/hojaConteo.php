@@ -17,7 +17,10 @@ include_once $URLCom . '/controllers/parametros.php';
 include_once './clases/ClaseHojasConteo.php';
 $Controler = new ControladorComun;
 $CHojas = new ClaseHojasConteo();
-$idHoja = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+$idHoja = 0;
+if (isset($_GET['id'])) {
+    $idHoja = (int) $_GET['id'];
+}
 // Si la base no deja leer la hoja, sus productos o sus aplicados, se enseña el aviso en lugar de la hoja.
 $avisoLectura = '';
 $hoja = $CHojas->hoja($idHoja);
@@ -49,7 +52,10 @@ $aplicar = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA 
 $anulable = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_EN_CREACION, ClaseHojasConteo::HOJA_EN_CONTEO, ClaseHojasConteo::HOJA_CONTADA), true)
     && !$conAplicados;
 // Como en el albarán: se pide editar, y si la hoja o el permiso no lo dejan, se ve.
-$accion = (isset($_GET['accion']) && $_GET['accion'] === 'editar') ? 'editar' : 'ver';
+$accion = 'ver';
+if (isset($_GET['accion']) && $_GET['accion'] === 'editar') {
+    $accion = 'editar';
+}
 // Una hoja en conteo se abre siempre para contar, a quien puede contar
 if ($enConteo && $puedeContar) {
     $accion = 'editar';
@@ -81,7 +87,8 @@ if ($hoja === null && $avisoPagina === '') {
 include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
 $incidenciasHoja = false;
 if ($hoja !== null) {
-    $datosIncidencias = (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento((int) $hoja['id'], 'mod_producto', 'hoja');
+    $CIncidencia = new ClaseIncidencia($BDTpv);
+    $datosIncidencias = $CIncidencia->incidenciasDelDocumento((int) $hoja['id'], 'mod_producto', 'hoja');
     $incidenciasHoja = !isset($datosIncidencias['error']) && count($datosIncidencias) > 0;
 }
 // Las familias, en el árbol que usa el filtro del listado de productos.

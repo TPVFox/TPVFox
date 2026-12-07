@@ -21,8 +21,12 @@ $aviso = '';
 $tipoAviso = 'success';
 
 if (isset($_POST['accion']) && $_POST['accion'] === 'guardar') {
-    $testigo = isset($_POST['testigo']) ? (string) $_POST['testigo'] : '';
-    if (!(new ClaseTestigo())->gastar('conteo_configuracion', $testigo)) {
+    $testigo = '';
+    if (isset($_POST['testigo'])) {
+        $testigo = (string) $_POST['testigo'];
+    }
+    $CTestigo = new ClaseTestigo();
+    if (!$CTestigo->gastar('conteo_configuracion', $testigo)) {
         // Sin el testigo de la pantalla, el guardado no sale de ella: no se guarda nada
         $tipoAviso = 'danger';
         $aviso = 'La petición no es válida: vuelva a abrir la configuración y guarde de nuevo.';
@@ -46,7 +50,8 @@ foreach (array($configuracion, $causasConfiguracion) as $lectura) {
         $avisoLectura = $lectura['error'];
     }
 }
-$testigoConfiguracion = (new ClaseTestigo())->crear('conteo_configuracion');
+$CTestigoPantalla = new ClaseTestigo();
+$testigoConfiguracion = $CTestigoPantalla->crear('conteo_configuracion');
 // El aviso del guardado, compuesto
 $avisoGuardado = '';
 if ($aviso !== '') {

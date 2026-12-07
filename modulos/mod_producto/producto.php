@@ -425,7 +425,9 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
 $htmlAplicados = '';
 if (!empty($Producto['idArticulo'])) {
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-    $htmlAplicados = htmlAplicadosAbiertos((new ClaseHojasConteo())->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda']));
+    $CHojasFicha = new ClaseHojasConteo();
+    $aplicadosFicha = $CHojasFicha->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda']);
+    $htmlAplicados = htmlAplicadosAbiertos($aplicadosFicha);
 }
 ?>
 

@@ -45,13 +45,16 @@ switch ($pulsado) {
     case 'abrirIncidenciasAdjuntas':
         // Las incidencias de una hoja de conteo: las del conteo y las de cada diferencia aplicada
         include_once $URLCom . '/modulos/mod_incidencias/clases/ClaseIncidencia.php';
-        $datosIncidencia = (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento((int) $_POST['id'], 'mod_producto', 'hoja');
+        $CIncidencia = new ClaseIncidencia($BDTpv);
+        $datosIncidencia = $CIncidencia->incidenciasDelDocumento((int) $_POST['id'], 'mod_producto', 'hoja');
         if (isset($datosIncidencia['error'])) {
             // La consulta y su fallo ya quedan en el registro; a la pantalla, el aviso fijo
             include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-            $respuesta['error'] = (new ClaseHojasConteo())->montarAdvertencia('danger', 'No se pudieron leer las incidencias de la hoja.', 'OK');
+            $CHojas = new ClaseHojasConteo();
+            $respuesta['error'] = $CHojas->montarAdvertencia('danger', 'No se pudieron leer las incidencias de la hoja.', 'OK');
         } else {
-            $respuesta['html'] = (new ClaseIncidencia(null))->htmlAdjuntas($datosIncidencia);
+            $CIncidenciaAdjuntas = new ClaseIncidencia(null);
+            $respuesta['html'] = $CIncidenciaAdjuntas->htmlAdjuntas($datosIncidencia);
         }
         break;
 
@@ -255,10 +258,25 @@ switch ($pulsado) {
         // El modal de regularizar: registra siempre el conteo, como una hoja de un producto ya contada, y con el
         // permiso de regularizar lo aplica al stock.
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-        $idTienda = isset($_SESSION['tiendaTpv']) ? $_SESSION['tiendaTpv']['idTienda'] : 1;
-        $idUsuario = isset($_SESSION['usuarioTpv']) ? $_SESSION['usuarioTpv']['id'] : 0;
+        $idTienda = 1;
+        if (isset($_SESSION['tiendaTpv'])) {
+            $idTienda = $_SESSION['tiendaTpv']['idTienda'];
+        }
+        $idUsuario = 0;
+        if (isset($_SESSION['usuarioTpv'])) {
+            $idUsuario = $_SESSION['usuarioTpv']['id'];
+        }
+        $idArticuloRegularizar = 0;
+        if (isset($_POST['idarticulo'])) {
+            $idArticuloRegularizar = $_POST['idarticulo'];
+        }
+        $stockReal = '';
+        if (isset($_POST['stockReal'])) {
+            $stockReal = $_POST['stockReal'];
+        }
         $puedeAplicar = isset($ClasePermisos) && $ClasePermisos->getAccion('regularizar', array('modulo' => 'mod_producto', 'vista' => 'ListaProductos.php')) == 1;
-        $respuesta = (new ClaseHojasConteo())->regularizarDesdeFicha($_POST['idarticulo'] ?? 0, $_POST['stockReal'] ?? '', $idTienda, $idUsuario, $puedeAplicar);
+        $CHojasRegularizar = new ClaseHojasConteo();
+        $respuesta = $CHojasRegularizar->regularizarDesdeFicha($idArticuloRegularizar, $stockReal, $idTienda, $idUsuario, $puedeAplicar);
         $respuesta['html'] = htmlRespuestaRegularizacion($respuesta);
         break;
 
@@ -271,11 +289,20 @@ switch ($pulsado) {
             break;
         }
         $CHojasAplicar = new ClaseHojasConteo();
-        $origenAplicado = isset($_POST['origen']) ? (string) $_POST['origen'] : '';
+        $origenAplicado = '';
+        if (isset($_POST['origen'])) {
+            $origenAplicado = (string) $_POST['origen'];
+        }
+        $idAplicar = 0;
+        if ($pulsado === 'aplicarConteoHoja' && isset($_POST['idLinea'])) {
+            $idAplicar = (int) $_POST['idLinea'];
+        } elseif ($pulsado === 'aplicarHojaConteo' && isset($_POST['id'])) {
+            $idAplicar = (int) $_POST['id'];
+        }
         if ($pulsado === 'aplicarConteoHoja') {
-            $respuesta = $CHojasAplicar->aplicar(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
+            $respuesta = $CHojasAplicar->aplicar($idAplicar, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
         } else {
-            $respuesta = $CHojasAplicar->aplicarHoja(isset($_POST['id']) ? (int) $_POST['id'] : 0, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
+            $respuesta = $CHojasAplicar->aplicarHoja($idAplicar, $origenAplicado, $_SESSION['tiendaTpv']['idTienda'], $_SESSION['usuarioTpv']['id']);
             $respuesta = avisoAplicarHojaConteo($CHojasAplicar, $respuesta);
         }
         break;
@@ -450,10 +477,23 @@ switch ($pulsado) {
         $CHojas = new ClaseHojasConteo();
         $idTiendaHoja = $_SESSION['tiendaTpv']['idTienda'];
         $idUsuarioHoja = $_SESSION['usuarioTpv']['id'];
-        $idHoja = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        // Los campos de las órdenes de la hoja, con su valor si no llegan
+        $campos = array('id' => 0, 'idLinea' => 0, 'desde' => '', 'fechaFinal' => '', 'contado' => array(), 'despuesDe' => 0,
+            'cantidad' => '', 'ids' => null, 'razon' => '', 'hojas' => '', 'modo' => '', 'dias' => '', 'productos' => '',
+            'tipo' => '', 'ids_articulos' => '', 'por_que' => '', 'motivo' => '', 'id_familia' => 0, 'id_proveedor' => 0,
+            'solo_activos' => '1');
+        foreach ($campos as $campo => $defecto) {
+            if (isset($_POST[$campo])) {
+                $campos[$campo] = $_POST[$campo];
+            }
+        }
+        $idHoja = (int) $campos['id'];
         switch ($pulsado) {
             case 'crearHojaConteo':
-                $seleccion = isset($_SESSION['productos_seleccionados']) ? $_SESSION['productos_seleccionados'] : array();
+                $seleccion = array();
+                if (isset($_SESSION['productos_seleccionados'])) {
+                    $seleccion = $_SESSION['productos_seleccionados'];
+                }
                 $respuesta = $CHojas->crear($idTiendaHoja, $idUsuarioHoja, $seleccion);
                 break;
             case 'nuevaHojaConteo':
@@ -462,27 +502,26 @@ switch ($pulsado) {
             case 'anadirProductosHojaConteo':
                 include_once $URLCom . '/modulos/mod_informes/clases/PosstockQueryRepository.php';
                 include_once $URLCom . '/modulos/mod_informes/clases/ClaseInformes.php';
-                $respuesta = anadirProductosHojaConteo($CHojas, $idHoja, isset($_POST['ids_articulos']) ? (string) $_POST['ids_articulos'] : '',
-                    (int) (isset($_POST['id_familia']) ? $_POST['id_familia'] : 0), (int) (isset($_POST['id_proveedor']) ? $_POST['id_proveedor'] : 0),
-                    (isset($_POST['solo_activos']) ? $_POST['solo_activos'] : '1') !== '0', $idTiendaHoja, $idUsuarioHoja, $BDTpv);
+                $soloActivos = $campos['solo_activos'] !== '0';
+                $respuesta = anadirProductosHojaConteo($CHojas, $idHoja, (string) $campos['ids_articulos'], (int) $campos['id_familia'],
+                    (int) $campos['id_proveedor'], $soloActivos, $idTiendaHoja, $idUsuarioHoja, $BDTpv);
                 break;
             case 'buscarProductosHojaConteo':
                 include_once $URLCom . '/modulos/mod_compras/funciones.php';
                 $respuesta = buscarProductosHojaConteo($_POST['id_input'], $_POST['campo'], $_POST['idcaja'], $_POST['valorCampo'], $BDTpv);
                 break;
             case 'quitarProductoHojaConteo':
-                $respuesta = $CHojas->quitar($idHoja, isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0, $idUsuarioHoja);
+                $respuesta = $CHojas->quitar($idHoja, (int) $campos['idLinea'], $idUsuarioHoja);
                 break;
             case 'empezarHojaConteo':
                 // Desde la hoja, «Iniciar conteo»; sin desde, imprimir desde la lista
-                $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja, isset($_POST['desde']) ? (string) $_POST['desde'] : '');
+                $respuesta = $CHojas->empezar($idHoja, $idTiendaHoja, $idUsuarioHoja, (string) $campos['desde']);
                 break;
             case 'reimprimirHojaConteo':
                 $respuesta = $CHojas->reimprimir($idHoja, $idTiendaHoja, $idUsuarioHoja);
                 break;
             case 'guardarHojaConteo':
-                $respuesta = $CHojas->guardar($idHoja, isset($_POST['fechaFinal']) ? $_POST['fechaFinal'] : '',
-                    isset($_POST['contado']) ? $_POST['contado'] : array(), $idUsuarioHoja);
+                $respuesta = $CHojas->guardar($idHoja, $campos['fechaFinal'], $campos['contado'], $idUsuarioHoja);
                 $respuesta = avisoReservadasHojaConteo($CHojas, $idHoja, $respuesta);
                 break;
             case 'terminarHojaConteo':
@@ -490,42 +529,43 @@ switch ($pulsado) {
                 break;
             // Contar desde el móvil, producto a producto: el stock y la hora los pone el servidor.
             case 'siguienteConteoMovil':
-                $respuesta = $CHojas->siguienteParaContar($idHoja, $idUsuarioHoja, isset($_POST['despuesDe']) ? (int) $_POST['despuesDe'] : 0);
+                $respuesta = $CHojas->siguienteParaContar($idHoja, $idUsuarioHoja, (int) $campos['despuesDe']);
                 break;
             case 'guardarConteoMovil':
-                $respuesta = $CHojas->guardarConteo($idHoja, (int) $_POST['idLinea'], isset($_POST['cantidad']) ? $_POST['cantidad'] : '', $idUsuarioHoja, $idTiendaHoja, !empty($_POST['confirmar']));
+                $respuesta = $CHojas->guardarConteo($idHoja, (int) $campos['idLinea'], $campos['cantidad'], $idUsuarioHoja, $idTiendaHoja, !empty($_POST['confirmar']));
                 break;
             case 'saltarConteoMovil':
-                $respuesta = $CHojas->saltarConteo($idHoja, (int) $_POST['idLinea'], $idUsuarioHoja);
+                $respuesta = $CHojas->saltarConteo($idHoja, (int) $campos['idLinea'], $idUsuarioHoja);
                 break;
             case 'imagenConteoMovil':
                 $respuesta = array('ok' => true, 'imagen' => $CHojas->imagenDelProducto((int) $_POST['idArticulo']));
                 break;
             case 'imagenesConteoMovil':
                 // La precarga de las imágenes: sin ids, los productos de la hoja; con ids, sus imágenes. Solo lee.
-                $respuesta = $CHojas->imagenesDeLaHoja($idHoja, isset($_POST['ids']) ? array_filter(explode(',', (string) $_POST['ids']), 'strlen') : null, $idTiendaHoja);
+                $idsImagenes = null;
+                if ($campos['ids'] !== null) {
+                    $idsImagenes = listaDeIdsHojaConteo((string) $campos['ids']);
+                }
+                $respuesta = $CHojas->imagenesDeLaHoja($idHoja, $idsImagenes, $idTiendaHoja);
                 break;
             case 'anularHojaConteo':
                 $respuesta = $CHojas->anular($idHoja, $idUsuarioHoja);
                 break;
             case 'deshacerAnulacionHojaConteo':
-                $respuesta = $CHojas->deshacerAnulacion($idHoja, isset($_POST['razon']) ? (string) $_POST['razon'] : '', $idUsuarioHoja);
+                $respuesta = $CHojas->deshacerAnulacion($idHoja, (string) $campos['razon'], $idUsuarioHoja);
                 break;
             case 'reconteoHojaConteo':
                 // Sin hojas, las diferencias de los últimos días; con hojas, sus diferencias o las hojas enteras
-                $respuesta = $CHojas->reconteo($idTiendaHoja, $idUsuarioHoja,
-                    explode(',', isset($_POST['hojas']) ? (string) $_POST['hojas'] : ''),
-                    isset($_POST['modo']) ? (string) $_POST['modo'] : '',
-                    isset($_POST['dias']) ? trim((string) $_POST['dias']) : '',
-                    isset($_POST['productos']) ? trim((string) $_POST['productos']) : '');
+                $hojasReconteo = explode(',', (string) $campos['hojas']);
+                $respuesta = $CHojas->reconteo($idTiendaHoja, $idUsuarioHoja, $hojasReconteo, (string) $campos['modo'],
+                    trim((string) $campos['dias']), trim((string) $campos['productos']));
                 break;
             case 'crearHojaConteoDesdeInforme':
-                $respuesta = crearHojaConteoDesdeInforme($CHojas, isset($_POST['tipo']) ? (string) $_POST['tipo'] : '',
-                    isset($_POST['ids_articulos']) ? (string) $_POST['ids_articulos'] : '', isset($_POST['por_que']) ? (string) $_POST['por_que'] : '',
-                    $idTiendaHoja, $idUsuarioHoja);
+                $respuesta = crearHojaConteoDesdeInforme($CHojas, (string) $campos['tipo'], (string) $campos['ids_articulos'],
+                    (string) $campos['por_que'], $idTiendaHoja, $idUsuarioHoja);
                 break;
             case 'guardarMotivoHojaConteo':
-                $respuesta = $CHojas->guardarMotivo($idHoja, isset($_POST['motivo']) ? $_POST['motivo'] : '', $idUsuarioHoja);
+                $respuesta = $CHojas->guardarMotivo($idHoja, $campos['motivo'], $idUsuarioHoja);
                 break;
         }
         break;
@@ -537,10 +577,25 @@ switch ($pulsado) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para documentar aplicados.');
             break;
         }
-        $partesCausa = explode(':', isset($_POST['causa']) ? (string) $_POST['causa'] : '');
-        $respuesta = (new ClaseHojasConteo())->documentar(isset($_POST['ids']) ? explode(',', (string) $_POST['ids']) : array(), $partesCausa[0],
-            isset($partesCausa[1]) ? (int) $partesCausa[1] : 0, isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id'], $_SESSION['tiendaTpv']['idTienda'],
-            isset($_POST['opcion']) ? (int) $_POST['opcion'] : 0);
+        $campos = array('ids' => null, 'causa' => '', 'texto' => '', 'opcion' => 0);
+        foreach ($campos as $campo => $defecto) {
+            if (isset($_POST[$campo])) {
+                $campos[$campo] = $_POST[$campo];
+            }
+        }
+        $idsDocumentar = array();
+        if ($campos['ids'] !== null) {
+            $idsDocumentar = explode(',', (string) $campos['ids']);
+        }
+        // La causa llega como «tipo:número»
+        $partesCausa = explode(':', (string) $campos['causa']);
+        $numeroCausa = 0;
+        if (isset($partesCausa[1])) {
+            $numeroCausa = (int) $partesCausa[1];
+        }
+        $CHojasDocumentar = new ClaseHojasConteo();
+        $respuesta = $CHojasDocumentar->documentar($idsDocumentar, $partesCausa[0], $numeroCausa, $campos['texto'], $_SESSION['usuarioTpv']['id'],
+            $_SESSION['tiendaTpv']['idTienda'], (int) $campos['opcion']);
         break;
 
     case 'anularAplicado':
@@ -550,8 +605,14 @@ switch ($pulsado) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para anular aplicados.');
             break;
         }
-        $respuesta = (new ClaseHojasConteo())->anularAplicado(isset($_POST['idLinea']) ? (int) $_POST['idLinea'] : 0,
-            isset($_POST['unidades']) ? $_POST['unidades'] : '', isset($_POST['texto']) ? $_POST['texto'] : '', $_SESSION['usuarioTpv']['id']);
+        $campos = array('idLinea' => 0, 'unidades' => '', 'texto' => '');
+        foreach ($campos as $campo => $defecto) {
+            if (isset($_POST[$campo])) {
+                $campos[$campo] = $_POST[$campo];
+            }
+        }
+        $CHojasAnular = new ClaseHojasConteo();
+        $respuesta = $CHojasAnular->anularAplicado((int) $campos['idLinea'], $campos['unidades'], $campos['texto'], $_SESSION['usuarioTpv']['id']);
         break;
 
     case 'modalEstadoProductos':
@@ -567,6 +628,7 @@ $ordenesHojaConteo = array('aplicarConteoHoja', 'aplicarHojaConteo', 'crearHojaC
     'guardarConteoMovil', 'saltarConteoMovil', 'imagenConteoMovil', 'imagenesConteoMovil', 'anularHojaConteo', 'guardarMotivoHojaConteo',
     'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado');
 if (in_array($pulsado, $ordenesHojaConteo, true) && isset($respuesta['ok'], $respuesta['motivo']) && $respuesta['ok'] === false) {
-    $respuesta['error'] = (new ClaseHojasConteo())->montarAdvertencia('warning', htmlspecialchars((string) $respuesta['motivo']), 'OK');
+    $CHojasRechazo = new ClaseHojasConteo();
+    $respuesta['error'] = $CHojasRechazo->montarAdvertencia('warning', htmlspecialchars((string) $respuesta['motivo']), 'OK');
 }
 echo json_encode($respuesta);

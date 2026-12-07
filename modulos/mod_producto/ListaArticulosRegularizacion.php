@@ -9,8 +9,14 @@ include_once $URLCom . '/modulos/mod_producto/funciones.php';
 include_once './clases/ClaseHojasConteo.php';
 include_once $URLCom . '/plugins/paginacion/ClasePaginacion.php';
 $CHojas = new ClaseHojasConteo();
-$idAplicadoPedido = isset($_GET['id']) ? (int) $_GET['id'] : 0;
-$idHojaPedida = isset($_GET['hoja']) ? (int) $_GET['hoja'] : 0;
+$idAplicadoPedido = 0;
+if (isset($_GET['id'])) {
+    $idAplicadoPedido = (int) $_GET['id'];
+}
+$idHojaPedida = 0;
+if (isset($_GET['hoja'])) {
+    $idHojaPedida = (int) $_GET['hoja'];
+}
 $verAjustes = (isset($_GET['ajustes']) && $_GET['ajustes'] === '1') || $idAplicadoPedido > 0;
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
@@ -19,7 +25,10 @@ $puedeAnularHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', 
 $puedeAnularAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeDocumentarAplicado = isset($ClasePermisos) && $ClasePermisos->getAccion('Documentar', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1;
 $puedeConfigurar = isset($ClasePermisos) && $ClasePermisos->getAccion('Configurar', array('modulo' => 'mod_producto', 'vista' => 'ListaArticulosRegularizacion.php')) == 1;
-$seleccionados = isset($_SESSION['productos_seleccionados']) ? count($_SESSION['productos_seleccionados']) : 0;
+$seleccionados = 0;
+if (isset($_SESSION['productos_seleccionados'])) {
+    $seleccionados = count($_SESSION['productos_seleccionados']);
+}
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
 $hojasAbiertas = $CHojas->hojasAbiertas();
 // Si la base no deja leer las hojas o los aplicados, se enseña el aviso y la lista sale vacía.
@@ -89,6 +98,11 @@ if ($verAjustes) {
     // De cada aplicado, el albarán temporal sin guardar que lo documenta: se dice cuál y se enlaza; no se marca ni se
     // anula, lo que documenta es guardar ese albarán. Si no se puede leer, el aviso en su fila, y no se marca ni se anula
     foreach ($Productos as $i => $producto) {
+        // El motivo del aplicado; sin él, es un ajuste antiguo
+        $Productos[$i]['motivo'] = 'Ajuste antiguo';
+        if (isset($producto['origen']) && (string) $producto['origen'] !== '') {
+            $Productos[$i]['motivo'] = (string) $producto['origen'];
+        }
         $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
         $Productos[$i]['avisoTemporal'] = '';
         if (isset($enTemporal['error'])) {
@@ -103,7 +117,11 @@ if ($verAjustes) {
     $NPaginado = new PluginClasePaginacion(__FILE__);
     $NPaginado->SetCamposControler(array('t.id', 't.tipoConteo', 't.motivo'));
     // Solo se ordena por el número o por la fecha.
-    $ordenPedido = isset($_GET['orden']) ? explode(':', $_GET['orden'])[0] : '';
+    $ordenPedido = '';
+    if (isset($_GET['orden'])) {
+        $partesOrden = explode(':', $_GET['orden']);
+        $ordenPedido = $partesOrden[0];
+    }
     if (in_array($ordenPedido, array('t.id', 't.Fecha'), true)) {
         $NPaginado->SetOrderByConsulta($_GET['orden']);
     } else {
@@ -335,7 +353,7 @@ if ($verAjustes) {
                                     <?php } elseif ($enTemporal !== null) { ?>
                                         <br>En el albarán temporal nº <a href="<?php echo htmlspecialchars($enTemporal['enlace']); ?>"><?php echo (int) $enTemporal['id']; ?></a> de <?php echo htmlspecialchars($enTemporal['tipo']); ?>, sin guardar
                                     <?php } ?></td>
-                                <td><?php echo htmlspecialchars((string) ($producto['origen'] ?? '') === '' ? 'Ajuste antiguo' : (string) $producto['origen']); ?></td>
+                                <td><?php echo htmlspecialchars($producto['motivo']); ?></td>
                                 <td><?php echo (int) $producto['dias']; ?></td>
                                 <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
                                     <?php if ($puedeAnularAplicado && $abierto) { ?>

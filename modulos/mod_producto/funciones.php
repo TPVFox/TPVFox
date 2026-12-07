@@ -1295,6 +1295,10 @@ function textoDiferenciaHojaConteo($diferencia)
 {
     // @ Objetivo
     // La diferencia de un conteo, con palabras, para las pantallas: la de ClaseHojasConteo::textoDiferencia().
+    // @ Parametros
+    // $diferencia: lo contado menos el stock del programa; null, sin contar.
+    // @ Devolvemos
+    // El texto: «Faltan 2», «Sobran 1,5», «Coincide» o vacío.
     global $RutaServidor, $HostNombre, $URLCom;
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
     return ClaseHojasConteo::textoDiferencia($diferencia);
@@ -1304,6 +1308,10 @@ function cantidadHojaConteo($cantidad)
 {
     // @ Objetivo
     // Una cantidad de un conteo sin ceros de más, para las pantallas: la de ClaseHojasConteo::cantidad().
+    // @ Parametros
+    // $cantidad: la cantidad.
+    // @ Devolvemos
+    // La cantidad como texto, sin ceros de más.
     global $RutaServidor, $HostNombre, $URLCom;
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
     return ClaseHojasConteo::cantidad($cantidad);
@@ -1316,6 +1324,11 @@ function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
     // columna del stock, lo contado —la existencia del mayor ya la da la fila de arriba—; el documento, la hoja;
     // el nombre, el tipo de conteo —o «Ajuste», un ajuste antiguo—; el estado, la diferencia, con el stock contra
     // el que se mide al pasar el ratón. Oculta si la casilla «Ver conteos» está desmarcada.
+    // @ Parametros
+    // $conteo: fecha, contado, idHoja, tipo, stockHoja y diferencia. $ver: true si «Ver conteos» está marcada.
+    // $HostNombre: la dirección del programa, para el enlace a la hoja.
+    // @ Devolvemos
+    // El html de la fila.
     $estilo = $ver ? '' : ' style="display:none"';
     $documento = '';
     $enlace = '';
@@ -1343,10 +1356,28 @@ function movimientosConAplicados($movimientos, $aplicados)
     // Los movimientos del mayor con los aplicados abiertos del producto entre ellos, por su fecha: cada aplicado es
     // un movimiento más («A»), con lo que queda de su diferencia en la entrada si suma o en la salida si resta, sin
     // precio ni cliente. Como documento, «Aplicado»; como nombre, su motivo, o «Ajuste antiguo» sin él.
-    if (count($aplicados) === 0) {
-        return $movimientos;
+    // @ Parametros
+    // $movimientos: los del mayor, en ['datos']. $aplicados: id, fecha, cantidad y origen de cada aplicado abierto.
+    // @ Devolvemos
+    // $movimientos, con los aplicados en ['datos'] ordenados por fecha. Sin aplicados, tal cual.
+    if (count($aplicados) > 0) {
+        $movimientos = movimientosConAplicadosOrdenados($movimientos, $aplicados);
     }
-    $datos = isset($movimientos['datos']) ? $movimientos['datos'] : array();
+    return $movimientos;
+}
+
+function movimientosConAplicadosOrdenados($movimientos, $aplicados)
+{
+    // @ Objetivo
+    // Lo de movimientosConAplicados(), con algún aplicado: los añade y ordena por fecha.
+    // @ Parametros
+    // $movimientos y $aplicados, los de movimientosConAplicados().
+    // @ Devolvemos
+    // $movimientos, con los aplicados en ['datos'] ordenados por fecha.
+    $datos = array();
+    if (isset($movimientos['datos'])) {
+        $datos = $movimientos['datos'];
+    }
     foreach ($aplicados as $aplicado) {
         $cantidad = (float) $aplicado['cantidad'];
         $datos[] = array(
@@ -1365,11 +1396,20 @@ function movimientosConAplicados($movimientos, $aplicados)
         );
     }
     // A la misma hora, el aplicado va después del documento: usort no cambia el orden de los iguales.
-    usort($datos, function ($a, $b) {
-        return strcmp($a['fecha'], $b['fecha']);
-    });
+    usort($datos, 'compararFechaMovimiento');
     $movimientos['datos'] = $datos;
     return $movimientos;
+}
+
+function compararFechaMovimiento($movimiento, $otro)
+{
+    // @ Objetivo
+    // El orden de dos movimientos del mayor por su fecha, para usort().
+    // @ Parametros
+    // $movimiento, $otro: dos movimientos, con su fecha.
+    // @ Devolvemos
+    // Menor que 0 si el primero va antes, 0 si a la vez, mayor que 0 si va después.
+    return strcmp($movimiento['fecha'], $otro['fecha']);
 }
 
 function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $ver, $HostNombre)
@@ -1378,6 +1418,11 @@ function pintarConteosMayor($conteos, &$siguiente, $hasta, $mes, $ver, $HostNomb
     // Las líneas de los conteos que tocan en este punto del mayor, empezando por el siguiente sin pintar:
     // los de hora anterior a $hasta (sin $hasta, todos) y, si se da $mes, solo los de ese mes.
     // Los conteos llegan ordenados por su hora.
+    // @ Parametros
+    // $conteos: los del producto. $siguiente: el primero sin pintar; avanza con cada uno que se pinta.
+    // $hasta: la hora del movimiento siguiente, o null. $mes: el mes, o null. $ver y $HostNombre, los de htmlLineaConteoMayor().
+    // @ Devolvemos
+    // El html de las filas.
     $html = '';
     while ($siguiente < count($conteos)) {
         $conteo = $conteos[$siguiente];
@@ -1398,16 +1443,26 @@ function htmlRespuestaRegularizacion($respuesta)
     // @ Objetivo
     // Lo que dice el modal de regularizar al grabar: que el conteo quedó registrado en su hoja y si se aplicó al
     // stock, o por qué no.
+    // @ Parametros
+    // $respuesta: la de ClaseHojasConteo::regularizarDesdeFicha().
+    // @ Devolvemos
+    // El html del modal.
     if (empty($respuesta['ok'])) {
-        return (new ClaseHojasConteo())->montarAdvertencia('danger', htmlspecialchars((string) ($respuesta['motivo'] ?? 'No se pudo regularizar.')), 'OK');
-    }
-    $html = '<p>El conteo quedó registrado en la hoja nº ' . (int) $respuesta['idHoja'] . '.</p>';
-    if (!empty($respuesta['aplicado'])) {
-        $html .= '<p>Se aplicó al stock. Queda abierto hasta que se resuelva su causa.</p>';
-    } elseif (isset($respuesta['motivo'])) {
-        $html .= '<p class="text-warning">No se aplicó al stock: ' . htmlspecialchars((string) $respuesta['motivo']) . '</p>';
+        $motivo = 'No se pudo regularizar.';
+        if (isset($respuesta['motivo'])) {
+            $motivo = (string) $respuesta['motivo'];
+        }
+        $CHojas = new ClaseHojasConteo();
+        $html = $CHojas->montarAdvertencia('danger', htmlspecialchars($motivo), 'OK');
     } else {
-        $html .= '<p>No se aplicó al stock: hace falta el permiso de regularizar.</p>';
+        $html = '<p>El conteo quedó registrado en la hoja nº ' . (int) $respuesta['idHoja'] . '.</p>';
+        if (!empty($respuesta['aplicado'])) {
+            $html .= '<p>Se aplicó al stock. Queda abierto hasta que se resuelva su causa.</p>';
+        } elseif (isset($respuesta['motivo'])) {
+            $html .= '<p class="text-warning">No se aplicó al stock: ' . htmlspecialchars((string) $respuesta['motivo']) . '</p>';
+        } else {
+            $html .= '<p>No se aplicó al stock: hace falta el permiso de regularizar.</p>';
+        }
     }
     return $html;
 }
@@ -1417,16 +1472,26 @@ function htmlAplicadosAbiertos($aplicados)
     // @ Objetivo
     // El aviso de la ficha bajo el stock: cada aplicado abierto del producto, con su diferencia, su fecha y su
     // motivo. Sin ninguno, nada.
-    if (count($aplicados) === 0) {
-        return '';
+    // @ Parametros
+    // $aplicados: los de ClaseHojasConteo::aplicadosAbiertos().
+    // @ Devolvemos
+    // El aviso, o '' sin aplicados.
+    $aviso = '';
+    if (count($aplicados) > 0) {
+        $html = '';
+        foreach ($aplicados as $aplicado) {
+            $motivo = $aplicado['origen'];
+            if ($motivo === null || $motivo === '') {
+                $motivo = 'ajuste antiguo';
+            }
+            $diferencia = textoDiferenciaHojaConteo($aplicado['stockModif']);
+            $fecha = date('d/m/Y', strtotime($aplicado['fechaRegularizacion']));
+            $html .= '<div><b>Aplicado abierto:</b> ' . htmlspecialchars($diferencia) . ', del ' . $fecha . ' (' . htmlspecialchars($motivo) . ')</div>';
+        }
+        $CHojas = new ClaseHojasConteo();
+        $aviso = $CHojas->montarAdvertencia('warning', $html, 'OK');
     }
-    $html = '';
-    foreach ($aplicados as $aplicado) {
-        $motivo = $aplicado['origen'] === null || $aplicado['origen'] === '' ? 'ajuste antiguo' : $aplicado['origen'];
-        $html .= '<div><b>Aplicado abierto:</b> ' . htmlspecialchars(textoDiferenciaHojaConteo($aplicado['stockModif']))
-            . ', del ' . date('d/m/Y', strtotime($aplicado['fechaRegularizacion'])) . ' (' . htmlspecialchars($motivo) . ')</div>';
-    }
-    return (new ClaseHojasConteo())->montarAdvertencia('warning', $html, 'OK');
+    return $aviso;
 }
 
 function anadirProductosHojaConteo($CHojas, $idHoja, $idsArticulos, $idFamilia, $idProveedor, $soloActivos, $idTienda, $idUsuario, $BDTpv)
@@ -1442,7 +1507,8 @@ function anadirProductosHojaConteo($CHojas, $idHoja, $idsArticulos, $idFamilia, 
     // Lo que devuelve ClaseHojasConteo::anadir(), o array('ok' => false, 'motivo' => ...) si no se atiende.
     $respuesta = null;
     if ($idProveedor > 0) {
-        $deProveedor = (new PosstockQueryRepository($BDTpv))->queryIdsArticulosByProveedoresTodos((string) $idProveedor);
+        $repositorio = new PosstockQueryRepository($BDTpv);
+        $deProveedor = $repositorio->queryIdsArticulosByProveedoresTodos((string) $idProveedor);
         if (isset($deProveedor['error']) || count($deProveedor) === 0) {
             $respuesta = array('ok' => false, 'motivo' => 'Ese proveedor no tiene productos.');
         } else {
@@ -1454,7 +1520,8 @@ function anadirProductosHojaConteo($CHojas, $idHoja, $idsArticulos, $idFamilia, 
         $respuesta = array('ok' => false, 'motivo' => 'Elige una familia o un proveedor, o escribe los identificadores de los productos.');
     }
     if ($respuesta === null) {
-        $articulos = (new ClaseInformes())->articulosParaConteo(trim($idsArticulos), $idFamilia, 0, $soloActivos);
+        $CInformes = new ClaseInformes();
+        $articulos = $CInformes->articulosParaConteo(trim($idsArticulos), $idFamilia, 0, $soloActivos);
         if (isset($articulos['error'])) {
             $respuesta = array('ok' => false, 'motivo' => $articulos['error']);
         } else {
@@ -1469,6 +1536,9 @@ function buscarProductosHojaConteo($idInput, $campo, $idcaja, $busqueda, $BDTpv)
     // @ Objetivo
     // La búsqueda de la fila de entrada de la hoja, la misma de albaranes, facturas y pedidos de compras, sin proveedor.
     // Necesita incluido mod_compras/funciones.php.
+    // @ Parametros
+    // $idInput, $campo, $idcaja y $busqueda: la caja de la fila de entrada, el campo por el que busca, la caja desde la
+    // que se busca y lo escrito.
     // @ Devolvemos
     // Nitems y, con un resultado fuera de la caja de búsqueda, sus datos; si no, el html del listado del modal.
     // Si falla la consulta, error.
@@ -1499,9 +1569,15 @@ function crearHojaConteoDesdeInforme($CHojas, $tipo, $idsTexto, $porQueJson, $id
     if (!in_array($tipo, $tiposDeInforme, true)) {
         $respuesta = array('ok' => false, 'motivo' => 'Ese informe no crea hojas de conteo.');
     } else {
+        $ids = array();
+        if ($idsTexto !== '') {
+            $ids = explode(',', $idsTexto);
+        }
         $porQue = json_decode($porQueJson, true);
-        $respuesta = $CHojas->crear($idTienda, $idUsuario, $idsTexto === '' ? array() : explode(',', $idsTexto), false, $tipo,
-            is_array($porQue) ? $porQue : array());
+        if (!is_array($porQue)) {
+            $porQue = array();
+        }
+        $respuesta = $CHojas->crear($idTienda, $idUsuario, $ids, false, $tipo, $porQue);
     }
     return $respuesta;
 }
@@ -1511,6 +1587,8 @@ function avisoReservadasHojaConteo($CHojas, $idHoja, $respuesta)
     // @ Objetivo
     // Al guardar la hoja, el aviso con los productos que no guardó porque otra persona los está contando desde el
     // móvil, por su nombre.
+    // @ Parametros
+    // $CHojas: ClaseHojasConteo. $idHoja: la hoja. $respuesta: la de ClaseHojasConteo::guardar().
     // @ Devolvemos
     // $respuesta, con aviso si hubo reservadas.
     if (!empty($respuesta['reservadas'])) {
@@ -1535,6 +1613,8 @@ function avisoAplicarHojaConteo($CHojas, $respuesta)
     // @ Objetivo
     // Al aplicar la hoja, el aviso de cuántos aplicó y cuántos saltó, y los saltados con su motivo: cada motivo y sus
     // productos.
+    // @ Parametros
+    // $CHojas: ClaseHojasConteo. $respuesta: la de ClaseHojasConteo::aplicarHoja().
     // @ Devolvemos
     // $respuesta, con aviso si se aplicó.
     if (!empty($respuesta['ok'])) {
@@ -1545,4 +1625,21 @@ function avisoAplicarHojaConteo($CHojas, $respuesta)
         $respuesta['aviso'] = $CHojas->montarAdvertencia('info', $textoAplicados, 'OK');
     }
     return $respuesta;
+}
+
+function listaDeIdsHojaConteo($texto)
+{
+    // @ Objetivo
+    // Los identificadores de un texto separado por comas, sin los huecos vacíos.
+    // @ Parametros
+    // $texto: los identificadores, separados por comas.
+    // @ Devolvemos
+    // array de los identificadores, como texto.
+    $ids = array();
+    foreach (explode(',', $texto) as $id) {
+        if ($id !== '') {
+            $ids[] = $id;
+        }
+    }
+    return $ids;
 }

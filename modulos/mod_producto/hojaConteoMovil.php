@@ -8,7 +8,10 @@ include_once $URLCom . '/controllers/Controladores.php';
 include_once './clases/ClaseHojasConteo.php';
 $Controler = new ControladorComun;
 $CHojas = new ClaseHojasConteo();
-$idHoja = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+$idHoja = 0;
+if (isset($_GET['id'])) {
+    $idHoja = (int) $_GET['id'];
+}
 // Si la base no deja leer la hoja, se enseña el aviso en lugar de la hoja.
 $avisoLectura = '';
 $hoja = $CHojas->hoja($idHoja);
