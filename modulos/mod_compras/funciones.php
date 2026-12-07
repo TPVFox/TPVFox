@@ -1155,6 +1155,52 @@ function anadirLineasNuevasAlPedido($productos, $nuevos)
     return $respuesta;
 }
 
+function abrirPedidoGuardadoEnTemporal($CPed, $pedido, $idTienda, $productos, $idProveedor)
+{
+    // @ Objetivo:
+    // Abrir para editar un pedido guardado, con las líneas dadas, todo o nada: crear su temporal «Sin Guardar», ponerle
+    // el número del pedido y pasar el pedido a «Sin Guardar», dentro de una transacción (un punto de guardado si ya hay
+    // una abierta); si una escritura falla, se deshacen todas.
+    // @ Parametros:
+    // $CPed -> La clase de pedidos de compras.
+    // $pedido -> (array) El pedido guardado: id, idUsuario y Fecha.
+    // $idTienda -> (int) La tienda de la sesión.
+    // $productos -> (array) Las líneas del temporal.
+    // $idProveedor -> (int) El proveedor del pedido.
+    // @ Devolvemos:
+    // (array) 'id' del temporal, o 'error' y 'consulta' de la escritura que falló.
+    $dentro = (int) (new DB($CPed->db))->pquery('SELECT @@in_transaction')->fetch_row()[0] === 1;
+    if ($dentro) {
+        $CPed->db->savepoint('abrir_pedido');
+    } else {
+        $CPed->db->begin_transaction();
+    }
+    $respuesta = $CPed->insertarDatosPedidoTemporal($pedido['idUsuario'], $idTienda, 'Sin Guardar', substr($pedido['Fecha'], 0, 10), $productos, $idProveedor);
+    if (!isset($respuesta['error'])) {
+        $respuesta = array('id' => $respuesta['id']);
+        $numero = $CPed->addNumRealTemporal($respuesta['id'], $pedido['id']);
+        if (isset($numero['error'])) {
+            $respuesta = $numero;
+        }
+    }
+    if (!isset($respuesta['error'])) {
+        $estado = $CPed->modEstadoPedido($pedido['id'], 'Sin Guardar');
+        if (isset($estado['error'])) {
+            $respuesta = $estado;
+        }
+    }
+    if ($dentro && !isset($respuesta['error'])) {
+        $CPed->db->release_savepoint('abrir_pedido');
+    } elseif ($dentro) {
+        (new DB($CPed->db))->execute('ROLLBACK TO SAVEPOINT abrir_pedido');
+    } elseif (!isset($respuesta['error'])) {
+        $CPed->db->commit();
+    } else {
+        $CPed->db->rollback();
+    }
+    return $respuesta;
+}
+
 function modalSelectEstadoPedidos()
 {
     // @Objetivo:

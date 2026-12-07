@@ -42,11 +42,9 @@ if ($ClasePermisos->getAccion('Crear', array('modulo' => 'mod_compras', 'vista' 
             } elseif ($tipo === 'pedido') {
                 // El pedido guardado hoy se abre para editarlo, como desde el listado: su temporal «Sin Guardar»
                 $datos = $abierto['datos'];
-                $escrito = $CPed->insertarDatosPedidoTemporal($datos['idUsuario'], $Tienda['idTienda'], 'Sin Guardar', substr($datos['Fecha'], 0, 10), $fusion['productos'], $idProveedor);
+                $escrito = abrirPedidoGuardadoEnTemporal($CPed, $datos, $Tienda['idTienda'], $fusion['productos'], $idProveedor);
                 if (!isset($escrito['error'])) {
                     $idTemporal = $escrito['id'];
-                    $CPed->addNumRealTemporal($idTemporal, $datos['id']);
-                    $escrito = $CPed->modEstadoPedido($datos['id'], 'Sin Guardar');
                 }
                 $url = 'pedido.php?id=' . $datos['id'] . '&accion=editar';
             } else {
