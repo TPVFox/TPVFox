@@ -2237,7 +2237,7 @@ function moverGestoConteoMovil(x, y) {
 		return;
 	}
 	estiloConteoMovil({ transform: 'translateX(' + dx + 'px) rotate(' + (dx / 20) + 'deg)' });
-	etiquetaGestoConteoMovil(dx < 0 ? 'Saltar' : (dx > 0 && conteoMovil.vistos.length > 0 ? 'Volver' : ''));
+	etiquetaGestoConteoMovil(dx < 0 && conteoMovil.linea !== null ? 'Saltar' : (dx > 0 && conteoMovil.vistos.length > 0 ? 'Volver' : ''));
 }
 
 function soltarGestoConteoMovil(x, y) {
@@ -2253,7 +2253,8 @@ function soltarGestoConteoMovil(x, y) {
 		deslizarConteoMovil(gesto === 'saltar' ? -60 : (gesto === 'volver' ? 60 : 0));
 		return;
 	}
-	if (gesto === 'nada' || conteoMovil.enCurso) {
+	// Sin tarjeta («No quedan productos», «Preparando las imágenes…») no hay nada que saltar: la pantalla no sale
+	if (gesto === 'nada' || conteoMovil.enCurso || (gesto === 'saltar' && conteoMovil.linea === null)) {
 		colocarTarjetaConteoMovil();
 		return;
 	}
