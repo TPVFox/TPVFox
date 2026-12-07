@@ -342,6 +342,17 @@ if ($idDocumentoTemporal === 0) {
     $estilos['btn_guardar'] = 'style="display:none;"';
     // Una vez se cree temporal, con javascript se quita style
 }
+// Lo que documenta el albarán al editarlo: sus aplicados siguen abiertos hasta guardarlo; con incidencias, quien las
+// lleva debe saber que modificarlo o eliminarlo quita su corrección
+$avisoDocumenta = '';
+if ($accion !== 'ver') {
+    $CHojas = new ClaseHojasConteo();
+    if ($idDocumentoTemporal > 0 && $CHojas->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idDocumentoTemporal)) {
+        $avisoDocumenta = $CAlb->montarAdvertencia('warning', 'Este albarán documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos.', 'OK');
+    } elseif (isset($incidencias['datos']) && count($incidencias['datos']) > 0) {
+        $avisoDocumenta = $CAlb->montarAdvertencia('warning', 'Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.', 'OK');
+    }
+}
 
 
 ?>
@@ -453,13 +464,7 @@ if ($idDocumentoTemporal === 0) {
             }
             ?>
 
-            <?php if ($accion !== 'ver') { ?>
-                <?php if ($idDocumentoTemporal > 0 && (new ClaseHojasConteo())->hayAplicadosEnTemporal(ClaseHojasConteo::TEMPORAL_COMPRAS, $idDocumentoTemporal)) { ?>
-                    <div class="alert alert-warning">Este albarán documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos.</div>
-                <?php } elseif (isset($incidencias['datos']) && count($incidencias['datos']) > 0) { ?>
-                    <div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>
-                <?php } ?>
-            <?php } ?>
+            <?php echo $avisoDocumenta; ?>
             <div class="col-md-12">
                 <div class="col-md-8">
                     <?php echo $Controler->getHtmlLinkVolver('Volver');

@@ -284,6 +284,19 @@ if ($idDocumentoTemporal === 0) {
     $estilos['btn_guardar'] = 'style="display:none;"';
     // Una vez se cree temporal, con javascript se quita style
 }
+// Contar el pedido, aunque aún esté en preparación; con su hoja abierta, actualizar el conteo
+$botonContar = '';
+if ($estado != "Facturado" && $accion != "ver" && ($idDocumento > 0 || $idDocumentoTemporal > 0)
+    && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1) {
+    $CHojas = new ClaseHojasConteo();
+    $hojaDelPedido = $CHojas->hojaAbierta($idDocumento, $idDocumentoTemporal);
+    $textoContar = 'Actualizar conteo';
+    if ($hojaDelPedido === null) {
+        $textoContar = 'Contar';
+    }
+    $botonContar = ' <input class="btn btn-default" type="button" onclick="contarPedido(' . (int) $idDocumento . ', ' . (int) $idDocumentoTemporal
+        . ')" value="' . $textoContar . '" id="bContar">';
+}
 
 
 ?>
@@ -378,13 +391,7 @@ if ($idDocumentoTemporal === 0) {
                             . "'" . ' , configuracion, 0 ,' . $idDocumento
                             . ');" value="Añadir incidencia " name="addIncidencia" id="addIncidencia">';
                     }
-                    if ($estado != "Facturado" && $accion != "ver" && ($idDocumento > 0 || $idDocumentoTemporal > 0)
-                        && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) == 1) {
-                        // Contar el pedido, aunque aún esté en preparación; con su hoja abierta, actualizar el conteo
-                        $hojaDelPedido = (new ClaseHojasConteo())->hojaAbierta($idDocumento, $idDocumentoTemporal);
-                        echo ' <input class="btn btn-default" type="button" onclick="contarPedido(' . (int) $idDocumento . ', ' . (int) $idDocumentoTemporal
-                            . ')" value="' . ($hojaDelPedido === null ? 'Contar' : 'Actualizar conteo') . '" id="bContar">';
-                    }
+                    echo $botonContar;
                     if (isset($incidencias) && count($incidencias) > 0) {
                         echo ' <input class="btn btn-info" size="15" onclick="abrirIncidenciasAdjuntas('
                             . $idDocumento . " ,'mod_compras', '" . $dedonde . "'"

@@ -77,6 +77,13 @@ if (count($ListadoAlbaranes) == 0) {
 }
 
 $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
+// Un albarán guardado lleva productos con un aplicado abierto: se anula a la vez, o la diferencia cuenta dos veces
+$avisoAplicados = '';
+if (isset($_SESSION['avisoAplicados'])) {
+    $avisoAplicados = $CAlb->montarAdvertencia('warning', '<strong>Aplicados abiertos:</strong> Ha guardado un albarán con productos que tienen un aplicado abierto ('
+        . htmlspecialchars($_SESSION['avisoAplicados']) . '). Anule el aplicado a la vez: entre tanto, la diferencia cuenta dos veces.', 'OK');
+    unset($_SESSION['avisoAplicados']);
+}
 ?>
 <!DOCTYPE html>
 <html>
@@ -92,12 +99,7 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
 <body>
     <?php
     include_once $URLCom . '/modulos/mod_menu/menu.php';
-    if (isset($_SESSION['avisoAplicados'])) {
-        // Un albarán guardado lleva productos con un aplicado abierto: se anula a la vez, o la diferencia cuenta dos veces
-        echo '<div class="alert alert-warning"><strong>Aplicados abiertos: </strong>Ha guardado un albarán con productos que tienen un aplicado abierto ('
-            . htmlspecialchars($_SESSION['avisoAplicados']) . '). Anule el aplicado a la vez: entre tanto, la diferencia cuenta dos veces.</div>';
-        unset($_SESSION['avisoAplicados']);
-    }
+    echo $avisoAplicados;
     if (isset($errores)) {
         foreach ($errores as $error) {
             echo '<div class="' . $error['class'] . '">'
