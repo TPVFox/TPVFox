@@ -487,6 +487,8 @@ class ClaseHojasConteo extends TFModelo
             );
         }
         if ($guardado === false) {
+            $fallo = $this->getFallo();
+            error_log('ClaseHojasConteo: no se pudo guardar la configuración del conteo: ' . (isset($fallo['descripcion']) ? $fallo['descripcion'] : ''));
             return array('ok' => false, 'error' => 'No se pudo guardar la configuración.');
         }
         return array('ok' => true);
