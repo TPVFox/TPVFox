@@ -3,7 +3,8 @@
 // La hoja de conteo, como un albarán: se abre para ver o para editar (?id=&accion=ver|editar; sin accion, ver).
 // Se edita en creación con Crear y en conteo con Contar; si no, se ve. Al editar, según su estado:
 //   En creación -> se añaden productos de uno en uno con la fila de entrada, o en bloque por identificadores,
-//                  familia o proveedor; se quitan con la papelera, y «Empezar conteo».
+//                  familia o proveedor; se quitan con la papelera. El conteo empieza al imprimirla o con tarjetas
+//                  (TQB/CC-2026-049).
 //   En conteo   -> se pone lo contado de cada producto («No queda» es 0) y la hora de fin; Guardar y
 //                  «Dar por terminada».
 // Contada o anulada, solo se ve. En creación, en conteo o contada, se puede anular.
@@ -118,9 +119,6 @@ $titulo = 'Hoja de conteo' . ($hoja === null ? '' : ' nº ' . (int) $hoja['id'] 
                     <?php } ?>
                     <?php if (($enCreacion || $enConteo) && $puedeContar) { ?>
                         <a class="btn btn-default" href="hojaConteoMovil.php?id=<?php echo (int) $hoja['id']; ?>">Contar con tarjetas</a>
-                    <?php } ?>
-                    <?php if ($anadir && $puedeContar) { ?>
-                        <button type="button" class="btn btn-primary" onclick="empezarHojaConteo(<?php echo (int) $hoja['id']; ?>)">Empezar conteo</button>
                     <?php } ?>
                     <?php if (count($productos) > 0) { ?>
                         <script>var idsProductosHojaConteo = '<?php echo implode(',', array_map('intval', array_column($productos, 'idArticulo'))); ?>';</script>

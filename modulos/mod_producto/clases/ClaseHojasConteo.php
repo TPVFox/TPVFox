@@ -1126,7 +1126,8 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Empezar el conteo: guardar la hora y el stock que tiene el programa de cada producto en
-        // este momento, y pasar la hoja a conteo.
+        // este momento, y pasar la hoja a conteo. Solo lo llama imprimir una hoja en creación (TQB/CC-2026-049), y su
+        // incidencia lo anota.
         $hoja = $this->hoja($id);
         if ($hoja === null || $hoja['estado'] !== self::HOJA_EN_CREACION) {
             return $this->rechazo('Solo se empieza a contar una hoja en creación.');
@@ -1134,18 +1135,21 @@ class ClaseHojasConteo extends TFModelo
         if (count($this->productos($id)) === 0) {
             return $this->rechazo('La hoja no tiene productos que contar.');
         }
-        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario) {
+        return $this->enTransaccion(function () use ($id, $idTienda, $idUsuario, $hoja) {
             $stock = $this->consultaDML(
                 'UPDATE stocksRegularizacion r LEFT JOIN articulosStocks s ON s.idArticulo = r.idArticulo AND s.idTienda = ?'
                 . ' SET r.stockActual = IFNULL(s.stockOn, 0), r.actualizado_en = NOW()'
                 . ' WHERE r.idstocksRegularizaciont = ? AND r.estado = ?',
                 array((int) $idTienda, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR)
             );
-            $hoja = $this->consultaDML(
+            $estado = $this->consultaDML(
                 'UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?',
                 array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $id)
             );
-            return ($stock === false || $hoja === false) ? false : array('ok' => true);
+            if ($stock === false || $estado === false || !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Conteo empezado al imprimir la hoja.', $idUsuario)) {
+                return false;
+            }
+            return array('ok' => true);
         });
     }
 
@@ -1184,8 +1188,8 @@ class ClaseHojasConteo extends TFModelo
         return $this->enTransaccion(function () use ($id, $fin, $valores, $idUsuario, $idTiendaHoja) {
             // El ayudante de la base envía un null como texto vacío: el vacío va escrito en la sentencia.
             foreach ($valores as $idLinea => $valor) {
-                // Un producto que otra persona está contando desde el móvil no se pisa. Si la hoja no se empezó con
-                // «Empezar conteo», la línea toma el stock de este momento.
+                // Un producto que otra persona está contando desde el móvil no se pisa. Si la línea no tiene el stock del
+                // inicio (la hoja se empezó con tarjetas), toma el de este momento.
                 $parametros = array($idLinea, (int) $id, K_STOCKREGULARIZACION_ESTADO_SIN_CONTAR, (int) $idUsuario);
                 $stockFinal = 'stockFinal = NULL';
                 if ($valor !== null) {
@@ -1625,6 +1629,20 @@ class ClaseHojasConteo extends TFModelo
         $incidencias = new ClaseIncidencia(parent::getDbo());
         $respuesta = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, '1', (int) $numero, false, (int) $idUsuario);
         return !isset($respuesta['error']);
+    }
+
+    private function anotarEnLaIncidenciaDeLaHoja($hoja, $mensaje, $idUsuario)
+    {
+        // @ Objetivo
+        // Un paso en la incidencia de la hoja, si la tiene, que conserva su estado y su responsable (TQB/CC-2026-049).
+        if (empty($hoja['idIncidencia'])) {
+            return true;
+        }
+        $fila = $this->consulta('SELECT estado FROM modulo_incidenciat WHERE id = ?', array((int) $hoja['idIncidencia']));
+        $estado = empty($fila['datos']) ? false : array_search($fila['datos'][0]['estado'], ClaseIncidencia::ESTADOS, true);
+        $incidencias = new ClaseIncidencia(parent::getDbo());
+        $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $estado === false ? '0' : (string) $estado, (int) $hoja['idIncidencia'], false, (int) $idUsuario);
+        return !isset($paso['error']);
     }
 
     private function resolverIncidenciaDeLaHoja($hoja, $mensaje, $idUsuario)
@@ -2403,10 +2421,16 @@ class ClaseHojasConteo extends TFModelo
             if ($guardada === false) {
                 return false;
             }
-            // El primer conteo pasa la hoja a «En conteo»; la hora de fin es la del último conteo.
-            $estado = $hoja['estado'] === self::HOJA_EN_CREACION
-                ? $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja))
-                : $this->consultaDML('UPDATE stocksRegularizaciont SET fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array((int) $idUsuario, (int) $idHoja));
+            // El primer conteo pasa la hoja a «En conteo», y su incidencia lo anota (TQB/CC-2026-049); la hora de fin es la
+            // del último conteo.
+            if ($hoja['estado'] === self::HOJA_EN_CREACION) {
+                $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET estado = ?, fechaInicio = NOW(), fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array(self::HOJA_EN_CONTEO, (int) $idUsuario, (int) $idHoja));
+                if ($estado !== false && !$this->anotarEnLaIncidenciaDeLaHoja($hoja, 'Conteo empezado con tarjetas.', $idUsuario)) {
+                    return false;
+                }
+            } else {
+                $estado = $this->consultaDML('UPDATE stocksRegularizaciont SET fechaFinal = NOW(), fechaModificacion = NOW(), modify_by = ? WHERE id = ?', array((int) $idUsuario, (int) $idHoja));
+            }
             return $estado === false ? false : array('ok' => true);
         });
     }

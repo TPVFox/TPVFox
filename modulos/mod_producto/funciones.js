@@ -1433,13 +1433,6 @@ function quitarProductoHojaConteo(idHoja, idLinea) {
 	});
 }
 
-function empezarHojaConteo(idHoja) {
-	// @ Objetivo: empezar el conteo; el programa guarda la hora y el stock de cada producto
-	peticionHojaConteo({ pulsado: 'empezarHojaConteo', id: idHoja }, function () {
-		location.reload();
-	});
-}
-
 function noQuedaHojaConteo(idLinea) {
 	$('input[data-linea="' + idLinea + '"]').val('0');
 }
