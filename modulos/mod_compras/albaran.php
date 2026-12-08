@@ -292,6 +292,12 @@ if (isset($_POST['Guardar'])) {
     $guardar = $CAlb->guardarAlbaran($Datostotales);
 
     if (count($guardar) == 0) {
+        // Si lleva productos con un aplicado abierto, se avisa en el listado para que se anule a la vez
+        $CHojasGuardado = new ClaseHojasConteo();
+        $aplicadosAbiertos = $CHojasGuardado->productosConAplicadosAbiertos($datosDocumento['Productos'], $Tienda['idTienda']);
+        if ($aplicadosAbiertos !== '') {
+            $_SESSION['avisoAplicados'] = $aplicadosAbiertos;
+        }
         header('Location: albaranesListado.php');
     } else {
         // Hubo errores o advertencias.

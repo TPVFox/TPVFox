@@ -855,7 +855,9 @@ class PedidosCompras extends ClaseCompras
             if (isset($respuesta['id_guardo'])) {
                 $idGuardado = $respuesta['id_guardo'];
             }
-            $this->apuntarPreguntaDeCeros($idGuardado, $Tienda['idTienda']);
+            if ($this->hayQuePreguntarCeros($idGuardado, $Tienda['idTienda'])) {
+                $respuesta['preguntaCeros'] = (int) $idGuardado;
+            }
         }
         return $respuesta;
     }
@@ -886,29 +888,29 @@ class PedidosCompras extends ClaseCompras
         }
     }
 
-    private function apuntarPreguntaDeCeros($idPedido, $idTienda)
+    private function hayQuePreguntarCeros($idPedido, $idTienda)
     {
         // @ Objetivo:
-        // Si el pedido guardado tiene productos de peso que se pueden dar por llegados a 0, se apunta para
-        // preguntarlo en el listado. No crea nada: preguntar no condiciona el pedido. Si el local ha desactivado la
-        // pregunta en la configuración del conteo, no se apunta.
+        // Si el pedido guardado tiene productos de peso que se pueden dar por llegados a 0, para preguntarlo en el
+        // listado. No crea nada: preguntar no condiciona el pedido. Si el local ha desactivado la pregunta en la
+        // configuración del conteo, no se pregunta.
         // @ Parametros:
         //  $idPedido -> (int) El pedido guardado.
         //  $idTienda -> (int) La tienda, para el stock de los productos.
         // @ Devolvemos:
-        //  Nada: lo apuntado queda en $_SESSION['preguntaCeros'].
+        //  (bool) Si hay que preguntar.
+        $preguntar = false;
         try {
             $conteo = new ClaseHojasConteo();
             $configuracion = $conteo->configuracionConteo();
             if ($configuracion['preguntar_ceros_pedido'] === 1) {
                 $productos = $conteo->productosDePesoDelPedido($idPedido, $idTienda);
-                if (count($productos) > 0) {
-                    $_SESSION['preguntaCeros'] = (int) $idPedido;
-                }
+                $preguntar = count($productos) > 0;
             }
         } catch (\Throwable $e) {
             error_log('No se preguntó por los productos a 0 del pedido ' . $idPedido . ': ' . $e->getMessage());
         }
+        return $preguntar;
     }
 
     public function comprobarTemporalIdPedpro($idPedido, $numPedidoTemp = 0)

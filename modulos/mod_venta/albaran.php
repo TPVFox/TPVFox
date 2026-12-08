@@ -305,7 +305,11 @@ if (isset($_POST['Guardar'])) {
             }
             if (count($errores) == 0) {
                 // Si lleva productos con un aplicado abierto, se avisa en el listado para que se anule a la vez
-                (new ClaseHojasConteo())->avisarAplicadosAbiertos(json_decode($datosAlbaran['Productos']), $Tienda['idTienda']);
+                $CHojasGuardado = new ClaseHojasConteo();
+                $aplicadosAbiertos = $CHojasGuardado->productosConAplicadosAbiertos(json_decode($datosAlbaran['Productos']), $Tienda['idTienda']);
+                if ($aplicadosAbiertos !== '') {
+                    $_SESSION['avisoAplicados'] = $aplicadosAbiertos;
+                }
                 //  Redireccionamos a listado facturas una vez guardado correctamente.
                 header('Location: albaranesListado.php');
             } elseif (!$guardadoDeshecho) {

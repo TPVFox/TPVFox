@@ -1472,17 +1472,17 @@ class ClaseHojasConteo extends TFModelo
         return $escrito === false ? false : (int) $escrito['insert_id'];
     }
 
-    public function avisarAplicadosAbiertos($productos, $idTienda)
+    public function productosConAplicadosAbiertos($productos, $idTienda)
     {
         // @ Objetivo
-        // Al guardar un albarán de compras o de ventas: si lleva productos con un aplicado abierto, el aviso para que
-        // se anule a la vez; entre que se guarda el documento y se anula el aplicado, la diferencia cuenta dos veces.
-        // El aviso espera en la sesión hasta que lo enseña el listado de albaranes.
+        // Al guardar un albarán de compras o de ventas: los productos que tienen un aplicado abierto, para avisar de
+        // que se anule a la vez; entre que se guarda el documento y se anula el aplicado, la diferencia cuenta dos veces.
         // @ Parametros
         //      $idTienda -> la tienda del albarán.
         //      $productos -> las líneas del albarán, ya decodificadas (arrays u objetos).
         // @ Devolvemos
-        //      Nada: el aviso queda en la sesión.
+        //      (string) Los nombres de esos productos separados por comas, o vacío si no hay ninguno.
+        $nombres = '';
         $ids = array();
         foreach ((array) $productos as $linea) {
             $linea = (array) $linea;
@@ -1507,9 +1507,10 @@ class ClaseHojasConteo extends TFModelo
                 $parametros
             );
             if (!empty($filas['datos'])) {
-                $_SESSION['avisoAplicados'] = implode(', ', array_column($filas['datos'], 'articulo_name'));
+                $nombres = implode(', ', array_column($filas['datos'], 'articulo_name'));
             }
         }
+        return $nombres;
     }
 
     public function hayAplicadosEnTemporal($tipo, $idTemporal)

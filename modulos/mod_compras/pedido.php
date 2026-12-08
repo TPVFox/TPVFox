@@ -196,6 +196,10 @@ if (isset($_POST['Guardar']) && count($errores) === 0) {
     if (!isset($guardar['errores']) || count($guardar['errores']) === 0) {
         // Fue todo correcto.
         // Aunque si hubiera errores o advertencias nunca lo mostraría ya que redirecciono directamente.
+        if (isset($guardar['preguntaCeros'])) {
+            // Con productos de peso, el listado pregunta cuáles han llegado a 0
+            $_SESSION['preguntaCeros'] = $guardar['preguntaCeros'];
+        }
         header('Location: pedidosListado.php');
     } else {
         if (isset($guardar['errores']) || is_array($guardar['errores'])) {

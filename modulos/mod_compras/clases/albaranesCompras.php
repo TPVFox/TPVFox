@@ -952,10 +952,6 @@ class AlbaranesCompras extends ClaseCompras
                 }
             }
         }
-        if (count($errores) === 0 && isset($datosAlbaran['Productos'])) {
-            // Si lleva productos con un aplicado abierto, se avisa en el listado para que se anule a la vez
-            (new ClaseHojasConteo())->avisarAplicadosAbiertos(json_decode($datosAlbaran['Productos']), $Tienda['idTienda']);
-        }
         return $errores;
     }
 
