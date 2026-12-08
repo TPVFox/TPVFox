@@ -371,6 +371,16 @@ function posstockEnviarSinCriticas() {
     _posstockEnviarPedido(pendiente.proveedor.id);
 }
 
+function posstockAbrirPedido() {
+    var url = window._posstockUrlPedido;
+    cerrarPopUp();
+    if (!url) {
+        return;
+    }
+    window._posstockUrlPedido = undefined;
+    window.open(url, "_blank");
+}
+
 function _posstockEnviarPedido(idProveedor) {
     var lineas = _posstockCasillasPedido().filter(function (casilla) {
         return casilla.checked && !casilla.disabled;
@@ -401,8 +411,10 @@ function _posstockEnviarPedido(idProveedor) {
                 aviso += _posstockParrafo("De baja, añadidos tachados: " + resultado.bajas.join(", ") + ".");
             }
             aviso += _posstockParrafo("Si tenías el pedido abierto en otra pestaña, ciérrala sin tocarlo: se abre de nuevo con lo añadido.");
+            // El pedido se abre al pulsar: abierto con la respuesta, la pestaña sale a la vez que el resumen y no deja leerlo
+            window._posstockUrlPedido = "../mod_compras/" + resultado.url;
+            aviso += '<p><button type="button" class="btn btn-primary" onclick="posstockAbrirPedido()">Abrir el pedido</button></p>';
             _posstockAvisar("Pedido hecho", aviso);
-            window.open("../mod_compras/" + resultado.url, "_blank");
         },
         error: function () {
             _posstockAvisar("Hacer pedido", _posstockParrafo("Error de comunicación al hacer el pedido."));
@@ -417,6 +429,7 @@ window.hacerPedidoPosstock              = hacerPedidoPosstock;
 window.posstockMarcarCriticasYAltas     = posstockMarcarCriticasYAltas;
 window.posstockMarcarCriticasSinMarcar  = posstockMarcarCriticasSinMarcar;
 window.posstockEnviarSinCriticas        = posstockEnviarSinCriticas;
+window.posstockAbrirPedido              = posstockAbrirPedido;
 
 export {
     _posstockGetArticulosFiltrados,
@@ -427,4 +440,5 @@ export {
     posstockMarcarCriticasYAltas,
     posstockMarcarCriticasSinMarcar,
     posstockEnviarSinCriticas,
+    posstockAbrirPedido,
 };
