@@ -77,7 +77,13 @@ function htmlCampoTarea($clase, $campo, $valor, $usuarios)
             }
             break;
         case 'usuario':
+            // Sin asignar, la incidencia la ven todos, como con el responsable de la configuración de tareas
+            $sinAsignar = '';
+            if ((string) $valor === '0') {
+                $sinAsignar = 'selected';
+            }
             $html = $etiqueta . '<select class="form-control" id="' . escapar($id) . '" name="' . escapar($nombre) . '">';
+            $html .= '<option value="0" ' . $sinAsignar . '>Sin asignar: la ven todos</option>';
             foreach ($usuarios as $usuario) {
                 $html .= '<option value="' . (int) $usuario['id'] . '" ' . ((string) $usuario['id'] === (string) $valor ? 'selected' : '') . '>' . escapar($usuario['nombre']) . '</option>';
             }
@@ -157,6 +163,9 @@ function textoValorCampo($campo, $valor, $usuarios)
     if ($campo['tipo'] === 'casilla') {
         $respuesta = !empty($valor) ? 'Sí' : 'No';
     } elseif ($campo['tipo'] === 'usuario') {
+        if ((string) $valor === '0') {
+            $respuesta = 'Sin asignar';
+        }
         foreach ($usuarios as $usuario) {
             if ((string) $usuario['id'] === (string) $valor) {
                 $respuesta = $usuario['nombre'];
