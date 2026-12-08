@@ -204,14 +204,15 @@ function crearHojaConteoPosstock() {
         },
         success: function (response) {
             var resultado = JSON.parse(response);
-            if (!resultado.ok) {
-                alert(resultado.motivo || "No se pudo crear la hoja de conteo.");
-                return;
+            if (resultado.ok) {
+                window.open("../mod_producto/hojaConteo.php?id=" + resultado.id + "&accion=editar", "_blank");
+            } else {
+                // El rechazo llega compuesto con su formato
+                _posstockAvisar("Crear hoja de conteo", resultado.error || _posstockParrafo("No se pudo crear la hoja de conteo."));
             }
-            window.open("../mod_producto/hojaConteo.php?id=" + resultado.id + "&accion=editar", "_blank");
         },
         error: function () {
-            alert("Error de comunicación al crear la hoja de conteo.");
+            _posstockAvisar("Crear hoja de conteo", _posstockParrafo("Error de comunicación al crear la hoja de conteo."));
         },
         complete: function () {
             if (btn) {
@@ -240,14 +241,19 @@ function _posstockDelProveedorPrincipal(casilla, severidades) {
     return severidades.indexOf(casilla.getAttribute("data-severidad")) !== -1 && casilla.getAttribute("data-principal") === "1";
 }
 
-function _posstockTextoDeAviso(aviso) {
-    return $("<div>").html(String(aviso)).text().trim();
+function _posstockParrafo(texto) {
+    return "<p>" + $("<span>").text(texto).html() + "</p>";
+}
+
+function _posstockAvisar(titulo, html) {
+    // Los avisos de crear la hoja y de hacer el pedido, en una ventana: la tabla y sus marcas se quedan
+    abrirModal(titulo, html);
 }
 
 function hacerPedidoPosstock() {
     var proveedores = window.posstockProveedoresIncluir || [];
     if (proveedores.length !== 1) {
-        alert("Para hacer el pedido, elige un solo proveedor en el filtro de proveedores.");
+        _posstockAvisar("Hacer pedido", _posstockParrafo("Para hacer el pedido, elige un solo proveedor en el filtro de proveedores."));
         return;
     }
     var proveedor = proveedores[0];
@@ -259,7 +265,8 @@ function hacerPedidoPosstock() {
         success: function (response) {
             var resultado = JSON.parse(response);
             if (resultado.error) {
-                alert(_posstockTextoDeAviso(resultado.error));
+                // El rechazo llega compuesto con su formato
+                _posstockAvisar("Hacer pedido", resultado.error);
                 return;
             }
             // Lo que ya va en el pedido, marcado y bloqueado: no se quita desde aquí
@@ -275,14 +282,14 @@ function hacerPedidoPosstock() {
             if (resultado.abierto && window._posstockPedidoComprobado !== visto) {
                 window._posstockPedidoComprobado = visto;
                 console.log("POSStock: pedido abierto nº " + resultado.numero + " con " + enPedido.length + " productos");
-                alert("El pedido nº " + resultado.numero + " de este proveedor ya lleva los productos marcados en gris: "
-                    + "se quitan en compras. Marca los que faltan y pulsa otra vez «Hacer pedido».");
+                _posstockAvisar("Hacer pedido", _posstockParrafo("El pedido nº " + resultado.numero + " de este proveedor ya lleva los productos marcados en gris: "
+                    + "se quitan en compras. Marca los que faltan y pulsa otra vez «Hacer pedido»."));
                 return;
             }
             _posstockSeguirPedido(proveedor);
         },
         error: function () {
-            alert("Error de comunicación al buscar el pedido del proveedor.");
+            _posstockAvisar("Hacer pedido", _posstockParrafo("Error de comunicación al buscar el pedido del proveedor."));
         },
     });
 }
@@ -292,17 +299,15 @@ function _posstockSeguirPedido(proveedor) {
     var marcadas = libres.filter(function (casilla) { return casilla.checked; });
     if (marcadas.length === 0) {
         // Sin nada marcado: las críticas y altas se marcan para revisarlas; no se envía nada
-        if (!confirm("¿Quieres añadir todas las críticas y altas?")) {
-            return;
-        }
         var aMarcar = libres.filter(function (casilla) { return _posstockDelProveedorPrincipal(casilla, ["CRITICA", "ALTA"]); });
         if (aMarcar.length === 0) {
-            alert("No hay críticas ni altas de este proveedor por marcar.");
+            _posstockAvisar("Hacer pedido", _posstockParrafo("No hay críticas ni altas de este proveedor por marcar."));
             return;
         }
-        aMarcar.forEach(function (casilla) { casilla.checked = true; });
-        console.log("POSStock: marcadas " + aMarcar.length + " críticas y altas para revisar");
-        alert("Marcadas las críticas y altas. Revisa la lista y pulsa otra vez «Hacer pedido».");
+        window._posstockCriticasYAltas = aMarcar;
+        _posstockAvisar("Hacer pedido", _posstockParrafo("¿Quieres añadir todas las críticas y altas?")
+            + '<p><button type="button" class="btn btn-primary" onclick="posstockMarcarCriticasYAltas()">Marcar las críticas y altas</button> '
+            + '<button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button></p>');
         return;
     }
     var faltan = libres.filter(function (casilla) {
@@ -326,6 +331,18 @@ function _posstockAvisarCriticasSinMarcar(proveedor, faltan) {
         + '<p><button type="button" class="btn btn-primary" onclick="posstockMarcarCriticasSinMarcar()">Marcarlos y revisar</button> '
         + '<button type="button" class="btn btn-default" onclick="posstockEnviarSinCriticas()">Enviar sin ellos</button> '
         + '<button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button></p>');
+}
+
+function posstockMarcarCriticasYAltas() {
+    var aMarcar = window._posstockCriticasYAltas;
+    cerrarPopUp();
+    if (!aMarcar) {
+        return;
+    }
+    aMarcar.forEach(function (casilla) { casilla.checked = true; });
+    window._posstockCriticasYAltas = undefined;
+    console.log("POSStock: marcadas " + aMarcar.length + " críticas y altas para revisar");
+    _posstockAvisar("Hacer pedido", _posstockParrafo("Marcadas las críticas y altas. Revisa la lista y pulsa otra vez «Hacer pedido»."));
 }
 
 function posstockMarcarCriticasSinMarcar() {
@@ -366,23 +383,24 @@ function _posstockEnviarPedido(idProveedor) {
         success: function (response) {
             var resultado = JSON.parse(response);
             if (resultado.error) {
-                alert(_posstockTextoDeAviso(resultado.error));
+                // El rechazo llega compuesto con su formato
+                _posstockAvisar("Hacer pedido", resultado.error);
                 return;
             }
             window._posstockPedidoComprobado = undefined;
-            var aviso = "Añadidos al pedido: " + ((resultado.anadidos || []).join(", ") || "ninguno") + ".";
+            var aviso = _posstockParrafo("Añadidos al pedido: " + ((resultado.anadidos || []).join(", ") || "ninguno") + ".");
             if ((resultado.yaEstaban || []).length) {
-                aviso += "\nYa estaban, sin cambiar: " + resultado.yaEstaban.join(", ") + ".";
+                aviso += _posstockParrafo("Ya estaban, sin cambiar: " + resultado.yaEstaban.join(", ") + ".");
             }
             if ((resultado.bajas || []).length) {
-                aviso += "\nDe baja, añadidos tachados: " + resultado.bajas.join(", ") + ".";
+                aviso += _posstockParrafo("De baja, añadidos tachados: " + resultado.bajas.join(", ") + ".");
             }
-            aviso += "\nSi tenías el pedido abierto en otra pestaña, ciérrala sin tocarlo: se abre de nuevo con lo añadido.";
-            alert(aviso);
+            aviso += _posstockParrafo("Si tenías el pedido abierto en otra pestaña, ciérrala sin tocarlo: se abre de nuevo con lo añadido.");
+            _posstockAvisar("Pedido hecho", aviso);
             window.open("../mod_compras/" + resultado.url, "_blank");
         },
         error: function () {
-            alert("Error de comunicación al hacer el pedido.");
+            _posstockAvisar("Hacer pedido", _posstockParrafo("Error de comunicación al hacer el pedido."));
         },
     });
 }
@@ -391,6 +409,7 @@ window.exportarPOSStockCSV              = exportarPOSStockCSV;
 window.imprimirPOSStockPDF              = imprimirPOSStockPDF;
 window.crearHojaConteoPosstock          = crearHojaConteoPosstock;
 window.hacerPedidoPosstock              = hacerPedidoPosstock;
+window.posstockMarcarCriticasYAltas     = posstockMarcarCriticasYAltas;
 window.posstockMarcarCriticasSinMarcar  = posstockMarcarCriticasSinMarcar;
 window.posstockEnviarSinCriticas        = posstockEnviarSinCriticas;
 
@@ -400,6 +419,7 @@ export {
     imprimirPOSStockPDF,
     crearHojaConteoPosstock,
     hacerPedidoPosstock,
+    posstockMarcarCriticasYAltas,
     posstockMarcarCriticasSinMarcar,
     posstockEnviarSinCriticas,
 };
