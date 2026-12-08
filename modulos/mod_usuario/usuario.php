@@ -71,7 +71,7 @@
 			// Cambiamos atributo de login para que no pueda modificarlo.
 			$AtributoLogin = 'readonly';
 			// Ahora ponemos el estado por defecto segun el dato obtenido en la BD .
-			if (count($_POST) === 0) {
+			if (!isset($_POST['idUsuario'])) {
 				$i = 0;
 				foreach ($estados as $estado) {
 					if ($UsuarioUnico['estado'] == $estado['valor']) {
@@ -85,7 +85,9 @@
 
 	if (!isset($error)) {
 
-		if (count($_POST) > 0) {
+		// Solo guarda el formulario de esta ficha, que siempre trae idUsuario: el de acceso, tras perder la sesión,
+		// también se envía a esta dirección y dejaría al usuario sin permisos.
+		if (isset($_POST['idUsuario'])) {
 			// Ya enviamos el formulario y gestionamos lo enviado.
 			$datos = $_POST;
 			if ($titulo === "Crear Usuario") {
