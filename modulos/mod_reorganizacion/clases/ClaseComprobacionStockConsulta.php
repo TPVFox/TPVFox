@@ -335,9 +335,9 @@ class ClaseComprobacionStockConsulta extends TFModelo
             SELECT DISTINCT idArticulo
             FROM stocksRegularizacion
             WHERE idArticulo IN ($idsCsv)
-              AND estado = 'Activo'
-              AND fechaRegularizacion BETWEEN '$desde 00:00:00' AND '$hasta 23:59:59'
-        ");
+              AND estado = ?
+              AND fechaRegularizacion BETWEEN ? AND ?
+        ", array(K_STOCKREGULARIZACION_ESTADO_ACTIVO, $desde . ' 00:00:00', $hasta . ' 23:59:59'));
     }
 
     // El ejercicio anterior: catálogo y movimientos del producto
@@ -553,33 +553,36 @@ class ClaseComprobacionStockConsulta extends TFModelo
         return implode(',', array_map('intval', $ids));
     }
 
-    private function filasDe($sql)
+    private function filasDe($sql, $parametros = array())
     {
         // @ Objetivo
         // Ejecutar la consulta y entregar siempre un array de filas: una lectura que
         // no devuelve conjunto es un conjunto vacío, y no algo que cada método tenga
         // que mirar por su cuenta.
         // @ Parametros
-        //      $sql -> string.
+        //      $sql -> string, con `?` para cada valor de $parametros.
+        //      $parametros -> array, los valores; vacío si la consulta no tiene `?`.
         // @ Devolvemos
         //      array de filas.
-        $filas = $this->consulta($sql)['datos'];
+        $leidas = $this->consulta($sql, $parametros);
+        $filas = $leidas['datos'];
         if (!is_array($filas)) {
             return array();
         }
         return $filas;
     }
 
-    private function idsDe($sql)
+    private function idsDe($sql, $parametros = array())
     {
         // @ Objetivo
         // La columna idArticulo de la consulta, como enteros.
         // @ Parametros
-        //      $sql -> string, con idArticulo entre los campos seleccionados.
+        //      $sql -> string, con idArticulo entre los campos seleccionados y `?` para cada valor de $parametros.
+        //      $parametros -> array, los valores; vacío si la consulta no tiene `?`.
         // @ Devolvemos
         //      array de int.
         $ids = array();
-        foreach ($this->filasDe($sql) as $fila) {
+        foreach ($this->filasDe($sql, $parametros) as $fila) {
             $ids[] = (int) $fila['idArticulo'];
         }
         return $ids;
