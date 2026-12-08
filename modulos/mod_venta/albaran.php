@@ -262,10 +262,14 @@ if (isset($_POST['Guardar'])) {
                         }
                     } else {
                         // Lo que documenta es guardar: los aplicados de conteo de este temporal pasan a documentados
-                        $idGuardado = $idAlbaran > 0 ? $idAlbaran : (isset($addNuevo['id']) ? $addNuevo['id'] : 0);
+                        $idGuardado = $idAlbaran;
+                        if (isset($addNuevo['id'])) {
+                            $idGuardado = $addNuevo['id'];
+                        }
                         $anteriorConexion = ModeloP::usarConexion($BDTpv);
                         try {
-                            if (!(new ClaseHojasConteo())->documentarPorTemporal(ClaseHojasConteo::TEMPORAL_VENTAS, $idTemporal, $idGuardado, $Usuario['id'])) {
+                            $CHojasDocumentar = new ClaseHojasConteo();
+                            if (!$CHojasDocumentar->documentarPorTemporal(ClaseHojasConteo::TEMPORAL_VENTAS, $idTemporal, $idGuardado, $Usuario['id'])) {
                                 $errores[] = $CalbAl->montarAdvertencia('danger', 'Error al documentar los aplicados del albarán.');
                             }
                         } finally {
@@ -424,6 +428,11 @@ if ($idTemporal > 0) {
     $a = $accion;
 }
 $html_accion = '<span>' . $a . '</span>';
+// Un albarán con incidencias: si documenta aplicados de conteo, su corrección desaparecería al modificarlo
+$avisoIncidencias = '';
+if ($idAlbaran > 0 && $accion !== 'ver' && !isset($incidenciasAdjuntas['error']) && count($incidenciasAdjuntas['datos']) > 0) {
+    $avisoIncidencias = $CalbAl->montarAdvertencia('warning', 'Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.', 'OK');
+}
 ?>
 <!DOCTYPE html>
 <html>
@@ -541,11 +550,7 @@ $html_accion = '<span>' . $a . '</span>';
         }
         ?>
         <?php
-        // Un albarán con incidencias: si documenta aplicados de conteo, su corrección desaparecería al modificarlo
-        $incidenciasAlbaran = ($idAlbaran > 0 && $accion !== 'ver') ? (new ClaseIncidencia($BDTpv))->incidenciasDelDocumento($idAlbaran, 'mod_ventas', 'albaran') : array();
-        if (!isset($incidenciasAlbaran['error']) && count($incidenciasAlbaran) > 0) {
-            echo '<div class="alert alert-warning">Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.</div>';
-        }
+        echo $avisoIncidencias;
         ?>
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <div class="col-md-12">
