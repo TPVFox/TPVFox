@@ -334,9 +334,11 @@ function _posstockAvisarCriticasSinMarcar(proveedor, faltan) {
 }
 
 function posstockMarcarCriticasYAltas() {
+    // El aviso cambia el texto de la ventana abierta: cerrarla y abrirla otra vez durante su animación deja la
+    // pantalla en negro
     var aMarcar = window._posstockCriticasYAltas;
-    cerrarPopUp();
     if (!aMarcar) {
+        cerrarPopUp();
         return;
     }
     aMarcar.forEach(function (casilla) { casilla.checked = true; });
@@ -357,12 +359,15 @@ function posstockMarcarCriticasSinMarcar() {
 }
 
 function posstockEnviarSinCriticas() {
+    // La misma ventana dice que se está pasando al pedido, sin sus botones, hasta que llega el resultado: cerrarla
+    // y abrirla otra vez con una respuesta rápida deja la pantalla en negro
     var pendiente = window._posstockCriticasSinMarcar;
-    cerrarPopUp();
     if (!pendiente) {
+        cerrarPopUp();
         return;
     }
     window._posstockCriticasSinMarcar = undefined;
+    _posstockAvisar("Hacer pedido", _posstockParrafo("Pasando los productos al pedido…"));
     _posstockEnviarPedido(pendiente.proveedor.id);
 }
 
