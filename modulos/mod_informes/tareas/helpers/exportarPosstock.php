@@ -6,7 +6,7 @@
 function ordenarFilasPosstock($filas)
 {
     // @ Objetivo: las filas del CSV y del PDF en el orden de la tabla (`PosstockTabla.js`): por su clave de orden
-    // y, con la misma clave, por el producto; una fila sin clave, al final (TQT/CC-2026-012).
+    // y, con la misma clave, por el producto; una fila sin clave, al final.
     // @ Parametros: $filas -> (array) las incidencias del motor
     // @ Devolvemos: (array) las mismas, ordenadas
     usort($filas, static function ($a, $b) {

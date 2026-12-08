@@ -59,7 +59,7 @@ class PosstockC6Detector
      * @param float  $umbral_rop_mult     Umbral: stock > N×ROP → reconstruir (defecto 10.0)
      * @param float  $umbral_stock_neg    Umbral: stock < -N → reconstruir (defecto 2.0)
      * @param float  $desviaciones_excepcional Desviaciones sobre la media de los demás días con venta que hacen
-     *                                    excepcional un día; 0 = sin recorte (`TQT/CC-2026-013`)
+     *                                    excepcional un día; 0 = sin recorte
      *
      * @return array  Filas de incidencia o ['error' => ...]
      */
@@ -178,7 +178,7 @@ class PosstockC6Detector
         foreach ($ventas_cant as $id => $fechas_map) {
             $n           = count($fechas_map);
             if ($n < $min_ventas_effective) continue;
-            // Los días de venta excepcional cuentan como el tope de los normales (TQT/CC-2026-013)
+            // Los días de venta excepcional cuentan como el tope de los normales
             [$fechas_map, $dias_excepcionales] = PosstockStatistics::recortarVentasExcepcionales($fechas_map, $desviaciones_excepcional);
             $total_units = array_sum($fechas_map);
 

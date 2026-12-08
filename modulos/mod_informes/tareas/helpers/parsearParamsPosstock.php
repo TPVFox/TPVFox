@@ -173,7 +173,7 @@ function parsearParamsPosstock(array &$respuesta, string $tipo_periodo = ''): ?a
         'umbral_reconstituir_rop'     => max(3.0, (float)(string)($posstock_node->umbral_reconstituir_rop ?: '10')),
         // Umbral negativo: si stock < -N se reconstruye (almacenado como positivo, aplicado como -N)
         'umbral_stock_negativo'       => max(0.0, (float)(string)($posstock_node->umbral_stock_negativo ?: '2')),
-        // C6 — desviaciones que hacen excepcional un día de venta; 0 = sin recorte (TQT/CC-2026-013)
+        // C6 — desviaciones que hacen excepcional un día de venta; 0 = sin recorte
         'c6_excepcional_desviaciones' => isset($posstock_node->c6_excepcional_desviaciones) ? max(0.0, min(10.0, (float)(string)$posstock_node->c6_excepcional_desviaciones)) : 3.0,
         // C1 — Umbrales de fraccionado
         'c1_umbral_fraccionado'       => max(0.01, min(0.49, (float)(string)($posstock_node->c1_umbral_fraccionado ?: '0.05'))),

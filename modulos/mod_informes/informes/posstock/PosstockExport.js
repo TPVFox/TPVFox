@@ -224,8 +224,8 @@ function crearHojaConteoPosstock() {
 
 // ── Hacer el pedido desde el punto de pedido ─────────────────────────────────
 //
-// Con un solo proveedor en el filtro, lleva las filas marcadas del punto de pedido a su pedido en compras
-// (TQT/CC-2026-014). Nada se envía sin estar marcado en la lista:
+// Con un solo proveedor en el filtro, lleva las filas marcadas del punto de pedido a su pedido en compras.
+// Nada se envía sin estar marcado en la lista:
 //  1. Pregunta a compras por el pedido abierto del proveedor: sus productos se marcan y se bloquean —se quitan en
 //     compras—; la primera vez se avisa y se espera.
 //  2. Sin nada marcado, pregunta por las críticas y altas: si se acepta, las marca y espera a que se revisen.

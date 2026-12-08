@@ -536,7 +536,7 @@ class PosstockStatistics
     }
 
     /**
-     * Recorta los días de venta excepcional de un producto (`TQT/CC-2026-013`).
+     * Recorta los días de venta excepcional de un producto.
      *
      * Entre los días con venta, un día es excepcional si pasa de la media más `$desviaciones` desviaciones
      * de los demás días con venta que aún no se han apartado; los excepcionales se apartan y se repite

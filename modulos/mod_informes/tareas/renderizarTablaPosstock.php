@@ -36,7 +36,7 @@ $cfg = [
     'umbral_caducidad_semanas' => (int)($_POST['c3a_umbral_caducidad'] ?? 24),
     'c3a_multiplicador_cadencia' => (float)($_POST['c3a_multiplicador_cadencia'] ?? 3.0),
     'mostrar_tecnico'          => !empty($_POST['mostrar_tecnico']),
-    // Las casillas del punto de pedido, para quien puede crear pedidos de compras (TQT/CC-2026-014)
+    // Las casillas del punto de pedido, para quien puede crear pedidos de compras
     'puede_pedir'              => isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', array('modulo' => 'mod_compras', 'vista' => 'pedidosListado.php')) == 1,
 ];
 

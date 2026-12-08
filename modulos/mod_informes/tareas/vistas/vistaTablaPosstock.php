@@ -55,7 +55,7 @@ function renderTablaPosstock(array $filas, array $cfg): string
         $detalle          = '';
         $tipoLabel        = '';
         $posibleCausaHtml = null;   // null = usar htmlspecialchars($f['posible_causa']); set HTML directamente para tipos enriquecidos
-        $casillaPedido = '';        // La casilla para llevar la fila al pedido (TQT/CC-2026-014), solo en el punto de pedido
+        $casillaPedido = '';        // La casilla para llevar la fila al pedido, solo en el punto de pedido
         $tipo             = $f['tipo'] ?? '';
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -1445,7 +1445,7 @@ function renderTablaPosstock(array $filas, array $cfg): string
                     . ($esPeso ? number_format($unidadesPedidas, 2, '.', '') : (int)round($unidadesPedidas)) . ' ' . $unidad . '</span>';
             }
 
-            // Días de venta excepcional recortados en el cálculo (TQT/CC-2026-013)
+            // Días de venta excepcional recortados en el cálculo
             $badgeC6Exc = '';
             if (!empty($f['dias_excepcionales'])) {
                 $cifra = static fn($v) => rtrim(rtrim(number_format((float)$v, 2, '.', ''), '0'), '.');
@@ -1454,7 +1454,7 @@ function renderTablaPosstock(array $filas, array $cfg): string
             }
 
             // La casilla para llevar la fila al pedido del proveedor, con su cantidad recomendada; con «Stock OK», 1,
-            // para que ninguna línea entre a 0 y se valide en el pedido (TQT/CC-2026-014)
+            // para que ninguna línea entre a 0 y se valide en el pedido
             if ($tipo === 'Punto de Pedido' && !empty($cfg['puede_pedir'])) {
                 $casillaPedido = '<input type="checkbox" class="posstockPedir" data-idarticulo="' . (int)($f['idArticulo'] ?? 0) . '"'
                     . ' data-nombre="' . htmlspecialchars((string)($f['nombre'] ?? '')) . '"'
