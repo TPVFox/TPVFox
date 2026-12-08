@@ -307,6 +307,10 @@ function arbolFamiliasConteo($familias)
 {
     // @ Objetivo
     // La hoja impresa usa ClaseHojasConteo::arbolFamilias(), la misma que ordena el móvil.
+    // @ Parametros
+    // $familias -> (array) todas las familias, con idFamilia, familiaNombre y familiaPadre.
+    // @ Devolvemos
+    // (array) el árbol de ClaseHojasConteo::arbolFamilias().
     global $RutaServidor, $HostNombre, $URLCom;
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
     return ClaseHojasConteo::arbolFamilias($familias);
@@ -316,6 +320,10 @@ function familiaDeConteo($idsFamilias, $arbol)
 {
     // @ Objetivo
     // La hoja impresa usa ClaseHojasConteo::familiaDelProducto(), la misma que ordena el móvil.
+    // @ Parametros
+    // $idsFamilias -> (int[]) las familias del producto; $arbol -> el de arbolFamiliasConteo().
+    // @ Devolvemos
+    // La familia más concreta del producto, como la da ClaseHojasConteo::familiaDelProducto().
     global $RutaServidor, $HostNombre, $URLCom;
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
     return ClaseHojasConteo::familiaDelProducto($idsFamilias, $arbol);
@@ -325,6 +333,10 @@ function agruparProductosConteo($productos, $arbol)
 {
     // @ Objetivo
     // La hoja impresa usa ClaseHojasConteo::agruparProductos(), la misma que ordena el móvil.
+    // @ Parametros
+    // $productos -> (array) los productos, cada uno con sus familias; $arbol -> el de arbolFamiliasConteo().
+    // @ Devolvemos
+    // (array) los grupos por familia, cada uno con 'familia' y 'productos'.
     global $RutaServidor, $HostNombre, $URLCom;
     include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
     return ClaseHojasConteo::agruparProductos($productos, $arbol);
@@ -334,7 +346,15 @@ function cantidadConteoImpresa($valor, $tipo)
 {
     // @ Objetivo
     // El stock con los decimales de su tipo: ninguno por unidades, tres al peso.
-    return number_format((float) $valor, $tipo === 'peso' ? 3 : 0, ',', '');
+    // @ Parametros
+    // $valor -> la cantidad; $tipo -> (string) el tipo del producto, 'peso' o 'unidad'.
+    // @ Devolvemos
+    // (string) la cantidad con coma decimal y sin separador de miles.
+    $decimales = 0;
+    if ($tipo === 'peso') {
+        $decimales = 3;
+    }
+    return number_format((float) $valor, $decimales, ',', '');
 }
 
 function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
@@ -346,7 +366,10 @@ function htmlHojaConteoImpresa($grupos, $conStock, $cabecera)
     // «Para contar» ($conStock false) no lleva el stock.
     // @ Parametros
     // $grupos   -> los de agruparProductosConteo, con referencia, stock y tipo en cada producto.
+    // $conStock -> (bool) «Con el stock», o «Para contar» si es false.
     // $cabecera -> titulo y total; fecha y horaInicio, si se saben; numero, tipo y motivo si sale de una hoja.
+    // @ Devolvemos
+    // (string) el HTML de la hoja, para TCPDF.
     $modelo = $conStock ? 'Con el stock' : 'Para contar';
     $html = '<table border="1" cellpadding="5" cellspacing="0" width="100%"><tr><td>'
         . '<font size="10"><b>Cómo contar</b></font><br/><font size="9">'

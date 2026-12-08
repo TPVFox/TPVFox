@@ -9,16 +9,39 @@ function ordenarFilasPosstock($filas)
     // y, con la misma clave, por el producto; una fila sin clave, al final.
     // @ Parametros: $filas -> (array) las incidencias del motor
     // @ Devolvemos: (array) las mismas, ordenadas
-    usort($filas, static function ($a, $b) {
-        $claveA = isset($a['orden_clave']) ? (string) $a['orden_clave'] : '';
-        $claveB = isset($b['orden_clave']) ? (string) $b['orden_clave'] : '';
-        if ($claveA === '' || $claveB === '') {
-            return ($claveA === '') <=> ($claveB === '');
-        }
-        $orden = strcmp($claveA, $claveB);
-        return $orden !== 0 ? $orden : ((int) $a['idArticulo'] <=> (int) $b['idArticulo']);
-    });
+    usort($filas, 'compararFilasPosstock');
     return $filas;
+}
+
+function claveDeOrdenPosstock($fila)
+{
+    // @ Objetivo: la clave de orden de una fila, o vacía si no la tiene.
+    // @ Parametros: $fila -> (array) una incidencia del motor
+    // @ Devolvemos: (string) la clave
+    $clave = '';
+    if (isset($fila['orden_clave'])) {
+        $clave = (string) $fila['orden_clave'];
+    }
+    return $clave;
+}
+
+function compararFilasPosstock($a, $b)
+{
+    // @ Objetivo: la comparación del orden de la tabla: una fila sin clave va detrás; con las dos claves, por la
+    // clave y, si es la misma, por el producto.
+    // @ Parametros: $a, $b -> (array) dos incidencias del motor
+    // @ Devolvemos: (int) negativo, 0 o positivo, como pide usort
+    $claveA = claveDeOrdenPosstock($a);
+    $claveB = claveDeOrdenPosstock($b);
+    if ($claveA === '' || $claveB === '') {
+        $orden = ($claveA === '') <=> ($claveB === '');
+    } else {
+        $orden = strcmp($claveA, $claveB);
+        if ($orden === 0) {
+            $orden = (int) $a['idArticulo'] <=> (int) $b['idArticulo'];
+        }
+    }
+    return $orden;
 }
 
 function columnasCsvPosstock($grupos = null)
