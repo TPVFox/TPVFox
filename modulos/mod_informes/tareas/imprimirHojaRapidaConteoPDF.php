@@ -15,129 +15,55 @@
 //   id_hoja        — int, la hoja de conteo de la que sale: su número, tipo y motivo en la cabecera (opcional)
 
 require_once $RutaServidor . $HostNombre . '/clases/claseimprimir.php';
-include_once $URLCom . '/clases/DB.php';
 include_once $URLCom . '/modulos/mod_informes/funciones.php';
-
-$db = new DB($BDTpv);
+include_once $URLCom . '/modulos/mod_informes/clases/ClaseInformes.php';
 
 // ── Parámetros ────────────────────────────────────────────────────────────────
 
-$ids_raw       = trim($_POST['ids_articulos'] ?? '');
-$id_familia    = (int) ($_POST['id_familia'] ?? 0);
-$id_subfamilia = (int) ($_POST['id_subfamilia'] ?? 0);
-$solo_activos  = ($_POST['solo_activos'] ?? '1') !== '0';
-$titulo_custom = trim($_POST['titulo'] ?? '');
-$mostrar_stock = ($_POST['mostrar_stock'] ?? '1') !== '0';
-$id_hoja       = (int) ($_POST['id_hoja'] ?? 0);
-$idTiendaHoja  = (int) $_SESSION['tiendaTpv']['idTienda'];
-
-// ── Las familias, en su árbol ─────────────────────────────────────────────────
-
-$arbol = arbolFamiliasConteo($db->select('SELECT idFamilia, familiaNombre, familiaPadre FROM familias'));
-
-// ── Construir WHERE: los identificadores o la familia, con sus subfamilias ────
-
-$where_parts = array();
-$params = array();
-
-if ($ids_raw !== '') {
-    $ids_limpios = array_values(array_filter(
-        array_map('intval', explode(',', $ids_raw)),
-        fn($id) => $id > 0
-    ));
-    if (empty($ids_limpios)) {
-        $respuesta['error'] = 'IDs de artículos inválidos';
-        return;
+$campos = array('ids_articulos' => '', 'id_familia' => 0, 'id_subfamilia' => 0, 'solo_activos' => '1', 'titulo' => '', 'mostrar_stock' => '1', 'id_hoja' => 0);
+foreach ($campos as $campo => $defecto) {
+    if (isset($_POST[$campo])) {
+        $campos[$campo] = $_POST[$campo];
     }
-    $where_parts[] = 'a.idArticulo IN (' . implode(',', array_fill(0, count($ids_limpios), '?')) . ')';
-    $params = array_merge($params, $ids_limpios);
+}
+$titulo_custom = trim((string) $campos['titulo']);
+$mostrar_stock = $campos['mostrar_stock'] !== '0';
+// Una subfamilia es también una familia: se toma con lo que cuelga de ella
+$id_rama = (int) $campos['id_familia'];
+if ((int) $campos['id_subfamilia'] > 0) {
+    $id_rama = (int) $campos['id_subfamilia'];
 }
 
-$id_rama = $id_subfamilia > 0 ? $id_subfamilia : $id_familia;
-if ($id_rama > 0) {
-    // La familia y todas las que cuelgan de ella.
-    $rama = array($id_rama);
-    $familiasRaw = $db->select('SELECT idFamilia, familiaPadre FROM familias');
-    $cambio = true;
-    while ($cambio) {
-        $cambio = false;
-        foreach ($familiasRaw as $familia) {
-            if (in_array((int) $familia['familiaPadre'], $rama, true) && !in_array((int) $familia['idFamilia'], $rama, true)) {
-                $rama[] = (int) $familia['idFamilia'];
-                $cambio = true;
-            }
-        }
-    }
-    $where_parts[] = 'a.idArticulo IN (SELECT idArticulo FROM articulosFamilias WHERE idFamilia IN ('
-        . implode(',', array_fill(0, count($rama), '?')) . '))';
-    $params = array_merge($params, $rama);
-}
+// ── Los productos, con el stock y la referencia de la tienda, y las familias ──
 
-// Sin identificadores ni familia, no hay hoja: no se imprime el catálogo entero.
-if (empty($where_parts)) {
-    $respuesta['error'] = 'Se requiere al menos un filtro (familia o lista de artículos).';
+$CInformes = new ClaseInformes();
+$lectura = $CInformes->productosHojaImpresa(trim((string) $campos['ids_articulos']), $id_rama, $campos['solo_activos'] !== '0', (int) $Tienda['idTienda']);
+if (isset($lectura['error'])) {
+    $respuesta['error'] = $lectura['error'];
     return;
 }
-
-if ($solo_activos) {
-    $where_parts[] = "a.estado = 'Activo'";
-}
-
-// ── Los productos, con el stock y la referencia de la tienda ──────────────────
-
-$articulos = $db->select(
-    'SELECT a.idArticulo, a.articulo_name, a.tipo, MAX(t.crefTienda) AS referencia, COALESCE(SUM(s.stockOn), 0) AS stock'
-    . ' FROM articulos a'
-    . ' LEFT JOIN articulosStocks s ON s.idArticulo = a.idArticulo AND s.idTienda = ?'
-    . ' LEFT JOIN articulosTiendas t ON t.idArticulo = a.idArticulo AND t.idTienda = ?'
-    . ' WHERE ' . implode(' AND ', $where_parts)
-    . ' GROUP BY a.idArticulo, a.articulo_name, a.tipo',
-    array_merge(array($idTiendaHoja, $idTiendaHoja), $params)
-);
-
-if (empty($articulos)) {
-    $respuesta['error'] = 'No se encontraron artículos con los filtros indicados.';
-    return;
-}
-
-// Las familias de cada producto.
-$idsArticulos = array_map('intval', array_column($articulos, 'idArticulo'));
-$familiasDe = array();
-foreach ($db->select(
-    'SELECT idArticulo, idFamilia FROM articulosFamilias WHERE idArticulo IN (' . implode(',', array_fill(0, count($idsArticulos), '?')) . ')',
-    $idsArticulos
-) as $fila) {
-    $familiasDe[(int) $fila['idArticulo']][] = (int) $fila['idFamilia'];
-}
-foreach ($articulos as $n => $articulo) {
-    $articulos[$n]['familias'] = $familiasDe[(int) $articulo['idArticulo']] ?? array();
-}
-$grupos = agruparProductosConteo($articulos, $arbol);
+$articulos = $lectura['productos'];
+$grupos = agruparProductosConteo($articulos, arbolFamiliasConteo($lectura['familias']));
 
 // ── La cabecera: de la hoja de conteo, si sale de una ─────────────────────────
 
-$cabecera = array('titulo' => $titulo_custom !== '' ? $titulo_custom : 'Hoja de conteo', 'total' => count($articulos));
-if ($id_hoja > 0) {
-    $hojas = $db->select('SELECT id, tipoConteo, motivo, fechaInicio FROM stocksRegularizaciont WHERE id = ?', array($id_hoja));
-    if (!empty($hojas)) {
-        $cabecera['numero'] = (int) $hojas[0]['id'];
-        $cabecera['tipo'] = $hojas[0]['tipoConteo'];
-        $cabecera['motivo'] = $hojas[0]['motivo'];
-        if ($titulo_custom === '') {
-            $cabecera['titulo'] = 'Hoja de conteo nº ' . (int) $hojas[0]['id'];
-        }
-        $inicio = $hojas[0]['fechaInicio'];
+$titulo = 'Hoja de conteo';
+if ($titulo_custom !== '') {
+    $titulo = $titulo_custom;
+}
+$cabecera = array('titulo' => $titulo, 'total' => count($articulos));
+// La fecha y la hora de inicio, ya puestas: las de la hoja si ya está en conteo; si no, las de ahora
+$inicioHoja = $CInformes->inicioHojaImpresa((int) $campos['id_hoja']);
+if (count($inicioHoja['hoja']) > 0) {
+    $cabecera['numero'] = (int) $inicioHoja['hoja']['id'];
+    $cabecera['tipo'] = $inicioHoja['hoja']['tipoConteo'];
+    $cabecera['motivo'] = $inicioHoja['hoja']['motivo'];
+    if ($titulo_custom === '') {
+        $cabecera['titulo'] = 'Hoja de conteo nº ' . $cabecera['numero'];
     }
 }
-
-// La fecha y la hora de inicio, ya puestas: las de la hoja si ya está en conteo; si no, las de ahora, con la hora de
-// la base —la misma que apunta «Empezar conteo»—, no la de PHP, que puede ir en otra zona horaria.
-if (empty($inicio)) {
-    $ahora = $db->select('SELECT NOW() AS ahora');
-    $inicio = $ahora[0]['ahora'];
-}
-$cabecera['fecha'] = date('d/m/Y', strtotime($inicio));
-$cabecera['horaInicio'] = date('H:i', strtotime($inicio));
+$cabecera['fecha'] = date('d/m/Y', strtotime($inicioHoja['inicio']));
+$cabecera['horaInicio'] = date('H:i', strtotime($inicioHoja['inicio']));
 
 // ── Generar PDF ───────────────────────────────────────────────────────────────
 

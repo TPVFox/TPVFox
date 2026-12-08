@@ -778,6 +778,171 @@ class ClaseInformes extends TFModelo
         return $respuesta;
     }
 
+    public function productosHojaImpresa($idsArticulos, $idFamilia, $soloActivos, $idTienda)
+    {
+        // @ Objetivo
+        // Los productos de la hoja de conteo impresa: los de unos identificadores o los de una familia con todas las que
+        // cuelgan de ella, solo los activos si se pide, con su tipo y la referencia y el stock de la tienda, y las
+        // familias de cada uno; y las familias, leídas una vez, para ordenar la hoja en su árbol.
+        // @ Parametros
+        //      $idsArticulos -> (string) identificadores separados por comas, o vacío.
+        //      $idFamilia -> (int) la familia, o 0.
+        //      $soloActivos -> (bool) solo los productos activos.
+        //      $idTienda -> (int) la tienda del stock y de la referencia.
+        // @ Devolvemos
+        //      array ['productos' => cada uno con idArticulo, articulo_name, tipo, referencia, stock y familias,
+        //      'familias' => idFamilia, familiaNombre y familiaPadre de todas], o ['error' => el motivo].
+        $respuesta = array();
+        $condiciones = array();
+        $parametros = array();
+        if (trim((string) $idsArticulos) !== '') {
+            $ids = array();
+            foreach (explode(',', (string) $idsArticulos) as $id) {
+                if ((int) $id > 0) {
+                    $ids[] = (int) $id;
+                }
+            }
+            if (count($ids) === 0) {
+                $respuesta['error'] = 'IDs de artículos inválidos';
+            } else {
+                $condiciones[] = 'a.idArticulo IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+                $parametros = array_merge($parametros, $ids);
+            }
+        }
+        if (!isset($respuesta['error'])) {
+            try {
+                $familias = $this->filasDe('SELECT idFamilia, familiaNombre, familiaPadre FROM familias', array());
+                if ((int) $idFamilia > 0) {
+                    $rama = $this->ramaDeFamilia((int) $idFamilia, $familias);
+                    $condiciones[] = 'a.idArticulo IN (SELECT idArticulo FROM articulosFamilias WHERE idFamilia IN ('
+                        . implode(',', array_fill(0, count($rama), '?')) . '))';
+                    $parametros = array_merge($parametros, $rama);
+                }
+                // Sin identificadores ni familia, no hay hoja: no se imprime el catálogo entero
+                if (count($condiciones) === 0) {
+                    $respuesta['error'] = 'Se requiere al menos un filtro (familia o lista de artículos).';
+                } else {
+                    if ($soloActivos) {
+                        $condiciones[] = "a.estado = 'Activo'";
+                    }
+                    $productos = $this->filasDe(
+                        'SELECT a.idArticulo, a.articulo_name, a.tipo, MAX(t.crefTienda) AS referencia, COALESCE(SUM(s.stockOn), 0) AS stock'
+                        . ' FROM articulos a'
+                        . ' LEFT JOIN articulosStocks s ON s.idArticulo = a.idArticulo AND s.idTienda = ?'
+                        . ' LEFT JOIN articulosTiendas t ON t.idArticulo = a.idArticulo AND t.idTienda = ?'
+                        . ' WHERE ' . implode(' AND ', $condiciones)
+                        . ' GROUP BY a.idArticulo, a.articulo_name, a.tipo',
+                        array_merge(array((int) $idTienda, (int) $idTienda), $parametros)
+                    );
+                    if (count($productos) === 0) {
+                        $respuesta['error'] = 'No se encontraron artículos con los filtros indicados.';
+                    } else {
+                        $respuesta = array('productos' => $this->conSusFamilias($productos), 'familias' => $familias);
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('ClaseInformes: no se pudieron leer los productos de la hoja impresa: ' . $e->getMessage());
+                $respuesta = array('error' => 'No se pudieron leer los productos de la hoja.');
+            }
+        }
+        return $respuesta;
+    }
+
+    public function inicioHojaImpresa($idHoja)
+    {
+        // @ Objetivo
+        // La hoja de conteo de la que sale la hoja impresa, si sale de una, y su inicio: el de la hoja si ya está en
+        // conteo; si no, el de ahora con la hora de la base —la misma que apunta «Empezar conteo»—, no la de PHP, que
+        // puede ir en otra zona horaria.
+        // @ Parametros
+        //      $idHoja -> (int) la hoja de conteo, o 0.
+        // @ Devolvemos
+        //      array ['hoja' => id, tipoConteo y motivo, o vacío si no hay, 'inicio' => fecha y hora].
+        $respuesta = array('hoja' => array(), 'inicio' => '');
+        if ((int) $idHoja > 0) {
+            $hojas = $this->filasDe('SELECT id, tipoConteo, motivo, fechaInicio FROM stocksRegularizaciont WHERE id = ?', array((int) $idHoja));
+            if (count($hojas) > 0) {
+                $respuesta['hoja'] = $hojas[0];
+                $respuesta['inicio'] = (string) $hojas[0]['fechaInicio'];
+            }
+        }
+        if ($respuesta['inicio'] === '') {
+            $ahora = $this->filasDe('SELECT NOW() AS ahora', array());
+            $respuesta['inicio'] = $ahora[0]['ahora'];
+        }
+        return $respuesta;
+    }
+
+    private function filasDe($sql, $parametros)
+    {
+        // @ Objetivo
+        // Las filas de una lectura; un fallo de la base, como excepción, para que quien lee lo trate una vez.
+        // @ Parametros
+        //      $sql -> (string) la consulta, con `?`; $parametros -> (array) sus valores.
+        // @ Devolvemos
+        //      (array) las filas, vacío si no hay ninguna.
+        $leidos = $this->consulta($sql, $parametros);
+        if (isset($leidos['error'])) {
+            throw new Exception((string) $leidos['error']);
+        }
+        $filas = array();
+        if (is_array($leidos['datos'])) {
+            $filas = $leidos['datos'];
+        }
+        return $filas;
+    }
+
+    private function ramaDeFamilia($idFamilia, $familias)
+    {
+        // @ Objetivo
+        // La familia y todas las que cuelgan de ella, a cualquier profundidad.
+        // @ Parametros
+        //      $idFamilia -> (int) la familia; $familias -> (array) todas, con idFamilia y familiaPadre.
+        // @ Devolvemos
+        //      (int[]) los identificadores de la rama, la familia la primera.
+        $rama = array($idFamilia);
+        $cambio = true;
+        while ($cambio) {
+            $cambio = false;
+            foreach ($familias as $familia) {
+                if (in_array((int) $familia['familiaPadre'], $rama, true) && !in_array((int) $familia['idFamilia'], $rama, true)) {
+                    $rama[] = (int) $familia['idFamilia'];
+                    $cambio = true;
+                }
+            }
+        }
+        return $rama;
+    }
+
+    private function conSusFamilias($productos)
+    {
+        // @ Objetivo
+        // Cada producto con las familias en las que está.
+        // @ Parametros
+        //      $productos -> (array) los productos, con idArticulo.
+        // @ Devolvemos
+        //      (array) los mismos, cada uno con 'familias' (int[]), vacío si no está en ninguna.
+        $ids = array();
+        foreach ($productos as $producto) {
+            $ids[] = (int) $producto['idArticulo'];
+        }
+        $familiasDe = array();
+        $filas = $this->filasDe(
+            'SELECT idArticulo, idFamilia FROM articulosFamilias WHERE idArticulo IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+            $ids
+        );
+        foreach ($filas as $fila) {
+            $familiasDe[(int) $fila['idArticulo']][] = (int) $fila['idFamilia'];
+        }
+        foreach ($productos as $n => $producto) {
+            $productos[$n]['familias'] = array();
+            if (isset($familiasDe[(int) $producto['idArticulo']])) {
+                $productos[$n]['familias'] = $familiasDe[(int) $producto['idArticulo']];
+            }
+        }
+        return $productos;
+    }
+
     private function buildFiltroRangoFechaSQL(string $campoFecha, string $fechaInicio, string $fechaFinal): string
     {
         return "{$campoFecha} >= '{$fechaInicio}' AND {$campoFecha} < DATE_ADD('{$fechaFinal}', INTERVAL 1 DAY)";
