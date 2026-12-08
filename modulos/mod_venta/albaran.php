@@ -429,9 +429,9 @@ if ($idTemporal > 0) {
 }
 $html_accion = '<span>' . $a . '</span>';
 // Un albarán con incidencias: si documenta aplicados de conteo, su corrección desaparecería al modificarlo
-$avisoIncidencias = '';
+$avisoAlbaranConIncidencias = '';
 if ($idAlbaran > 0 && $accion !== 'ver' && !isset($incidenciasAdjuntas['error']) && count($incidenciasAdjuntas['datos']) > 0) {
-    $avisoIncidencias = $CalbAl->montarAdvertencia('warning', 'Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.', 'OK');
+    $avisoAlbaranConIncidencias = $CalbAl->montarAdvertencia('warning', 'Este albarán tiene incidencias. Si documenta aplicados de conteo, su corrección desaparecería al modificarlo o eliminarlo: avisa a quien las lleva.', 'OK');
 }
 ?>
 <!DOCTYPE html>
@@ -550,7 +550,7 @@ if ($idAlbaran > 0 && $accion !== 'ver' && !isset($incidenciasAdjuntas['error'])
         }
         ?>
         <?php
-        echo $avisoIncidencias;
+        echo $avisoAlbaranConIncidencias;
         ?>
         <form action="" method="post" name="formProducto" onkeypress="return anular(event)">
             <div class="col-md-12">
