@@ -473,16 +473,36 @@ class ClaseIncidencia
 					// Una nueva, con el número siguiente al mayor: la clave primaria rechaza la segunda de dos altas que
 					// lo repitan
 					$num = (int) (new DB($db))->pquery('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
-					(new DB($db))->insert('modulo_incidenciat', array(
-						'id' => $num, 'estado' => $nombreEstado, 'id_responsable' => $idAsignado, 'id_usuario' => $usuario,
-						'fecha_creacion' => $ahora, 'origen' => $dedonde, 'fecha_actividad' => $ahora,
-					));
+					// La capa de datos escribe un null como texto: lo que falta va como NULL en la sentencia
+					$sql = 'INSERT INTO modulo_incidenciat (id, estado, id_usuario, fecha_creacion, origen, fecha_actividad, id_responsable)'
+						. ' VALUES (?, ?, ?, ?, ?, ?, ' . ($idAsignado === null ? 'NULL' : '?') . ')';
+					$valores = array($num, $nombreEstado, $usuario, $ahora, $dedonde, $ahora);
+					if ($idAsignado !== null) {
+						$valores[] = $idAsignado;
+					}
+					(new DB($db))->execute($sql, $valores);
+					if ($db->errno !== 0) {
+						throw new \RuntimeException($db->error);
+					}
 				}
-				$respuesta['id'] = (new DB($db))->insert('modulo_incidencia', array(
-					'num_incidencia' => $num, 'fecha_creacion' => $ahora, 'id_usuario' => $usuario, 'dedonde' => $dedonde,
-					'mensaje' => $mensaje, 'datos' => $datos, 'estado' => $nombreEstado,
-					'id_asignado' => $idAsignado, 'vista' => $vista, 'id_documento' => $idDocumento,
-				));
+				$sql = 'INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado, id_asignado, vista, id_documento)'
+					. ' VALUES (?, ?, ?, ?, ?, ?, ?, ' . ($idAsignado === null ? 'NULL' : '?') . ', ' . ($vista === null ? 'NULL' : '?') . ', '
+					. ($idDocumento === null ? 'NULL' : '?') . ')';
+				$valores = array($num, $ahora, $usuario, $dedonde, $mensaje, $datos, $nombreEstado);
+				if ($idAsignado !== null) {
+					$valores[] = $idAsignado;
+				}
+				if ($vista !== null) {
+					$valores[] = $vista;
+				}
+				if ($idDocumento !== null) {
+					$valores[] = $idDocumento;
+				}
+				(new DB($db))->execute($sql, $valores);
+				if ($db->errno !== 0) {
+					throw new \RuntimeException($db->error);
+				}
+				$respuesta['id'] = (int) $db->insert_id;
 				// La cabecera toma el estado y la fecha de la anotación, y su responsable si lo fija
 				$cambios = array('estado' => $nombreEstado, 'fecha_actividad' => $ahora);
 				if ($idAsignado !== null) {
