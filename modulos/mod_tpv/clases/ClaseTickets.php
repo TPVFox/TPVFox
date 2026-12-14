@@ -372,7 +372,7 @@ class ClaseTickets extends ClaseSession
             // Solo montamos lineas para imprimir aquellos que estado es 'Activo';
             if ($product['estadoLinea'] === 'Activo') {
                 // No mostramos referencia, mostramos id producto
-                $lineas[$i]['1'] = ' (id:' . $product['idArticulo'] . ') ' . substr($product['cdetalle'], 0, 36); //.substr($product->cref,0,10);
+                $lineas[$i]['1'] = ' (id:' . $product['idArticulo'] . ') ' . mb_substr($product['cdetalle'], 0, 36); //.substr($product->cref,0,10);
                 $importe = $product['ncant'] * $product['precioCiva'];
                 $dec_cant = 0; // Por defecto cantidad mostramos entero solo..
                 $dif = intval($product['ncant']) - $product['ncant'];
