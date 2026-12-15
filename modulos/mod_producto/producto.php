@@ -378,7 +378,7 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
                 // echo print_r($salida);
                 // echo '</pre>';
 
-                $resultado = @file_put_contents($directorioBalanza . "/filetx", $salida);
+                $resultado = $traductorBalanza->escribirEnvio($directorioBalanza, $salida);
                 if ($resultado === false) {
                     $ComunicacionBalanza['Comprobaciones'][] = array(
                         'tipo' => 'warning',

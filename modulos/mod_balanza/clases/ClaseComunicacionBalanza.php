@@ -21,6 +21,8 @@ class ClaseComunicacionBalanza
     protected $tiempoEspera = 1; // Tiempo de espera en segundos para las comunicaciones entre balanza y sistema
     // Propiedad PID de la balanza, se puede usar para identificar la balanza en el sistema
     protected $pidBalanza = null; // PID de la balanza, se puede usar para identificar la balanza en el sistema
+    protected $segundosEspera = 5; // En el modo de espera, lo que se espera a que el driver termine al pararlo y a que escriba su estado
+    protected $procesosSinTerminar = []; // Procesos del driver que no terminaron al pararlo
     // Propiedad grupo de balanza por defecto 0. Actualmente es un valor fijo pero abria que evaluar si incluir una tabla con grupo de cada balanza.
     protected $grupo = 0;
     // Propiedad direccion de balanza por defecto 0. Actualmente es un valor fijo pero abria que evaluar si incluir una tabla con dirección de cada balanza.
@@ -405,10 +407,19 @@ class ClaseComunicacionBalanza
         }
         return $this->pararDriverLanzado($rutaBaltty);
     }
+    // Método para saber si la balanza usa el modo de espera: existe el fichero modo-espera en su carpeta.
+    // Con él, el driver se para antes de escribir el envío y se espera a que termine y a que escriba su estado.
+    // Sin él, todo funciona como siempre.
+    public function modoEspera(): bool
+    {
+        return is_file($this->rutaBalanza . '/modo-espera');
+    }
     // Método para parar el driver que se lanzó: el proceso guardado en baltty.pid, si su orden sigue siendo la
-    // del driver. No se para ningún otro proceso.
+    // del driver. No se para ningún otro proceso. En el modo de espera, se espera a que terminen él y sus procesos
+    // hijos, que tardan en cerrarse; los que no terminan a tiempo quedan en procesosSinTerminar.
     protected function pararDriverLanzado($rutaBaltty): bool
     {
+        $this->procesosSinTerminar = [];
         $filePid = $this->rutaBalanza . '/baltty.pid';
         if (!is_file($filePid)) {
             return false;
@@ -423,10 +434,56 @@ class ClaseComunicacionBalanza
         if (strpos(implode(' ', $output), $rutaBaltty) === false) {
             return false;
         }
+        $procesos = [$p];
+        if ($this->modoEspera()) {
+            exec('ps -o pid= --ppid ' . escapeshellarg($p), $procesos);
+        }
         exec('kill ' . escapeshellarg($p));
         $this->alertas[] = "Proceso baltty con PID {$p} terminado.";
         error_log("INFO: Proceso baltty con PID {$p} terminado forzosamente. [" . date('Y-m-d H:i:s') . "]");
+        if ($this->modoEspera()) {
+            $this->procesosSinTerminar = $this->esperarFinProcesos($procesos);
+        }
         return true;
+    }
+    // Método para esperar a que terminen unos procesos, hasta segundosEspera. Devuelve los que siguen vivos.
+    protected function esperarFinProcesos(array $procesos): array
+    {
+        $vivos = $procesos;
+        for ($i = 0; $i <= $this->segundosEspera * 5; $i++) {
+            $vivos = [];
+            foreach ($procesos as $proceso) {
+                $estado = [];
+                exec('ps -o stat= -p ' . escapeshellarg(trim($proceso)), $estado);
+                $estado = trim($estado[0] ?? '');
+                if ($estado !== '' && $estado[0] !== 'Z') {
+                    $vivos[] = trim($proceso);
+                }
+            }
+            if (count($vivos) === 0) {
+                break;
+            }
+            usleep(200000);
+        }
+        return $vivos;
+    }
+    // Método para escribir el envío en el fichero de la balanza. En el modo de espera, antes se para el driver
+    // lanzado y se espera a que termine: si sigue vivo, leería el fichero a medias y retendría el puerto al lanzar
+    // el siguiente; si no termina a tiempo, no se escribe. Devuelve lo que file_put_contents, o false.
+    public function escribirEnvio(string $directorioBalanza, string $salida)
+    {
+        $this->setRutaBalanza($directorioBalanza);
+        if (!$this->modoEspera()) {
+            return @file_put_contents($directorioBalanza . '/filetx', $salida);
+        }
+        $this->pararDriverLanzado($directorioBalanza . '/baltty');
+        if (count($this->procesosSinTerminar) > 0) {
+            $mensaje = "La balanza sigue con el envío anterior: el driver no ha terminado (procesos " . implode(', ', $this->procesosSinTerminar) . "). Inténtelo de nuevo en unos segundos.";
+            $this->alertas[] = $mensaje;
+            error_log("ERROR: {$mensaje} Ruta: {$directorioBalanza} [" . date('Y-m-d H:i:s') . "]");
+            return false;
+        }
+        return @file_put_contents($directorioBalanza . '/filetx', $salida);
     }
     // Método para ejecutar baltty desde el directorio de la balanza
     // Baltty es un comando sencillo que se ejecuta desde un directorio específico.
@@ -482,8 +539,19 @@ class ClaseComunicacionBalanza
             $this->pidBalanza = $pid;
             file_put_contents($this->rutaBalanza . '/baltty.pid', $pid);
         }
-        // Esperamos un segundo para que baltty inicie y genere el log
-        sleep(1);
+        if ($this->modoEspera()) {
+            // Esperamos a que baltty escriba en el log si la balanza responde o la rechaza, hasta segundosEspera
+            for ($i = 0; $i < $this->segundosEspera * 2; $i++) {
+                usleep(500000);
+                $estado = (string) @file_get_contents($logFile);
+                if (strpos($estado, 'Balanza OK') !== false || strpos($estado, 'La balanza rechaza') !== false) {
+                    break;
+                }
+            }
+        } else {
+            // Esperamos un segundo para que baltty inicie y genere el log
+            sleep(1);
+        }
         // Verificamos el estado de la balanza
         $this->estadoLogBalanza($rutaBaltty);
         // Comprobamos si baltty está corriendo correctamente

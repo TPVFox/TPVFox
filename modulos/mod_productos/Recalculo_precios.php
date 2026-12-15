@@ -178,7 +178,7 @@ if (isset($_POST['Guardar']) && !$cacheExists) {
             $directorioBalanza = $RutaServidor . $rutatmp . $ruta_balanza;
             $traductorBalanza->setRutaBalanza($ruta_balanza);
             $salida  = $salidaBalanza[$balanza['idBalanza']] ?? '';
-            $resultado = @file_put_contents($directorioBalanza . '/filetx', $salida);
+            $resultado = $traductorBalanza->escribirEnvio($directorioBalanza, $salida);
             if ($resultado === false) {
                 $mensajeBalanza = 'Error grave de Comunicación: No se pudo escribir el fichero de comunicación con la balanza.';
                 $ComunicacionBalanza['Comprobaciones'][] = ['tipo' => 'warning', 'mensaje' => $mensajeBalanza, 'dato' => []];

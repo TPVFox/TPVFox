@@ -506,7 +506,7 @@ function volcadoCompletoBalanza($balanza, $plusBalanza, $CProducto)
     $directorioBalanza = $RutaServidor . $rutatmp . $ruta_balanza;
 
     $salida = implode('', $salidaBalanza);
-    $resultado = @file_put_contents($directorioBalanza . "/filetx", $salida);
+    $resultado = $CComunicacionBalanza->escribirEnvio($directorioBalanza, $salida);
 
     if ($resultado === false) {
         $respuesta['error'] = true;

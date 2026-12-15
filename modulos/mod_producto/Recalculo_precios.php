@@ -215,7 +215,7 @@ if (isset($_POST['Guardar'])) {
             $directorioBalanza = $RutaServidor . $rutatmp . $ruta_balanza;
 
             $salida = $salidaBalanza[$balanza['idBalanza']];
-            $resultado = @file_put_contents($directorioBalanza . "/filetx", $salida);
+            $resultado = $traductorBalanza->escribirEnvio($directorioBalanza, $salida);
             if ($resultado === false) {
                 $mensaje = "Error grave de Comunicación: No se pudo escribir el fichero de comunicación con la balanza.";
                 $ComunicacionBalanza['Comprobaciones'][] = array(

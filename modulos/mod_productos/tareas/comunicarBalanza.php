@@ -118,7 +118,7 @@ foreach ($balanzas as $balanza) {
 
     $salida = $traductorBalanza->traducirH2() . $traductorBalanza->traducirH3();
 
-    $resultado = @file_put_contents($directorioBalanza . '/filetx', $salida);
+    $resultado = $traductorBalanza->escribirEnvio($directorioBalanza, $salida);
     if ($resultado === false) {
         $ComunicacionBalanza['Comprobaciones'][] = [
             'tipo'    => 'warning',
