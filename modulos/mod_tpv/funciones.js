@@ -375,6 +375,19 @@ function cerrarTicket() {
       // Redireccion para volver a empezar un ticket
       document.location.href = "tpv.php";
     },
+    error: function (peticion) {
+      // Con la sesión caducada (401) la página ya se recarga para pedir el usuario
+      if (peticion.status !== 401) {
+        // Al cerrar el aviso se vuelve a un ticket nuevo
+        $("#ventanaModal").on("hidden.bs.modal", function () {
+          document.location.href = "tpv.php";
+        });
+        abrirModal(
+          "Fallo al cobrar",
+          "No se recibió la respuesta del cobro.<br>El ticket puede estar ya cobrado: búsquelo en el listado de tickets antes de volver a cobrarlo.<br>Si no se cobró, está en los tickets abiertos.",
+        );
+      }
+    },
   });
 }
 
@@ -762,8 +775,10 @@ function controladorAcciones(caja, accion) {
       break;
 
     case "poner_entrega":
-      var cambio = parseFloat(caja.darValor()) - total;
-      if (comprobarNumero(cambio)) {
+      // Se admite la coma como decimal
+      var entregado = caja.darValor().trim().replace(",", ".");
+      if (entregado !== "" && !isNaN(entregado)) {
+        var cambio = parseFloat(entregado) - total;
         console.log(cambio);
         if (cambio < 0) {
           $("#cambio").css("color", "red");
@@ -781,8 +796,11 @@ function controladorAcciones(caja, accion) {
 
     case "cerrar_ticket":
       console.log(" Entro en contralador de acciones, cerrar ticket");
-      var entregado = parseFloat($("#entrega").val());
-      if (comprobarNumero(entregado)) {
+      // Se admite la coma como decimal
+      var entregado = $("#entrega").val().trim().replace(",", ".");
+      if (entregado !== "" && !isNaN(entregado)) {
+        // Se cobra con el mismo número que se comprobó
+        $("#entrega").val(entregado);
         CobrarAceptar.parametros.pulsado_intro = "Si";
         // Ahora grabamos y cerramos ticket
         cerrarTicket();

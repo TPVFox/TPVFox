@@ -12,6 +12,11 @@ $cabecera = array(
 	'numTickTemporal'   => $_POST['numTickTemporal'],
 	'cambio'            => $_POST['cambio']
 );
+// Comprobamos que el dato entregado sea un numero: con el mismo se graba y se imprime.
+if (is_numeric($cabecera['entregado']) == false) {
+	// No es un numero por lo que ponemos que entrego la misma cantidad 0
+	$cabecera['entregado'] = 0;
+}
 
 $checkimprimir = $_POST['checkimprimir'];
 $ruta_impresora = $_POST['ruta_impresora'];
