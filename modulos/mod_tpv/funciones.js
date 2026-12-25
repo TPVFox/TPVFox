@@ -9,6 +9,7 @@
  * */
 var pulsado = "";
 var total = 0;
+var avisoFalloCobro = ""; // Aviso que manda el servidor con la ventana de cobrar
 
 function cobrarF1() {
   //@Objetivo:
@@ -35,6 +36,7 @@ function cobrarF1() {
 
         var HtmlCobrar = resultado.html; //$resultado['html'] de montaje html
         var titulo = "COBRAR ";
+        avisoFalloCobro = resultado.aviso_fallo;
         abrirModal(titulo, HtmlCobrar);
         SelectAlLanzarModal("entrega");
       },
@@ -382,10 +384,7 @@ function cerrarTicket() {
         $("#ventanaModal").on("hidden.bs.modal", function () {
           document.location.href = "tpv.php";
         });
-        abrirModal(
-          "Fallo al cobrar",
-          "No se recibió la respuesta del cobro.<br>El ticket puede estar ya cobrado: búsquelo en el listado de tickets antes de volver a cobrarlo.<br>Si no se cobró, está en los tickets abiertos.",
-        );
+        abrirModal("Fallo al cobrar", avisoFalloCobro);
       }
     },
   });

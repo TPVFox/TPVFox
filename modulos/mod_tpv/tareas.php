@@ -48,6 +48,8 @@ switch ($pulsado) {
         $totales = recalculoTotales($productos);
         $respuesta = htmlCobrar($totalJS, $configuracion);
         $respuesta['recalculo'] = $totales;
+        // El aviso por si después el cobro no responde
+        $respuesta['aviso_fallo'] = $CTickets->montarAdvertencia('danger', 'No se recibió la respuesta del cobro.<br>El ticket puede estar ya cobrado: búsquelo en el listado de tickets antes de volver a cobrarlo.<br>Si no se cobró, está en los tickets abiertos.', 'OK');
         break;
 
     case 'grabarTickes';
