@@ -19,3 +19,6 @@ $respuesta['html'] = htmlDesgloseIvas($CalculoTotales['desglose']);
 
 $grabar	= grabarTicketsTemporales($BDTpv, $productos, $cabecera, $CalculoTotales['total']);
 $respuesta  = array_merge($respuesta, $grabar);
+if (isset($grabar['motivo'])) {
+	$respuesta['error'] = $CTickets->montarAdvertencia('warning', $grabar['motivo'], 'OK');
+}

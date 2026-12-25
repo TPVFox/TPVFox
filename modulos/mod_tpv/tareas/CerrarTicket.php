@@ -30,6 +30,10 @@ if (isset($ticket['error'])) {
 	echo json_encode($respuesta); // Convierto a JSON.
 	return $respuesta; // No continuamos,.
 }
+// Un ticket ya cobrado no se cobra otra vez
+if ($ticket['estadoTicket'] === 'Cobrado') {
+	$respuesta['error'] = $CTickets->montarAdvertencia('warning', 'No lo cobre otra vez.', 'OK');
+}
 // Obtenermos los productos como array que con un JSOn por cada producto y este JSON contiene los campos de cada producto
 if (isset($ticket['productos']) && ($ticket['estadoTicket'] != 'Cobrado')) {
 	$productos = json_decode(json_encode($ticket['productos']));

@@ -347,8 +347,16 @@ function grabarTicketsTemporales($BDTpv, $productos, $cabecera, $total)
         }
     } else {
         // Si NO es Nuevo entonces se hace UPDATE
-        $SQL = 'UPDATE `ticketstemporales` SET `idClientes`= ?,`fechaFinal`= ?,`total`= ?,`Productos`= ? WHERE `idTienda`= ? and `idUsuario`= ? and numticket = ?';
-        (new DB($BDTpv))->execute($SQL, array($idCliente, $fecha, $total, $UnicoCampoProductos, $idTienda, $idUsuario, $numTicket));
+        $SQL = 'UPDATE `ticketstemporales` SET `idClientes`= ?,`fechaFinal`= ?,`total`= ?,`Productos`= ? WHERE `idTienda`= ? and `idUsuario`= ? and numticket = ? and `estadoTicket` <> "Cobrado"';
+        $cambiados = (new DB($BDTpv))->execute($SQL, array($idCliente, $fecha, $total, $UnicoCampoProductos, $idTienda, $idUsuario, $numTicket));
+        if ($cambiados === 0) {
+            // Nada cambió: el ticket ya está cobrado, o ya estaba igual
+            $temporal = ObtenerUnTicketTemporal($BDTpv, $idTienda, $idUsuario, $numTicket);
+            if (isset($temporal['estadoTicket']) && $temporal['estadoTicket'] === 'Cobrado') {
+                $resultado['ok'] = false;
+                $resultado['motivo'] = 'Pase los productos nuevos en otro ticket.';
+            }
+        }
         if ($cabecera['estadoTicket'] != 'Abierto') {
             // Quiere decir que no es el actual...
             // aun no las tengo todas conmigo.. para decir esto.

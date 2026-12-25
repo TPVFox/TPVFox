@@ -283,25 +283,33 @@ function grabarTicketsTemporal() {
     success: function (response) {
       // console.log('Respuesta de grabar');
       var resultado = $.parseJSON(response);
-      // Cambiamos el estado :
-      cabecera.estadoTicket = resultado.estadoTicket;
-      cabecera.numTicket = resultado.NumeroTicket;
-      $("#EstadoTicket").html(resultado.estadoTicket);
-      $("#EstadoTicket").css("background-color", "red");
-      $("#EstadoTicket").css("color", "white");
-      $("#NTicket").html("0/" + resultado.NumeroTicket);
-      //objetivo cuando esta en ticket actual ,
-      //en el navegador ponga ?tActual para que no afecte F5 SIN RECARGAR pagina
-      if (productos.length === 1) {
-        history.pushState(null, "", "?tActual=" + resultado.NumeroTicket);
+      if (typeof resultado.error === "string") {
+        // Al cerrar el aviso se vuelve a un ticket nuevo
+        var ventana = abrirModalConTitulo("Ticket ya cobrado", resultado.error);
+        $("#" + ventana).on("hidden.bs.modal", function () {
+          document.location.href = "tpv.php";
+        });
+      } else {
+        // Cambiamos el estado :
+        cabecera.estadoTicket = resultado.estadoTicket;
+        cabecera.numTicket = resultado.NumeroTicket;
+        $("#EstadoTicket").html(resultado.estadoTicket);
+        $("#EstadoTicket").css("background-color", "red");
+        $("#EstadoTicket").css("color", "white");
+        $("#NTicket").html("0/" + resultado.NumeroTicket);
+        //objetivo cuando esta en ticket actual ,
+        //en el navegador ponga ?tActual para que no afecte F5 SIN RECARGAR pagina
+        if (productos.length === 1) {
+          history.pushState(null, "", "?tActual=" + resultado.NumeroTicket);
+        }
+        // Limpiamos los valores ivas y bases.
+        $(".totalImporte").html("");
+        $("#tabla-iva tbody tr").slice(0).remove();
+        // Quiere decir que hay datos a mostrar en pie.
+        total = parseFloat(resultado.total); // varible global.
+        $(".totalImporte").html(total.toFixed(2));
+        $("#tabla-iva").prepend(resultado.html);
       }
-      // Limpiamos los valores ivas y bases.
-      $(".totalImporte").html("");
-      $("#tabla-iva tbody tr").slice(0).remove();
-      // Quiere decir que hay datos a mostrar en pie.
-      total = parseFloat(resultado.total); // varible global.
-      $(".totalImporte").html(total.toFixed(2));
-      $("#tabla-iva").prepend(resultado.html);
     },
   });
 }
@@ -353,31 +361,39 @@ function cerrarTicket() {
     success: function (response) {
       // console.log('Respuesta de Guardar ticket Cerrado');
       var resultado = $.parseJSON(response);
-      // console.log(' ********  TERMIANOS DE GRABAR TICKET CERRADO *********** ')
-      // Comprobamos que no hubo un error en el ticket
-      if (typeof resultado.error !== "undefined") {
-        console.log("Entro en error");
-        // Puede haber varios errores, lo recorremos.
-        for (var i in resultado.error) {
-          objerror = resultado.error[i];
-          // console.log(objerror);
-          for (var i in objerror) {
-            console.log(objerror[i]);
-            console.log(objerror[i].tipo);
-            errorString = "Error_" + i + "tipo = " + objerror[i].tipo + "\n";
-            errorString += "mensaje = " + objerror[i].mensaje + "\n";
+      if (typeof resultado.error === "string") {
+        // Al cerrar el aviso se vuelve a un ticket nuevo
+        $("#ventanaModal").on("hidden.bs.modal", function () {
+          document.location.href = "tpv.php";
+        });
+        abrirModal("Ticket ya cobrado", resultado.error);
+      } else {
+        // console.log(' ********  TERMIANOS DE GRABAR TICKET CERRADO *********** ')
+        // Comprobamos que no hubo un error en el ticket
+        if (typeof resultado.error !== "undefined") {
+          console.log("Entro en error");
+          // Puede haber varios errores, lo recorremos.
+          for (var i in resultado.error) {
+            objerror = resultado.error[i];
+            // console.log(objerror);
+            for (var i in objerror) {
+              console.log(objerror[i]);
+              console.log(objerror[i].tipo);
+              errorString = "Error_" + i + "tipo = " + objerror[i].tipo + "\n";
+              errorString += "mensaje = " + objerror[i].mensaje + "\n";
+            }
           }
+          alert("Hubo un error:" + errorString);
+          console.log(resultado.error);
         }
-        alert("Hubo un error:" + errorString);
-        console.log(resultado.error);
+        if (typeof resultado.error_impresora == "string") {
+          alert(
+            "Impresora de ticket apagada o no es correcta configuracion , NO SE PUEDE IMPRIMIR !!",
+          );
+        }
+        // Redireccion para volver a empezar un ticket
+        document.location.href = "tpv.php";
       }
-      if (typeof resultado.error_impresora == "string") {
-        alert(
-          "Impresora de ticket apagada o no es correcta configuracion , NO SE PUEDE IMPRIMIR !!",
-        );
-      }
-      // Redireccion para volver a empezar un ticket
-      document.location.href = "tpv.php";
     },
     error: function (peticion) {
       // Con la sesión caducada (401) la página ya se recarga para pedir el usuario
