@@ -275,6 +275,7 @@ function htmlCobrar($total, $configuracion)
     $resultado['modoPago'] = 0;
     $resultado['imprimir'] = 0;
     $resultado['html'] = '<div style="margin:0 auto; display:table; text-align:right;">'
+        . '<div id="avisoEntrega"></div>'
         . '<h1>' . number_format($total, 2) . '<span class="small"> €</span></h1>'
         . '<h4> Entrega &nbsp <input pattern="[\-+]?[0-9]*[.]?[0-9]+" id="entrega" name="entrega" class="text-right" value="' . number_format($total, 2, '.', '') . '" data-obj="entrega" size="8" onkeydown="controlEventos(event)" ></input></h4>'
         . '<h4> Cambio &nbsp<input class="text-right" disabled id="cambio" size="8" type="text" name="cambio" value="0"></input></h4>'

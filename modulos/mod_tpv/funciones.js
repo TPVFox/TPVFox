@@ -10,6 +10,7 @@
 var pulsado = "";
 var total = 0;
 var avisoFalloCobro = ""; // Aviso que manda el servidor con la ventana de cobrar
+var avisoCodigoEntrega = ""; // Lo mismo, para un código de barras leído en la entrega
 
 function cobrarF1() {
   //@Objetivo:
@@ -37,6 +38,7 @@ function cobrarF1() {
         var HtmlCobrar = resultado.html; //$resultado['html'] de montaje html
         var titulo = "COBRAR ";
         avisoFalloCobro = resultado.aviso_fallo;
+        avisoCodigoEntrega = resultado.aviso_codigo;
         abrirModal(titulo, HtmlCobrar);
         SelectAlLanzarModal("entrega");
       },
@@ -776,7 +778,12 @@ function controladorAcciones(caja, accion) {
     case "poner_entrega":
       // Se admite la coma como decimal
       var entregado = caja.darValor().trim().replace(",", ".");
-      if (entregado !== "" && !isNaN(entregado)) {
+      if (entregado >= 100000) {
+        // Es un código de barras, no un importe
+        $("#avisoEntrega").html(avisoCodigoEntrega);
+        $("#entrega").val("");
+      } else if (entregado !== "" && !isNaN(entregado)) {
+        $("#avisoEntrega").html("");
         var cambio = parseFloat(entregado) - total;
         console.log(cambio);
         if (cambio < 0) {

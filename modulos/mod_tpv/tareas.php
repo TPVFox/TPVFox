@@ -50,6 +50,8 @@ switch ($pulsado) {
         $respuesta['recalculo'] = $totales;
         // El aviso por si después el cobro no responde
         $respuesta['aviso_fallo'] = $CTickets->montarAdvertencia('danger', 'Antes de repetir el cobro, mire si el ticket ya está en Tickets Cobrados.', 'OK');
+        // El aviso por si en la entrega se lee un código de barras
+        $respuesta['aviso_codigo'] = $CTickets->montarAdvertencia('warning', 'Para añadir un producto, cierre antes esta ventana.', 'OK');
         break;
 
     case 'grabarTickes';
