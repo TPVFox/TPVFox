@@ -59,6 +59,11 @@ function ticketsPorFechaUsuario($fechaInicio, $BDTpv, $fechaFinal)
 			$resultado['rangoTickets'][$i] = $fila['id'];
 			$i++;
 		}
+	} else {
+		// Sin tickets cobrados, el resumen va vacío
+		$resultado['usuarios'] = array();
+		$resultado['totalcaja'] = 0;
+		$resultado['rangoTickets'] = array();
 	}
 	// === Devolvemos tambien los ticketsAbiertos.
 	$resultado['tickets_abiertos'] = obtenerTicketAbiertos($BDTpv, $fechaInicio, $fechaFinal);

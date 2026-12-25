@@ -83,8 +83,8 @@
 	}
 
 	// Comprobamos que haya tickets
-	//si no existe fecha inicio de tickets
-	if ($fechas['fechaMin']['String_d-m-y']  === '01-01-1970') {
+	$hayTickets = count($ResumenTicketsCierre['rangoTickets']) > 0;
+	if (!$hayTickets) {
 		// Debemos deactivar todo, ya que no hay nada que hacer...
 		// Añadimos mensaje
 		$mensajes['danger'][] = "<strong>No hay tickets para cerrar.</strong>";
@@ -116,7 +116,10 @@
 
 	//  ======   Montamos Array con los datos que tenemos ===================
 	//monto string de numTickets para usar en funcion baseIva
-	$sumasIvasBases =	baseIva($BDTpv, implode(',', $ResumenTicketsCierre['rangoTickets']));
+	$sumasIvasBases = array('items' => array());
+	if ($hayTickets) {
+		$sumasIvasBases = baseIva($BDTpv, implode(',', $ResumenTicketsCierre['rangoTickets']));
+	}
 
 	$Ccierre = array();
 	$Ccierre['tienda']						= $_SESSION['tiendaTpv']['idTienda']; //recoger idTienda
@@ -254,6 +257,7 @@
 						<input class="btn btn-primary" name="Recalcular" <?php echo $estados['Recalcular']; ?> type="submit" value="Recalcular">
 					</div>
 				</form>
+				<?php if ($hayTickets) { ?>
 				<div class="col-md-12">
 					<!-- TABLA USUARIOS -->
 					<h3 class="text-center"> Cierre por Usuarios </h3>
@@ -396,6 +400,7 @@
 						</table>
 					</div> <!-- Fin form-group  -->
 				</div> <!-- Fin col-4  -->
+				<?php } //fin de hay tickets ?>
 				<div class="col-md-12" style="text-align:right">
 					<form method="post" name="Aceptar" action="<?php echo $rutaVolver; ?>">
 						<input type="submit" name="Cancelar" value="Cancelar">
