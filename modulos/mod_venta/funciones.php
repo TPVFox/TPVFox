@@ -347,9 +347,11 @@ function htmlLineaProductos($producto, $dedonde, $accion = 'ver')
 	// Enviar array resultado con $html.
 	$respuesta = array();
 	// Valores calculados
-	$importe = $producto['pvpSiva'] * $producto['nunidades'];
+	// Una línea que quedó sin cantidad se enseña con 0
+	$unidades = floatval($producto['nunidades']);
+	$importe = $producto['pvpSiva'] * $unidades;
 	$importe = number_format($importe, 2);
-	$cant = number_format($producto['nunidades'], 2, '.', '');
+	$cant = number_format($unidades, 2, '.', '');
 	$btnELiminar_Retornar = '';
 	$estadoInput = 'disabled';
 	$classtr = ' ';

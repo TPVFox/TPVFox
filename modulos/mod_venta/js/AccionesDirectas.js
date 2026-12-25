@@ -125,18 +125,21 @@ function controladorAcciones(caja, accion, tecla) {
       console.log("¿de donde?");
       console.log(caja.darParametro("dedonde"));
       // Comprobamos si es un numero correcto.
-      if (comprobarNumero(caja.darValor())) {
-        productos[nfila].nunidades = caja.darValor();
-        productos[nfila].ncant = caja.darValor();
+      var unidades = caja.darValor();
+      if (unidades === "0" || comprobarNumero(unidades)) {
+        if (unidades == 0) {
+          // El 0 quita la línea como la papelera: conserva la cantidad que tenía
+          $("#" + caja.id_input).val(productos[nfila].nunidades);
+          eliminarFila(nfila + 1, caja.darParametro("dedonde"));
+        } else {
+          productos[nfila].nunidades = unidades;
+          productos[nfila].ncant = unidades;
+          recalculoImporte(unidades, nfila, caja.darParametro("dedonde"));
+        }
       } else {
         alert(" No es correcto el numero");
-        $("#" + caja.id_input).val("1");
+        $("#" + caja.id_input).val(productos[nfila].nunidades);
       }
-      recalculoImporte(
-        productos[nfila].nunidades,
-        nfila,
-        caja.darParametro("dedonde")
-      );
       if (caja.tipo_event !== "blur") {
         ponerFocus(ObtenerFocusDefectoEntradaLinea());
       }
@@ -426,7 +429,7 @@ function ponerSelect(destino_focus) {
 
 function comprobarNumero(valor) {
   // Objetivo validar un numero decimal tanto positivo , como negativo.
-  var RE = /^\-?\d*\.?\d*$/;
+  var RE = /^\-?(\d+\.?\d*|\.\d+)$/;
   console.log(typeof valor);
   if (typeof valor === "string") {
     if (valor.substr(-10, 1) === "0") {
