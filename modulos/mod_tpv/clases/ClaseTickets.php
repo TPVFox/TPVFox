@@ -22,7 +22,6 @@ class ClaseTickets extends ClaseSession
 {
     use MontarAdvertenciaTrait;
 
-    public $Tienda;                // (array) Array con los datos de TiendaPrincipal
     public $numTicket;              // (int) Numero ticket que estamos ahora.
     public $estado;                 // (string) El estado del ticket
     public $ticketsAbiertos;       // (array) con los datos del tickets abiertos.
