@@ -589,6 +589,7 @@ if ($idDocumentoTemporal === 0) {
                 <!-- Tabla de lineas de productos -->
                 <div class="col-md-12">
                     <div class="aviso-linea" id="avisoNumero" style="display:none;"><?php echo $CFac->montarAdvertencia('warning', 'No es un número correcto. Se deja el que había.', 'OK'); ?></div>
+                    <div class="aviso-linea" id="avisoCosteSinIntro" style="display:none;"><?php echo $CFac->montarAdvertencia('warning', 'El coste no se ha cambiado: pulsa Intro para cambiarlo.', 'OK'); ?></div>
                     <div class="col-md-12 form-inline bg-info" id="Row0" <?php echo $estilos['styleNo']; ?>>
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"

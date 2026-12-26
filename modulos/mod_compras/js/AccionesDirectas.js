@@ -20,17 +20,26 @@ function controladorAcciones(caja, accion, tecla) {
 
     case "buscarUltimoCoste":
       var nfila = parseInt(caja.fila) - 1;
-      if (caja.tipo_event !== "blur") {
-        var costeAnt = productos[nfila].ultimoCoste;
+      var costeAnt = productos[nfila].ultimoCoste;
+      // La caja enseña cuatro decimales: sin tocarla, el coste es el mismo aunque la línea tenga más
+      var sinCambiar = comprobarDecimalNumber(caja.darValor())
+        && (parseFloat(costeAnt) === parseFloat(caja.darValor()) || parseFloat(costeAnt).toFixed(4) === caja.darValor());
+      // El Intro confirma el coste: al salir sin él, la caja vuelve al de la línea y se avisa
+      $("#avisoCosteSinIntro").toggle(caja.tipo_event === "blur" && !sinCambiar);
+      if (caja.tipo_event === "blur") {
+        if (!sinCambiar) {
+          $("#" + caja.id_input).val(costeAnt);
+        }
+      } else {
         var idArticulo = productos[nfila].idArticulo;
-        if (parseFloat(costeAnt) === parseFloat(caja.darValor())) {
+        if (sinCambiar) {
           if (parseInt(caja.fila) == productos.length) {
             ponerFocus(ObtenerFocusDefectoEntradaLinea());
           }
         } else {
           if (caja.darValor() === "") {
-            alert("NO HAS INTRODUCIDO NINGÚN COSTE");
             $("#" + caja.id_input).val(costeAnt);
+            alert("NO HAS INTRODUCIDO NINGÚN COSTE");
           } else if (!comprobarDecimalNumber(caja.darValor())) {
             avisarNumeroIncorrecto(caja, costeAnt);
           } else {

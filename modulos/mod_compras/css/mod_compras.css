@@ -1,5 +1,5 @@
 /* Estilos de mod_compras */
 
-/* Un aviso en una sola línea, encima de los selectores de producto */
+/* Un aviso en una sola línea, sin su tipo delante, encima de los selectores de producto */
 .aviso-linea .alert { margin: 5px 0; padding: 6px 15px; }
-.aviso-linea br { display: none; }
+.aviso-linea br, .aviso-linea strong { display: none; }

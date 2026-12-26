@@ -639,6 +639,7 @@ foreach ($productos ?? [] as $producto) {
                 <!-- Tabla de lineas de productos -->
                 <div class="col-md-12">
                     <div class="aviso-linea" id="avisoNumero" style="display:none;"><?php echo $CAlb->montarAdvertencia('warning', 'No es un número correcto. Se deja el que había.', 'OK'); ?></div>
+                    <div class="aviso-linea" id="avisoCosteSinIntro" style="display:none;"><?php echo $CAlb->montarAdvertencia('warning', 'El coste no se ha cambiado: pulsa Intro para cambiarlo.', 'OK'); ?></div>
                     <div class="aviso-linea" id="avisoSuNumero"><?php echo $avisoSuNumero; ?></div>
                     <div class="aviso-linea" id="avisoCostes" <?php echo $estiloAvisoCostes; ?>><?php echo $CAlb->montarAdvertencia('warning', 'Hay costes cambiados: comprueba que el producto es el correcto.', 'OK'); ?></div>
                     <div class="col-md-12 form-inline bg-success" id="Row0" <?php echo $estilos['styleNo']; ?>>
