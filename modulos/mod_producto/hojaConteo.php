@@ -100,16 +100,22 @@ if ($anadir) {
 $ClasesParametros = new ClaseParametros('parametrosHojaConteo.xml');
 $VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
 // El resumen del pie: cuántos productos, contados y sin contar, y cuánto falta y sobra.
-$resumen = array('productos' => count($productos), 'contados' => 0, 'faltan' => 0, 'sobran' => 0);
+$resumen = array('productos' => count($productos), 'contados' => 0, 'anulados' => 0, 'faltan' => 0, 'sobran' => 0);
 // Lo que queda por aplicar —contado, con diferencia y sin aplicado— y sus aplicados abiertos.
 $quedaPorAplicar = false;
 $aplicadosAbiertosHoja = 0;
+// El estado de cada línea y sus iconos, solo cuando ya se terminó de contar
+$verEstado = $hoja !== null && in_array($hoja['estado'], array(ClaseHojasConteo::HOJA_CONTADA, ClaseHojasConteo::HOJA_ANULADA), true);
+$cambiarConteos = $hoja !== null && $hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA && $puedeAnular;
 // Cada línea, con lo que enseña ya preparado
 $lineasHoja = array();
 $idsProductosHoja = array();
 foreach ($productos as $producto) {
     $idsProductosHoja[] = (int) $producto['idArticulo'];
-    if ($producto['stockFinal'] !== null) {
+    $producto['anulado'] = $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO;
+    if ($producto['anulado']) {
+        $resumen['anulados']++;
+    } elseif ($producto['stockFinal'] !== null) {
         $resumen['contados']++;
         if ($producto['stockActual'] !== null) {
             $diferencia = (float) $producto['stockFinal'] - (float) $producto['stockActual'];
@@ -121,9 +127,11 @@ foreach ($productos as $producto) {
         }
     }
     // Sin aplicado, o con el último anulado entero, un conteo contado con diferencia se puede aplicar
-    $producto['sePuedeAplicar'] = ((int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO)
+    $sinAplicado = (int) $producto['aplicado'] === 0 || $producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO;
+    $producto['sePuedeAplicar'] = $sinAplicado
         && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO
         && abs((float) $producto['stockFinal'] - (float) $producto['stockActual']) >= 0.0005;
+    $producto['sePuedeAnular'] = $cambiarConteos && $sinAplicado && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_CONTADO;
     if ($producto['sePuedeAplicar']) {
         $quedaPorAplicar = true;
     }
@@ -145,8 +153,12 @@ foreach ($productos as $producto) {
     // quedan el albarán y qué pasó; sin incidencia, solo el texto
     $producto['textoAplicado'] = '';
     $producto['enlaceAplicado'] = '';
-    if ((int) $producto['aplicado'] > 0) {
+    $producto['ayudaAplicado'] = '';
+    if ($producto['anulado']) {
+        $producto['textoAplicado'] = 'Conteo anulado';
+    } elseif ((int) $producto['aplicado'] > 0) {
         if ($producto['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
+            $producto['ayudaAplicado'] = ' title="Para anular este conteo, anula antes su aplicado"';
             $producto['textoAplicado'] = 'Aplicado: abierto';
             $producto['enlaceAplicado'] = 'ListaArticulosRegularizacion.php?id=' . (int) $producto['idAplicado'];
         } else {
@@ -158,7 +170,7 @@ foreach ($productos as $producto) {
     }
     $lineasHoja[] = $producto;
 }
-$resumen['sinContar'] = $resumen['productos'] - $resumen['contados'];
+$resumen['sinContar'] = $resumen['productos'] - $resumen['contados'] - $resumen['anulados'];
 $resumen['textoFaltan'] = cantidadHojaConteo($resumen['faltan']);
 $resumen['textoSobran'] = cantidadHojaConteo($resumen['sobran']);
 // Los botones del documento

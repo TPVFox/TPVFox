@@ -1463,6 +1463,22 @@ function quitarProductoHojaConteo(idHoja, idLinea) {
 	});
 }
 
+function anularConteoHoja(idHoja, idLinea) {
+	// @ Objetivo: anular el conteo de un producto de una hoja contada; se deshace con el icono que queda en su sitio
+	console.log('Hoja de conteo: anular el conteo de la línea ' + idLinea + ' de la hoja ' + idHoja);
+	peticionHojaConteo({ pulsado: 'anularConteoHoja', id: idHoja, idLinea: idLinea }, function () {
+		location.reload();
+	});
+}
+
+function reactivarConteoHoja(idHoja, idLinea) {
+	// @ Objetivo: reactivar el conteo anulado de un producto
+	console.log('Hoja de conteo: reactivar el conteo de la línea ' + idLinea + ' de la hoja ' + idHoja);
+	peticionHojaConteo({ pulsado: 'reactivarConteoHoja', id: idHoja, idLinea: idLinea }, function () {
+		location.reload();
+	});
+}
+
 function noQuedaHojaConteo(idLinea) {
 	console.log('Hoja de conteo: no queda en la línea ' + idLinea);
 	$('input[data-linea="' + idLinea + '"]').val('0');
@@ -1837,13 +1853,17 @@ function anularSiguienteHojaConteo(ids, indice) {
 }
 
 function verConteosMayor() {
-	// @ Objetivo: en el mayor, enseñar u ocultar las líneas de conteo según la casilla «Ver conteos»
+	// @ Objetivo: en el mayor, enseñar u ocultar las líneas de conteo según la casilla «Ver conteos»; las anuladas, solo
+	// si además está marcada «Ver anulados»
 	var ver = $('#verConteos').is(':checked');
 	console.log('Mayor: ver conteos ' + ver);
 	if (ver) {
 		$('.filaConteo').show();
 	} else {
 		$('.filaConteo').hide();
+	}
+	if (!$('#verAnulados').is(':checked')) {
+		$('.filaConteoAnulado').hide();
 	}
 }
 

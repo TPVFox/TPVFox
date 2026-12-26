@@ -159,11 +159,12 @@ class ClaseHojasConteo extends TFModelo
                 $filtro = substr($filtro, 0, $posicion);
             }
             $filas = $this->consulta(
-                'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado <> ? AND r.stockFinal IS NOT NULL) AS contados,'
+                'SELECT t.*, ' . $this->sqlPedidoDeLaHoja('t') . ', SUM(r.estado <> ?) AS productos, SUM(r.estado NOT IN (?, ?) AND r.stockFinal IS NOT NULL) AS contados,'
                 . ' GROUP_CONCAT(CASE WHEN r.estado <> ? THEN r.idArticulo END) AS idsArticulos'
                 . ' FROM stocksRegularizaciont t LEFT JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = t.id '
                 . $filtro . ' GROUP BY t.id' . $orden . $limite,
-                array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
+                array_merge(array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_ANULADO,
+                    K_STOCKREGULARIZACION_ESTADO_BORRADO), $filtroParams)
             );
             $respuesta = array();
             if (!empty($filas['datos'])) {
@@ -2402,6 +2403,8 @@ class ClaseHojasConteo extends TFModelo
                 $diferencia = (float) $linea['stockFinal'] - (float) $linea['stockActual'];
                 if ((int) $linea['idTienda'] !== (int) $idTienda) {
                     $motivo = 'Ese producto es de una hoja de otra tienda.';
+                } elseif ($linea['estado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO) {
+                    $motivo = 'El conteo está anulado.';
                 } elseif ($linea['estadoHoja'] !== self::HOJA_CONTADA || $linea['estado'] !== K_STOCKREGULARIZACION_ESTADO_CONTADO) {
                     $motivo = 'Solo se aplica un producto contado de una hoja contada.';
                 } elseif (abs($diferencia) < 0.0005) {
@@ -3234,11 +3237,88 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
+    public function anularConteo($id, $idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Anular el conteo de un producto de una hoja contada: deja de contar en el mayor, en el reconteo y al aplicar.
+        // No cambia el stock ni lo contado, para poder reactivarlo.
+        // @ Parametros
+        //      $id -> la hoja; $idLinea -> el producto en la hoja; $idUsuario -> quien lo anula.
+        // @ Devolvemos
+        //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
+        return $this->cambiarConteo($id, $idLinea, $idUsuario, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_ANULADO, 'Se anuló el conteo de ');
+    }
+
+    public function reactivarConteo($id, $idLinea, $idUsuario)
+    {
+        // @ Objetivo
+        // Reactivar un conteo anulado: vuelve a Contado, con lo que se contó.
+        // @ Parametros
+        //      Los de anularConteo().
+        // @ Devolvemos
+        //      Lo de anularConteo().
+        return $this->cambiarConteo($id, $idLinea, $idUsuario, K_STOCKREGULARIZACION_ESTADO_ANULADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, 'Se reactivó el conteo de ');
+    }
+
+    private function cambiarConteo($id, $idLinea, $idUsuario, $de, $a, $mensaje)
+    {
+        // @ Objetivo
+        // Lo de anularConteo() y reactivarConteo(): la transacción.
+        // @ Parametros
+        //      Los de anularConteo(); $de y $a -> el estado en que tiene que estar y al que pasa; $mensaje -> el paso de la
+        //      incidencia, al que se añade el producto.
+        // @ Devolvemos
+        //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
+        $transaccion = $this->empezarTransaccion();
+        $detalle = '';
+        try {
+            $trabajo = $this->escribirCambiarConteo($id, $idLinea, $idUsuario, $de, $a, $mensaje);
+        } catch (Throwable $e) {
+            $trabajo = false;
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function escribirCambiarConteo($id, $idLinea, $idUsuario, $de, $a, $mensaje)
+    {
+        // @ Objetivo
+        // Las escrituras de cambiarConteo(), dentro de la transacción que abre: un false o un rechazo la deshacen.
+        // @ Parametros
+        //      Los de cambiarConteo().
+        // @ Devolvemos
+        //      array ['ok' => true], un rechazo, o false si falla una escritura.
+        // Se bloquean la línea y su hoja, como al aplicar: las dos cosas a la vez no se cruzan
+        $filas = $this->consulta(
+            'SELECT r.estado, h.estado AS estadoHoja, h.idIncidencia, a.articulo_name FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ? AND h.id = ? FOR UPDATE',
+            array((int) $idLinea, (int) $id)
+        );
+        $aplicado = $this->consulta(
+            'SELECT id FROM stocksRegularizacion WHERE idConteo = ? AND estado IN (?, ?) FOR UPDATE',
+            array((int) $idLinea, K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO)
+        );
+        if (empty($filas['datos']) || $filas['datos'][0]['estadoHoja'] !== self::HOJA_CONTADA || $filas['datos'][0]['estado'] !== $de) {
+            $respuesta = $this->rechazo('La hoja cambió: ábrela otra vez.');
+        } elseif (!empty($aplicado['datos'])) {
+            $respuesta = $this->rechazo('Ese conteo está aplicado al stock: no se puede anular.');
+        } else {
+            $linea = $filas['datos'][0];
+            $cambiada = $this->consultaDML('UPDATE stocksRegularizacion SET estado = ?, actualizado_en = NOW() WHERE id = ?', array($a, (int) $idLinea));
+            $respuesta = false;
+            if ($cambiada !== false && $this->modificada($id, $idUsuario)
+                && $this->anotarEnLaIncidenciaDeLaHoja($linea, $mensaje . $linea['articulo_name'] . '.', $idUsuario)) {
+                $respuesta = array('ok' => true);
+            }
+        }
+        return $respuesta;
+    }
+
     public function deshacerAnulacion($id, $razon, $idUsuario)
     {
         // @ Objetivo
         // Deshacer la anulación de una hoja: vuelve al estado en que estaba, que dicen sus propios datos
-        // —con un producto contado, Contada (no se termina una hoja sin contar nada); con hora de inicio, En conteo; si no,
+        // —con un producto contado, o con su conteo anulado, Contada (no se termina una hoja sin contar nada); con hora de inicio, En conteo; si no,
         // En creación—, y la razón, obligatoria, reabre su incidencia. Solo cambia la cabecera.
         // No se deshace la de una hoja con todos sus productos en Borrado, que ya no guardan cómo estaban, ni la que
         // volvería a estar abierta junto a otra hoja abierta del mismo pedido.
@@ -3257,8 +3337,8 @@ class ClaseHojasConteo extends TFModelo
         $estado = self::HOJA_EN_CREACION;
         if ($motivo === '') {
             $lineas = $this->consulta(
-                'SELECT COUNT(*) AS todas, SUM(estado <> ?) AS vivas, SUM(estado = ?) AS contadas FROM stocksRegularizacion WHERE idstocksRegularizaciont = ?',
-                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, (int) $id)
+                'SELECT COUNT(*) AS todas, SUM(estado <> ?) AS vivas, SUM(estado IN (?, ?)) AS contadas FROM stocksRegularizacion WHERE idstocksRegularizaciont = ?',
+                array(K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_ANULADO, (int) $id)
             );
             $lineas = $lineas['datos'][0];
             if ((int) $lineas['contadas'] > 0) {
@@ -3396,10 +3476,12 @@ class ClaseHojasConteo extends TFModelo
                 $parametros
             );
         } elseif ($motivo === '') {
-            // Todos los productos de las hojas marcadas, en el orden en que se marcaron y se pusieron
+            // Todos los productos de las hojas marcadas, menos los de conteo anulado, en el orden en que se marcaron y se pusieron
             foreach ($ids as $idHoja) {
                 foreach ($this->leerProductos($idHoja) as $linea) {
-                    $filas['datos'][] = array('idArticulo' => $linea['idArticulo'], 'stockModif' => null, 'idHoja' => $idHoja);
+                    if ($linea['estado'] !== K_STOCKREGULARIZACION_ESTADO_ANULADO) {
+                        $filas['datos'][] = array('idArticulo' => $linea['idArticulo'], 'stockModif' => null, 'idHoja' => $idHoja);
+                    }
                 }
             }
         }
@@ -3535,17 +3617,19 @@ class ClaseHojasConteo extends TFModelo
         // @ Parametros
         //      $idArticulo y $idTienda -> el producto y la tienda; $fechaInicial y $fechaFinal -> el periodo del mayor.
         // @ Devolvemos
-        //      array de filas: idHoja, tipo, fecha, contado, stockHoja —el del programa al contar— y diferencia.
+        //      array de filas: idHoja, tipo, fecha, contado, stockHoja —el del programa al contar—, diferencia y estado,
+        //      Contado o Anulado.
         //      O el aviso fijo en ['error'], si la base falla.
         try {
             $filas = $this->consulta(
                 'SELECT h.id AS idHoja, h.tipoConteo AS tipo, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockActual AS stockHoja,'
-                . ' r.stockFinal - r.stockActual AS diferencia'
+                . ' r.stockFinal - r.stockActual AS diferencia, r.estado'
                 . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
-                . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
+                . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado IN (?, ?)'
                 . ' AND DATE(h.fechaFinal) >= ? AND DATE(h.fechaFinal) <= ?'
                 . ' ORDER BY h.fechaFinal, r.id',
-                array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, (string) $fechaInicial, (string) $fechaFinal)
+                array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_ANULADO,
+                    (string) $fechaInicial, (string) $fechaFinal)
             );
             $respuesta = array();
             if (!empty($filas['datos'])) {

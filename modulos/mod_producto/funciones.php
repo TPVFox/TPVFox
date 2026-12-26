@@ -1323,20 +1323,22 @@ function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
     // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada ni salida. Como un movimiento: en la
     // columna del stock, lo contado —la existencia del mayor ya la da la fila de arriba—; el documento, la hoja;
     // el nombre, el tipo de conteo —o «Ajuste», un ajuste antiguo—; el estado, la diferencia, con el stock contra
-    // el que se mide al pasar el ratón. Oculta si la casilla «Ver conteos» está desmarcada.
+    // el que se mide al pasar el ratón. Oculta si la casilla «Ver conteos» está desmarcada, o si el conteo está anulado:
+    // esa la enseña «Ver anulados», en gris.
     // @ Parametros
-    // $conteo: fecha, contado, idHoja, tipo, stockHoja y diferencia. $ver: true si «Ver conteos» está marcada.
+    // $conteo: fecha, contado, idHoja, tipo, stockHoja, diferencia y estado. $ver: true si «Ver conteos» está marcada.
     // $HostNombre: la dirección del programa, para el enlace a la hoja.
     // @ Devolvemos
     // El html de la fila.
-    $estilo = $ver ? '' : ' style="display:none"';
+    $anulado = $conteo['estado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO;
+    $estilo = $ver && !$anulado ? '' : ' style="display:none"';
     $documento = '';
     $enlace = '';
     if ($conteo['idHoja'] !== null) {
         $documento = 'Hoja ' . (int) $conteo['idHoja'];
         $enlace = '<a target="_blank" href="' . $HostNombre . '/modulos/mod_producto/hojaConteo.php?id=' . (int) $conteo['idHoja'] . '"><span class="glyphicon glyphicon-eye-open"></span></a>';
     }
-    return '<tr class="filaConteo info"' . $estilo . '>'
+    return '<tr class="filaConteo ' . ($anulado ? 'filaConteoAnulado active text-muted' : 'info') . '"' . $estilo . '>'
         . '<td></td>'
         . '<td>' . htmlspecialchars($conteo['fecha']) . '</td>'
         . '<td></td><td></td>'
@@ -1345,7 +1347,7 @@ function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
         . '<td>' . $documento . '</td>'
         . '<td>' . htmlspecialchars($conteo['tipo']) . '</td>'
         . '<td title="Respecto al stock del programa al contar: ' . cantidadHojaConteo($conteo['stockHoja']) . '">'
-        . textoDiferenciaHojaConteo($conteo['diferencia']) . '</td>'
+        . textoDiferenciaHojaConteo($conteo['diferencia']) . ($anulado ? ' (anulado)' : '') . '</td>'
         . '<td>' . $enlace . '</td>'
         . '</tr>';
 }

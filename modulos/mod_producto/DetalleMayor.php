@@ -185,6 +185,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
             </div>
             <div class="col-md-2">
                 <label><input type="checkbox" id="verConteos" onchange="verConteosMayor()"<?php echo $verConteos ? ' checked' : ''; ?>> Ver conteos</label>
+                <label><input type="checkbox" id="verAnulados" onchange="verConteosMayor()"> Ver anulados</label>
             </div>
         </div>
 

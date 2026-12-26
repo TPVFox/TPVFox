@@ -206,6 +206,9 @@
                                 <tr><td>Productos</td><td><?php echo (int) $resumen['productos']; ?></td></tr>
                                 <tr><td>Contados</td><td><?php echo (int) $resumen['contados']; ?></td></tr>
                                 <tr><td>Sin contar</td><td><?php echo (int) $resumen['sinContar']; ?></td></tr>
+                                <?php if ($resumen['anulados'] > 0) { ?>
+                                    <tr><td>Anulados</td><td><?php echo (int) $resumen['anulados']; ?></td></tr>
+                                <?php } ?>
                                 <tr><td>Unidades que faltan</td><td><?php echo $resumen['textoFaltan']; ?></td></tr>
                                 <tr><td>Unidades que sobran</td><td><?php echo $resumen['textoSobran']; ?></td></tr>
                                 <?php if ($aplicadosAbiertosHoja > 0) { ?>
@@ -247,12 +250,16 @@
                                 <th>Stock en el programa</th>
                                 <th>Contado</th>
                                 <th>Diferencia</th>
+                                <?php if ($verEstado) { ?>
+                                    <th>Estado</th>
+                                    <th></th>
+                                <?php } ?>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($lineasHoja as $numero => $producto) { ?>
-                                <tr>
+                                <tr<?php echo $producto['anulado'] ? ' class="tachado"' : ''; ?>>
                                     <td><?php echo $numero + 1; ?></td>
                                     <td><?php echo (int) $producto['idArticulo']; ?></td>
                                     <td><?php echo htmlspecialchars($producto['articulo_name']); ?></td>
@@ -269,18 +276,32 @@
                                         <td><?php echo $producto['textoContado']; ?></td>
                                     <?php } ?>
                                     <td><?php echo htmlspecialchars($producto['textoDiferencia']); ?></td>
+                                    <?php if ($verEstado) { ?>
+                                        <td>
+                                            <?php if ($producto['enlaceAplicado'] !== '') { ?>
+                                                <a href="<?php echo $producto['enlaceAplicado']; ?>"<?php echo $producto['ayudaAplicado']; ?>><?php echo htmlspecialchars($producto['textoAplicado']); ?></a>
+                                            <?php } else { ?>
+                                                <?php echo htmlspecialchars($producto['textoAplicado']); ?>
+                                            <?php } ?>
+                                        </td>
+                                        <td>
+                                            <?php if ($aplicar && $producto['sePuedeAplicar']) { ?>
+                                                <a class="glyphicon glyphicon-ok" title="Aplicar al stock" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)"></a>
+                                            <?php } ?>
+                                        </td>
+                                    <?php } ?>
                                     <td>
                                         <?php if ($anadir) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Quitar de la hoja"
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
                                         <?php } ?>
-                                        <?php if ($producto['enlaceAplicado'] !== '') { ?>
-                                            <a href="<?php echo $producto['enlaceAplicado']; ?>"><?php echo htmlspecialchars($producto['textoAplicado']); ?></a>
-                                        <?php } else { ?>
-                                            <?php echo htmlspecialchars($producto['textoAplicado']); ?>
+                                        <?php if ($producto['sePuedeAnular']) { ?>
+                                            <a class="glyphicon glyphicon-trash" title="Anular el conteo"
+                                                onclick="anularConteoHoja(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
                                         <?php } ?>
-                                        <?php if ($aplicar && $producto['sePuedeAplicar']) { ?>
-                                            <button type="button" class="btn btn-xs btn-warning" onclick="aplicarConteoHoja(<?php echo (int) $producto['id']; ?>)">Aplicar</button>
+                                        <?php if ($cambiarConteos && $producto['anulado']) { ?>
+                                            <a class="glyphicon glyphicon-export" title="Reactivar el conteo"
+                                                onclick="reactivarConteoHoja(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
                                         <?php } ?>
                                     </td>
                                 </tr>

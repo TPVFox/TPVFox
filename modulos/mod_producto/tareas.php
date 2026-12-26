@@ -446,6 +446,8 @@ switch ($pulsado) {
     case 'crearHojaConteoDesdeInforme':
     case 'reconteoHojaConteo':
     case 'deshacerAnulacionHojaConteo':
+    case 'anularConteoHoja':
+    case 'reactivarConteoHoja':
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         $accionesHoja = array(
             'crearHojaConteo' => 'Crear',
@@ -467,6 +469,8 @@ switch ($pulsado) {
             'crearHojaConteoDesdeInforme' => 'Crear',
             'reconteoHojaConteo' => 'Crear',
             'deshacerAnulacionHojaConteo' => 'Anular',
+            'anularConteoHoja' => 'Anular',
+            'reactivarConteoHoja' => 'Anular',
         );
         $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion($accionesHoja[$pulsado], $vistaHoja) != 1) {
@@ -553,6 +557,12 @@ switch ($pulsado) {
             case 'deshacerAnulacionHojaConteo':
                 $respuesta = $CHojas->deshacerAnulacion($idHoja, (string) $campos['razon'], $idUsuarioHoja);
                 break;
+            case 'anularConteoHoja':
+                $respuesta = $CHojas->anularConteo($idHoja, (int) $campos['idLinea'], $idUsuarioHoja);
+                break;
+            case 'reactivarConteoHoja':
+                $respuesta = $CHojas->reactivarConteo($idHoja, (int) $campos['idLinea'], $idUsuarioHoja);
+                break;
             case 'reconteoHojaConteo':
                 // Sin hojas, las diferencias de los últimos días; con hojas, sus diferencias o las hojas enteras
                 $hojasReconteo = explode(',', (string) $campos['hojas']);
@@ -625,7 +635,8 @@ switch ($pulsado) {
 $ordenesHojaConteo = array('aplicarConteoHoja', 'aplicarHojaConteo', 'crearHojaConteo', 'nuevaHojaConteo', 'anadirProductosHojaConteo',
     'quitarProductoHojaConteo', 'empezarHojaConteo', 'reimprimirHojaConteo', 'guardarHojaConteo', 'terminarHojaConteo', 'siguienteConteoMovil',
     'guardarConteoMovil', 'saltarConteoMovil', 'imagenConteoMovil', 'imagenesConteoMovil', 'anularHojaConteo', 'guardarMotivoHojaConteo',
-    'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado');
+    'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado',
+    'anularConteoHoja', 'reactivarConteoHoja');
 if (in_array($pulsado, $ordenesHojaConteo, true) && isset($respuesta['ok'], $respuesta['motivo']) && $respuesta['ok'] === false) {
     $CHojasRechazo = new ClaseHojasConteo();
     $respuesta['error'] = $CHojasRechazo->montarAdvertencia('warning', htmlspecialchars((string) $respuesta['motivo']), 'OK');
