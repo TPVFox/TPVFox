@@ -287,6 +287,14 @@ function htmlProductos($productos, $id_input, $campoAbuscar, $busqueda, $dedonde
 }
 
 
+function tieneCosteCambiado($producto)
+{
+    // @Objetivo: saber si el coste de la línea ya no es el que traía del proveedor.
+    $producto = (array)$producto;
+    return isset($producto['CosteAnt'])
+        && floatval($producto['CosteAnt']) !== floatval($producto['ultimoCoste']);
+}
+
 function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
 {
     //@ Objetivo:
@@ -333,8 +341,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         $iconE_R = '<span class="glyphicon glyphicon-export"></span>';
     }
     // En el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro color
-    if ($dedonde === 'albaran' && isset($producto['CosteAnt'])
-        && floatval($producto['CosteAnt']) !== $producto['ultimoCoste']) {
+    if ($dedonde === 'albaran' && tieneCosteCambiado($producto)) {
         $classtr = $classtr === '' ? ' class="warning" ' : ' class="tachado warning" ';
     }
     if ($solo_lectura === '') {
@@ -360,6 +367,9 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
                 // Si obtuvo con metodo de la clase AlbCompra
                 $numeroDoc = $producto['idpedpro'];
             }
+            // Debajo de la caja, el coste que traía la línea, para poder volver a él
+            $html_coste .= '<div class="small" id="coste_antes_' . $producto['nfila'] . '">'
+                . (tieneCosteCambiado($producto) ? 'antes ' . floatval($producto['CosteAnt']) : '') . '</div>';
         }
         if ($dedonde == "factura") {
             if (isset($producto['Numalbpro']) && $producto['Numalbpro'] > 0) {

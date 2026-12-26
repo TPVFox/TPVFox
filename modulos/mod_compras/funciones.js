@@ -25,15 +25,23 @@ function addCosteProveedor(idArticulo, valor, nfila, dedonde){
 
 function marcarCosteCambiado(producto, dedonde){
     // @Objetivo: en el albarán, la línea cuyo coste ya no es el que traía del proveedor se ve de otro
-    // color; si vuelve a ese coste, se quita.
+    // color, con el coste que traía debajo de la caja; si vuelve a ese coste, se quita.
     if (dedonde === 'albaran'){
         var fila = "#Row" + producto.nfila;
         if (producto.CosteAnt !== undefined && parseFloat(producto.CosteAnt) !== parseFloat(producto.ultimoCoste)){
             $(fila).addClass('warning');
+            $('#coste_antes_' + producto.nfila).text('antes ' + parseFloat(producto.CosteAnt));
         } else {
             $(fila).removeClass('warning');
+            $('#coste_antes_' + producto.nfila).text('');
         }
+        avisarCostesCambiados();
     }
+}
+
+function avisarCostesCambiados(){
+    // @Objetivo: en el albarán, avisar mientras quede alguna línea sin quitar con el coste cambiado.
+    $('#avisoCostes').toggle($('#tabla tr.warning').not('.tachado').length > 0);
 }
 
 
@@ -890,6 +898,7 @@ function cambioEstadoFila(producto,dedonde=""){
         $("#N" + producto.nfila + "_Unidad").prop("disabled", false);
         $("#N" + producto.nfila + "_Unidad").val(producto.nunidades);
     }
+    avisarCostesCambiados();
 }
 
 function eliminarFila(num_item, dedonde=""){
