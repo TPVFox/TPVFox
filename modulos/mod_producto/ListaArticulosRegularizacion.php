@@ -327,7 +327,7 @@ if ($verAjustes) {
                                 <td><?php if ($puedeDocumentarAplicado && $abierto) { ?>
                                     <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
                                 <?php } ?></td>
-                                <td><?php echo (int) $producto['id']; ?></td>
+                                <td><?php echo (int) $producto['idArticulo']; ?></td>
                                 <td><?php echo htmlspecialchars((string) $producto['articulo_name']); ?></td>
                                 <td><?php echo htmlspecialchars((string) $producto['fechaRegularizacion']); ?></td>
                                 <td><?php echo number_format($producto['stockActual'], 2); ?></td>
