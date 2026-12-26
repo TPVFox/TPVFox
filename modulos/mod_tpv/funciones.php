@@ -611,10 +611,27 @@ function ObtenerNumIndices($BDTpv, $campo, $idUsuario, $idTienda, $incrementar =
     return $numTicket;
 }
 
+function marcarTicketCobrado($BDTpv, $cabecera)
+{
+    // @ Objetivo:
+    // Marcar el temporal como cobrado antes de grabar el ticket, para que solo lo cobre un equipo.
+    // @ Parametros:
+    // $cabecera -> (array) idTienda, idUsuario y numTickTemporal.
+    // @ Devolvemos:
+    // (array) ['ok' => true], o ['ok' => false, 'motivo' => ..] si ya estaba cobrado.
+    $respuesta = array('ok' => true);
+    $sql = 'UPDATE `ticketstemporales` SET `fechaFinal`= ?,`estadoTicket`= "Cobrado" WHERE `idTienda`= ? and `idUsuario`= ? and numticket = ? and `estadoTicket` <> "Cobrado"';
+    $marcados = (new DB($BDTpv))->execute($sql, array(date("Y-m-d H:i:s"), $cabecera['idTienda'], $cabecera['idUsuario'], $cabecera['numTickTemporal']));
+    if ($marcados === 0) {
+        $respuesta = array('ok' => false, 'motivo' => 'No lo cobre otra vez.');
+    }
+    return $respuesta;
+}
+
 function grabarTicketCobrado($BDTpv, $productos, $cabecera, $desglose)
 {
     // @ Objetivo:
-    // Grabar el ticketCerrado (Cobrado) y cambiar el estado ticketTemporal.
+    // Grabar el ticketCerrado (Cobrado). Si falla, el ticketTemporal vuelve al estado que tenía.
     // @ Parametros:
     //      $cabecera : Array que trae ->
     //              $cabecera['total']
@@ -652,108 +669,110 @@ function grabarTicketCobrado($BDTpv, $productos, $cabecera, $desglose)
     $Impresion = array(); // Creamos array para luego enviar imprimir
     $fecha = date("Y-m-d H:i:s");
     $estado = 'Cobrado';
-    // Solo falta obtener el numticket que tiene en indice es usuario para esa tienda.
-    $campo = 'numticket';
-    // Obtenemos el numero ticket para grabar y ya cambiado en indice... por si somos muy rápidos.. :-)
-    $numticket = ObtenerNumIndices($BDTpv, $campo, $cabecera['idUsuario'], $cabecera['idTienda'], true); // Lo incrementamos
-    // Creamos la consulta para graba en
-    // Preparamos SQl para Consulta en tickest
-    $SqlTicket = 'INSERT INTO `ticketst`(`Numticket`, `Numtempticket`, `Fecha`'
-        . ', `idUsuario`, `idTienda`, `idCliente`, `estado`, `formaPago`'
-        . ', `entregado`, `total`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
-    // Ejecutamos consulta para obtener el id ( autoincremental) que el que va enlazar los tickets
-    (new DB($BDTpv))->execute($SqlTicket, array($numticket, $cabecera['numTickTemporal'], $fecha, $cabecera['idUsuario'], $cabecera['idTienda'], $cabecera['idCliente'], $estado, $cabecera['formaPago'], $cabecera['entregado'], $cabecera['total']));
-    $numIdTicketT = $BDTpv->insert_id;
-    if (mysqli_error($BDTpv)) {
-        $resultado['error'][]['tipo'] = 'danger';
-        $resultado['error'][]['mensaje'] = 'Consulta:' . $SqlTicket;
-        $resultado['error'][]['datos'] = json_encode($BDTpv->error_list);
-        // Registro igualmente en log, de momento...
-        error_log(' Rotura en funcion grabarTicketCobrado()->Error al grabar en ticketst');
-        error_log(json_encode($BDTpv->error_list));
-    }
-
-    // Preparamos SQl para Consulta para ticketLinea
-    // Aquí va ser insert de varios registros , la cantidad productos que tenga el ticket
-    // Inserción multi-fila: se genera un grupo de placeholders (?, ...) por fila
-    // y se acumulan los valores en un array de parámetros en el mismo orden.
-    $valor = array();
-    $paramsLinea = array();
-    $articulosStock = [];
-    foreach ($productos as $producto) {
-        $cantidad = (float) $producto->unidad;
-        // De momento esto lo dejamos igual pero lo deberíamos controlar con $CONF_campoPeso
-        $unidad = $cantidad; // En el momento que se gestione hay que cambiar la tabla.
-        $valor[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
-        $paramsLinea[] = $numIdTicketT;
-        $paramsLinea[] = $numticket;
-        $paramsLinea[] = $producto->id;
-        $paramsLinea[] = $producto->cref;
-        $paramsLinea[] = $producto->ccodebar;
-        $paramsLinea[] = $producto->cdetalle;
-        $paramsLinea[] = $cantidad;
-        $paramsLinea[] = $unidad;
-        $paramsLinea[] = $producto->pvpconiva;
-        $paramsLinea[] = $producto->ctipoiva;
-        $paramsLinea[] = $producto->nfila;
-        $paramsLinea[] = $producto->estado;
-        if ($producto->estado == 'Activo') {
-            $articulosStock[] = ['idArticulo' => $producto->id, 'idTienda' => $cabecera['idTienda'], 'nunidades' => $cantidad];
-        }
-    }
-    $valores = implode(',', $valor);
-    $SqlTickets[] = array(
-        'sql' => 'INSERT INTO `ticketslinea`(`idticketst`,`Numticket`, `idArticulo`'
-            . ', `cref`, `ccodbar`, `cdetalle`, `ncant`, `nunidades`, `precioCiva`'
-            . ', `iva`,nfila,estadoLinea) VALUES ' . $valores,
-        'params' => $paramsLinea,
-    );
-
-
-    // Preparamos SQl para Consulta para ticketstiva
-    if (count($desglose) > 0) {
-        // En tickets con valor 0 , no hay datos desglose..
-        $iva = array();
-        $paramsIva = array();
-        foreach ($desglose as $index => $valor) {
-            $iva[] = '(?, ?, ?, ?, ?)';
-            $paramsIva[] = $numIdTicketT;
-            $paramsIva[] = $numticket;
-            $paramsIva[] = $index;
-            $paramsIva[] = $valor['iva'];
-            $paramsIva[] = $valor['base'];
-            // $valor['iva'] -> Es el importe del iva.
-        }
-        $ivas = implode(',', $iva);
-        if ($ivas != '') {
-            $SqlTickets[] = array(
-                'sql' => 'INSERT INTO `ticketstIva`(`idticketst`,`Numticket`, `iva`, `importeIva`,`totalbase`) VALUES ' . $ivas,
-                'params' => $paramsIva,
-            );
-        }
-    }
-    // Preparamos SQL para cambiar estado de ticket temporal.
-    $SqlTickets[] = array(
-        'sql' => 'UPDATE `ticketstemporales` SET `fechaFinal`= ?,`estadoTicket`= ? WHERE `idTienda`= ? and `idUsuario`= ? and numticket = ?',
-        'params' => array($fecha, $estado, $cabecera['idTienda'], $cabecera['idUsuario'], $cabecera['numTickTemporal']),
-    );
-
-    // Ejecutamos las cuatro consultas.
-    $dbl = new DB($BDTpv);
-    foreach ($SqlTickets as $key => $consulta) {
-        $afectados = $dbl->execute($consulta['sql'], $consulta['params']);
+    try {
+        // Solo falta obtener el numticket que tiene en indice es usuario para esa tienda.
+        $campo = 'numticket';
+        // Obtenemos el numero ticket para grabar y ya cambiado en indice... por si somos muy rápidos.. :-)
+        $numticket = ObtenerNumIndices($BDTpv, $campo, $cabecera['idUsuario'], $cabecera['idTienda'], true); // Lo incrementamos
+        // Creamos la consulta para graba en
+        // Preparamos SQl para Consulta en tickest
+        $SqlTicket = 'INSERT INTO `ticketst`(`Numticket`, `Numtempticket`, `Fecha`'
+            . ', `idUsuario`, `idTienda`, `idCliente`, `estado`, `formaPago`'
+            . ', `entregado`, `total`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+        // Ejecutamos consulta para obtener el id ( autoincremental) que el que va enlazar los tickets
+        (new DB($BDTpv))->execute($SqlTicket, array($numticket, $cabecera['numTickTemporal'], $fecha, $cabecera['idUsuario'], $cabecera['idTienda'], $cabecera['idCliente'], $estado, $cabecera['formaPago'], $cabecera['entregado'], $cabecera['total']));
+        $numIdTicketT = $BDTpv->insert_id;
         if (mysqli_error($BDTpv)) {
-            $resultado['error'][$key]['tipo'] = 'danger';
-            $resultado['error'][$key]['mensaje'] = 'Consulta:' . $consulta['sql'];
-            $resultado['error'][$key]['datos'] = json_encode($BDTpv->error_list);
+            $resultado['error'][]['tipo'] = 'danger';
+            $resultado['error'][]['mensaje'] = 'Consulta:' . $SqlTicket;
+            $resultado['error'][]['datos'] = json_encode($BDTpv->error_list);
             // Registro igualmente en log, de momento...
-            error_log(' Rotura en funcion grabarTicketCobrado()-> Consulta:' . $consulta['sql']);
+            error_log(' Rotura en funcion grabarTicketCobrado()->Error al grabar en ticketst');
             error_log(json_encode($BDTpv->error_list));
-        } else {
-            // Enviamos datos que cuantos registros fueron añadidos o modificados por cada consulta..
-            // aunque no lo utilizamos.
-            $resultado['num_filas_consulta'][$key] = $afectados;
         }
+
+        // Preparamos SQl para Consulta para ticketLinea
+        // Aquí va ser insert de varios registros , la cantidad productos que tenga el ticket
+        // Inserción multi-fila: se genera un grupo de placeholders (?, ...) por fila
+        // y se acumulan los valores en un array de parámetros en el mismo orden.
+        $valor = array();
+        $paramsLinea = array();
+        $articulosStock = [];
+        foreach ($productos as $producto) {
+            $cantidad = (float) $producto->unidad;
+            // De momento esto lo dejamos igual pero lo deberíamos controlar con $CONF_campoPeso
+            $unidad = $cantidad; // En el momento que se gestione hay que cambiar la tabla.
+            $valor[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+            $paramsLinea[] = $numIdTicketT;
+            $paramsLinea[] = $numticket;
+            $paramsLinea[] = $producto->id;
+            $paramsLinea[] = $producto->cref;
+            $paramsLinea[] = $producto->ccodebar;
+            $paramsLinea[] = $producto->cdetalle;
+            $paramsLinea[] = $cantidad;
+            $paramsLinea[] = $unidad;
+            $paramsLinea[] = $producto->pvpconiva;
+            $paramsLinea[] = $producto->ctipoiva;
+            $paramsLinea[] = $producto->nfila;
+            $paramsLinea[] = $producto->estado;
+            if ($producto->estado == 'Activo') {
+                $articulosStock[] = ['idArticulo' => $producto->id, 'idTienda' => $cabecera['idTienda'], 'nunidades' => $cantidad];
+            }
+        }
+        $valores = implode(',', $valor);
+        $SqlTickets[] = array(
+            'sql' => 'INSERT INTO `ticketslinea`(`idticketst`,`Numticket`, `idArticulo`'
+                . ', `cref`, `ccodbar`, `cdetalle`, `ncant`, `nunidades`, `precioCiva`'
+                . ', `iva`,nfila,estadoLinea) VALUES ' . $valores,
+            'params' => $paramsLinea,
+        );
+
+
+        // Preparamos SQl para Consulta para ticketstiva
+        if (count($desglose) > 0) {
+            // En tickets con valor 0 , no hay datos desglose..
+            $iva = array();
+            $paramsIva = array();
+            foreach ($desglose as $index => $valor) {
+                $iva[] = '(?, ?, ?, ?, ?)';
+                $paramsIva[] = $numIdTicketT;
+                $paramsIva[] = $numticket;
+                $paramsIva[] = $index;
+                $paramsIva[] = $valor['iva'];
+                $paramsIva[] = $valor['base'];
+                // $valor['iva'] -> Es el importe del iva.
+            }
+            $ivas = implode(',', $iva);
+            if ($ivas != '') {
+                $SqlTickets[] = array(
+                    'sql' => 'INSERT INTO `ticketstIva`(`idticketst`,`Numticket`, `iva`, `importeIva`,`totalbase`) VALUES ' . $ivas,
+                    'params' => $paramsIva,
+                );
+            }
+        }
+        // Ejecutamos las consultas.
+        $dbl = new DB($BDTpv);
+        foreach ($SqlTickets as $key => $consulta) {
+            $afectados = $dbl->execute($consulta['sql'], $consulta['params']);
+            if (mysqli_error($BDTpv)) {
+                $resultado['error'][$key]['tipo'] = 'danger';
+                $resultado['error'][$key]['mensaje'] = 'Consulta:' . $consulta['sql'];
+                $resultado['error'][$key]['datos'] = json_encode($BDTpv->error_list);
+                // Registro igualmente en log, de momento...
+                error_log(' Rotura en funcion grabarTicketCobrado()-> Consulta:' . $consulta['sql']);
+                error_log(json_encode($BDTpv->error_list));
+            } else {
+                // Enviamos datos que cuantos registros fueron añadidos o modificados por cada consulta..
+                // aunque no lo utilizamos.
+                $resultado['num_filas_consulta'][$key] = $afectados;
+            }
+        }
+    } catch (\Throwable $e) {
+        error_log('mod_tpv grabarTicketCobrado: ' . $e->getMessage());
+        $sql = 'UPDATE `ticketstemporales` SET `estadoTicket`= ? WHERE `idTienda`= ? and `idUsuario`= ? and numticket = ?';
+        (new DB($BDTpv))->execute($sql, array($cabecera['estadoTicket'], $cabecera['idTienda'], $cabecera['idUsuario'], $cabecera['numTickTemporal']));
+        // La página avisa del fallo cuando la petición no responde
+        throw $e;
     }
     foreach ($articulosStock as $articuloStock) {
         alArticulosStocks::actualizarStock(

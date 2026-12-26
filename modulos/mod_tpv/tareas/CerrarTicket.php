@@ -43,13 +43,19 @@ if (isset($ticket['productos']) && ($ticket['estadoTicket'] != 'Cobrado')) {
 		$respuesta['error'][]['mensaje']  = ' No coincidente TOTAL:' . $cabecera['total'] . ' con el Total recalculado';
 		$respuesta['error'][]['datos'] = $Datostotales;
 	}
-	// grabamos ticket.
-	$grabar = grabarTicketCobrado($BDTpv, $productos, $cabecera, $Datostotales['desglose']);
-	// Si hubo un error
-	if (isset($grabar['error'])) {
-		$respuesta['error'][] = $grabar['error'];
+	$cabecera['estadoTicket'] = $ticket['estadoTicket']; // El de la base: si el cobro falla, vuelve a él
+	$marcar = marcarTicketCobrado($BDTpv, $cabecera);
+	if ($marcar['ok']) {
+		// grabamos ticket.
+		$grabar = grabarTicketCobrado($BDTpv, $productos, $cabecera, $Datostotales['desglose']);
+		// Si hubo un error
+		if (isset($grabar['error'])) {
+			$respuesta['error'][] = $grabar['error'];
+		}
+		$respuesta['grabar'] = $grabar;
+	} else {
+		$respuesta['error'] = $CTickets->montarAdvertencia('warning', $marcar['motivo'], 'OK');
 	}
-	$respuesta['grabar'] = $grabar;
 }
 if (!isset($respuesta['error'])) {
 	//si esta marcado el check de imprimir al cobrar
