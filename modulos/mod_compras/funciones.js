@@ -37,6 +37,32 @@ function marcarCosteCambiado(producto, dedonde){
 }
 
 
+function comprobarSuNumero(){
+    // @Objetivo: al salir de la caja, si el número del proveedor ya está en otro albarán suyo, la caja se
+    // ve de otro color y se avisa; si no, se quita.
+    var parametros = {
+        'pulsado'     : 'comprobarSuNumero',
+        'suNumero'    : $('#suNumero').val(),
+        'idProveedor' : cabecera.idProveedor,
+        'idReal'      : cabecera.idReal
+    };
+    $.ajax({
+        data       : parametros,
+        url        : 'tareas.php',
+        type       : 'post',
+        success    :  function (response) {
+            var resultado = $.parseJSON(response);
+            $('#avisoSuNumero').html(resultado.html);
+            if (resultado.html !== ''){
+                $('#suNumero').addClass('bg-warning');
+            } else {
+                $('#suNumero').removeClass('bg-warning');
+            }
+        }
+    });
+}
+
+
 function buscarAdjunto(dedonde, valor=""){
     //@Objetivo:
     //  Cada vez que vamos a adjuntar un pedido/albarann a un albaran/factura ejecutamos esta función que

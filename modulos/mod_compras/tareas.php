@@ -141,6 +141,10 @@ switch ($pulsado) {
 
         break;
 
+    case 'comprobarSuNumero':
+        include $URLCom . '/modulos/mod_compras/tareas/comprobarSuNumero.php';
+        break;
+
     case 'comprobarAdjunto':
         include_once  $URLCom . '/modulos/mod_compras/tareas/comprobarAdjunto.php';
         break;

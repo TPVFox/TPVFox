@@ -360,6 +360,15 @@ if ($accion !== 'ver') {
     }
 }
 
+// Si el número del proveedor ya está en otro albarán suyo, se avisa también al abrirlo
+$avisoSuNumero = '';
+$claseSuNumero = '';
+if ($accion !== 'ver') {
+    $avisoSuNumero = $CAlb->avisoSuNumeroRepetido($suNumero, $idProveedor, $idDocumento);
+    if ($avisoSuNumero !== '') {
+        $claseSuNumero = ' class="bg-warning"';
+    }
+}
 
 ?>
 
@@ -368,6 +377,7 @@ if ($accion !== 'ver') {
 
 <head>
     <?php include_once $URLCom . '/head.php'; ?>
+    <link rel="stylesheet" href="<?php echo $HostNombre; ?>/modulos/mod_compras/css/mod_compras.css?v=<?php echo filemtime(__DIR__ . '/css/mod_compras.css'); ?>">
 
     <script type="text/javascript">
         // Esta variable global la necesita para montar la lineas.
@@ -564,7 +574,7 @@ if ($accion !== 'ver') {
                             <label>Su número:</label>
                             <input type="text" id="suNumero" name="suNumero" value="<?php echo htmlspecialchars((string) $suNumero, ENT_QUOTES); ?>" size="10"
                                 <?php echo $estilos['evento_cambio']; ?> onkeydown="controlEventos(event)"
-                                data-obj="CajaSuNumero" <?php echo $estilos['input_factur']; ?> />
+                                data-obj="CajaSuNumero" <?php echo $estilos['input_factur'] . $claseSuNumero; ?> onblur="comprobarSuNumero()" />
                         </div>
                         <div class="col-md-4">
                             <label>Fecha vencimiento:</label>
@@ -620,6 +630,7 @@ if ($accion !== 'ver') {
                 </div>
                 <!-- Tabla de lineas de productos -->
                 <div class="col-md-12">
+                    <div id="avisoSuNumero"><?php echo $avisoSuNumero; ?></div>
                     <div class="col-md-12 form-inline bg-success" id="Row0" <?php echo $estilos['styleNo']; ?>>
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"

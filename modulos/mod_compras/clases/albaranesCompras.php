@@ -364,6 +364,34 @@ class AlbaranesCompras extends ClaseCompras
         }
     }
 
+    public function avisoSuNumeroRepetido($suNumero, $idProveedor, $idAlbaran)
+    {
+        // @ Objetivo:
+        // Avisar de que el número del proveedor ya está en otro albarán suyo. Solo avisa: un número se puede repetir.
+        // @ Parametros:
+        //  $suNumero -> (string) El número que puso el proveedor. Vacío no se comprueba.
+        //  $idProveedor -> (int) El proveedor.
+        //  $idAlbaran -> (int) El albarán que se está editando, que no cuenta; 0 si es nuevo.
+        // @ Devolvemos:
+        //  (string) El aviso compuesto, con el último albarán que lo tiene; vacío si no está en ninguno.
+        $aviso = '';
+        $suNumero = trim((string) $suNumero);
+        if ($suNumero !== '') {
+            $sql = 'SELECT MAX(id) AS id FROM albprot WHERE Su_numero = ? AND idProveedor = ? AND id <> ?';
+            $smt = parent::consulta($sql, array($suNumero, intval($idProveedor), intval($idAlbaran)));
+            if (gettype($smt) === 'array') {
+                error_log('No se pudo comprobar el número del proveedor: ' . $smt['error']);
+            } else {
+                $albaran = $smt->fetch_assoc();
+                if ($albaran['id'] > 0) {
+                    $texto = 'Su número ' . htmlspecialchars($suNumero, ENT_QUOTES) . ' está repetido en el albarán ' . $albaran['id'] . '.';
+                    $aviso = $this->montarAdvertencia('warning', $texto, 'OK');
+                }
+            }
+        }
+        return $aviso;
+    }
+
     public function EliminarRegistroTemporal($idTemporal, $idAlbaran)
     {
         //@Objetivo:

@@ -1,0 +1,5 @@
+/* Estilos de mod_compras */
+
+/* El aviso de «Su número» en el albarán, en una sola línea */
+#avisoSuNumero .alert { margin: 5px 0; padding: 6px 15px; }
+#avisoSuNumero br { display: none; }
