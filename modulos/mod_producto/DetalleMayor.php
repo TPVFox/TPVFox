@@ -325,6 +325,8 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 if ($dia == 0) {
                                     $domingo = "X";
                                 }
+                                // Sin el resto que dejan los decimales al sumar y restar, que salía como 1.27E-15
+                                $stock = round($stock, 6) + 0;
                                 $color_fila = ($stock > 0 ? '' : ' class="bg-warning"');
                                 if ($movimiento['estadoCliente'] == "Especial") {
                                     $color_fila = ' class="bg-danger"';
