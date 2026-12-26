@@ -630,7 +630,8 @@ if ($accion !== 'ver') {
                 </div>
                 <!-- Tabla de lineas de productos -->
                 <div class="col-md-12">
-                    <div id="avisoSuNumero"><?php echo $avisoSuNumero; ?></div>
+                    <div class="aviso-linea" id="avisoNumero" style="display:none;"><?php echo $CAlb->montarAdvertencia('warning', 'No es un número correcto. Se deja el que había.', 'OK'); ?></div>
+                    <div class="aviso-linea" id="avisoSuNumero"><?php echo $avisoSuNumero; ?></div>
                     <div class="col-md-12 form-inline bg-success" id="Row0" <?php echo $estilos['styleNo']; ?>>
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"

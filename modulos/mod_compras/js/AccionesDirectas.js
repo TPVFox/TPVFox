@@ -30,7 +30,11 @@ function controladorAcciones(caja, accion, tecla) {
         } else {
           if (caja.darValor() === "") {
             alert("NO HAS INTRODUCIDO NINGÚN COSTE");
+            $("#" + caja.id_input).val(costeAnt);
+          } else if (!comprobarDecimalNumber(caja.darValor())) {
+            avisarNumeroIncorrecto(caja, costeAnt);
           } else {
+            $("#avisoNumero").hide();
             // El coste anterior es el que traía la línea: solo se apunta la primera vez
             if (productos[nfila].CosteAnt === undefined) {
               productos[nfila].CosteAnt = costeAnt;
@@ -74,11 +78,16 @@ function controladorAcciones(caja, accion, tecla) {
         // recuerda que lo productos empizan 0 y las filas 1
         var nfila = parseInt(caja.fila) - 1;
         var valor_anterior = productos[nfila].nunidades;
-        productos[nfila].nunidades = caja.darValor();
-
-        productos[nfila].ncant = caja.darValor();
-        if (valor_anterior !== productos[nfila].nunidades) {
+        if (caja.darValor() == 0) {
+          // El 0 quita la línea como la papelera: conserva las unidades que tenía
+          $("#avisoNumero").hide();
+          $("#" + caja.id_input).val(valor_anterior);
+          eliminarFila(nfila + 1, caja.darParametro("dedonde"));
+        } else if (valor_anterior !== caja.darValor()) {
           // Comprobamos si cambio valor , sino no hacemos nada.
+          $("#avisoNumero").hide();
+          productos[nfila].nunidades = caja.darValor();
+          productos[nfila].ncant = caja.darValor();
           recalculoImporte(
             productos[nfila].nunidades,
             nfila,
@@ -95,7 +104,7 @@ function controladorAcciones(caja, accion, tecla) {
           }
         }
       } else {
-        // Debería advertir que esta mal el numero de la caja
+        avisarNumeroIncorrecto(caja, productos[parseInt(caja.fila) - 1].nunidades);
       }
 
       break;

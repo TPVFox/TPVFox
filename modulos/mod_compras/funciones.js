@@ -638,12 +638,20 @@ function comprobarFecha(caja,event){
 }
 
 function comprobarDecimalNumber(value) {
-    // Comprobamos que sea un numero 0 decimal
-    valor = value*1;
-    if (isNaN(valor)){
-       valor = false;
+    // Comprobamos que sea un numero, también 0 o decimal. Una caja vacía no lo es.
+    return value !== '' && !isNaN(value);
+}
+
+function avisarNumeroIncorrecto(caja, valor){
+    // @Objetivo: avisar de que lo escrito no es un número y volver a poner el valor que había.
+    // @Parametros:
+    //      caja: la caja de unidades o de coste
+    //      valor: el valor que tenía
+    $('#avisoNumero').show();
+    $('#' + caja.id_input).val(valor);
+    if (caja.tipo_event !== "blur") {
+        ponerSelect(caja.id_input);
     }
-  return valor;
 }
 
 function AntesAgregarFilaProducto(datos,dedonde,fecha_actualizacion,coste_tabla_articulo){

@@ -336,6 +336,7 @@ if ($idDocumentoTemporal === 0) {
 
 <head>
     <?php include_once $URLCom . '/head.php'; ?>
+    <link rel="stylesheet" href="<?php echo $HostNombre; ?>/modulos/mod_compras/css/mod_compras.css?v=<?php echo filemtime(__DIR__ . '/css/mod_compras.css'); ?>">
 
     <script type="text/javascript">
         // Esta variable global la necesita para montar la lineas.
@@ -587,6 +588,7 @@ if ($idDocumentoTemporal === 0) {
                 </div>
                 <!-- Tabla de lineas de productos -->
                 <div class="col-md-12">
+                    <div class="aviso-linea" id="avisoNumero" style="display:none;"><?php echo $CFac->montarAdvertencia('warning', 'No es un número correcto. Se deja el que había.', 'OK'); ?></div>
                     <div class="col-md-12 form-inline bg-info" id="Row0" <?php echo $estilos['styleNo']; ?>>
                         <div class="form-group">
                             <input id="idArticulo" type="text" name="idArticulo" placeholder="idArticulo"

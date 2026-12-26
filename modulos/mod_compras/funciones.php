@@ -306,7 +306,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     // Valores por defecto o calculo.
     $producto['ultimoCoste'] = floatval($producto['ultimoCoste']);
     $codBarra = "";
-    $cant = number_format($producto['nunidades'], 3);
+    $cant = number_format($producto['nunidades'], 3, '.', '');
     // El importe con IVA se calcula sobre el número: el texto lleva separador de miles
     $importeNumero = $producto['ultimoCoste'] * floatval($producto['nunidades']);
     $importe = number_format($importeNumero, 2);
@@ -349,7 +349,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
         // con un adjunto.
         $html_coste  = '<input type="text" id="ultimo_coste_' . $producto['nfila']
             . '" data-obj="ultimo_coste"' . $eventos
-            . ' name="ultimo[]" value="' . $coste . '" ' . $solo_lectura . ' size="4">';
+            . ' name="ultimo[]" value="' . number_format($producto['ultimoCoste'], 4, '.', '') . '" ' . $solo_lectura . ' size="4">';
 
         // Ahora montamos td de numDoc
         $numeroDoc = '';
