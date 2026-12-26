@@ -122,7 +122,7 @@ function BuscarProductos($id_input, $campoAbuscar, $idcaja, $busqueda, $BDTpv, $
 
     foreach ($busquedas as $i => $buscar) {
         $sql = 'SELECT a.`idArticulo` , a.`articulo_name` , ac.`codBarras` , a.ultimoCoste,
-             at.crefTienda ,p.`crefProveedor` as ref_prov, p.coste, p.fechaActualizacion,  a.`iva` , a.estado as estadoTabla'
+             at.crefTienda ,p.`crefProveedor` as ref_prov, p.coste, p.fechaActualizacion,  a.`iva` , a.estado as estadoTabla, a.tipo'
             . ' FROM `articulos` AS a LEFT JOIN `articulosCodigoBarras` AS ac '
             . ' ON a.idArticulo = ac.idArticulo '
             . '  LEFT JOIN `articulosTiendas` '
@@ -250,7 +250,7 @@ function htmlProductos($productos, $id_input, $campoAbuscar, $busqueda, $dedonde
                 . number_format($producto['iva'], 2) . "','" . $producto['codBarras'] . "','"
                 . $producto['ultimoCoste'] . "'," . $producto['idArticulo'] . ", '" . $dedonde . "' , " .
                 "'" . addslashes(htmlspecialchars($producto['ref_prov'], ENT_COMPAT)) . "' , '" . $producto['coste'] . "' , '"
-                . $producto['fechaActualizacion'] . "'";
+                . $producto['fechaActualizacion'] . "' , '" . $producto['tipo'] . "'";
             if (strlen($producto['ref_prov']) == 0 && strlen($producto['coste']) == 0) {
                 $style = 'style="opacity:0.5;"';
             }

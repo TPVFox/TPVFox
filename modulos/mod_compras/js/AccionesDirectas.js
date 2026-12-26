@@ -89,12 +89,13 @@ function controladorAcciones(caja, accion, tecla) {
         var valor_anterior = productos[nfila].nunidades;
         if (caja.darValor() == 0) {
           // El 0 quita la línea como la papelera: conserva las unidades que tenía
-          $("#avisoNumero").hide();
+          $("#avisoNumero, #avisoDecimales").hide();
           $("#" + caja.id_input).val(valor_anterior);
           eliminarFila(nfila + 1, caja.darParametro("dedonde"));
         } else if (valor_anterior !== caja.darValor()) {
           // Comprobamos si cambio valor , sino no hacemos nada.
           $("#avisoNumero").hide();
+          $("#avisoDecimales").toggle(productos[nfila].tipo === "unidad" && caja.darValor() % 1 !== 0);
           productos[nfila].nunidades = caja.darValor();
           productos[nfila].ncant = caja.darValor();
           recalculoImporte(

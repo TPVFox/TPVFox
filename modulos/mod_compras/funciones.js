@@ -848,7 +848,7 @@ function saltarHora(caja){
     ponerFocus(d_focus);
 }
 
-function escribirProductoSeleccionado(campo,cref,cdetalle,ctipoIva,ccodebar,ultimoCoste,id , dedonde, ref_prov, coste,fecha_actualizacion){
+function escribirProductoSeleccionado(campo,cref,cdetalle,ctipoIva,ccodebar,ultimoCoste,id , dedonde, ref_prov, coste,fecha_actualizacion, tipo){
     //@ Objetivo:
     // Escribir y añadir el producto seleccionado en el modal
     //@ Parametos:
@@ -862,7 +862,8 @@ function escribirProductoSeleccionado(campo,cref,cdetalle,ctipoIva,ccodebar,ulti
         'iva'           : ctipoIva.toString(),
         'ref_prov' : ref_prov.toString(),
         'coste'         : coste.toString(),
-        'ultimoCoste': ultimoCoste
+        'ultimoCoste': ultimoCoste,
+        'tipo'          : tipo
     };
     var datos = new ObjProducto(objDatos);
     cerrarPopUp();
@@ -1679,6 +1680,7 @@ function ObjProducto(datos)
     this.ccodbar = datos.codBarras;
     this.cdetalle = datos.articulo_name;
     this.iva = datos.iva;
+    this.tipo = datos.tipo;
     if (datos.unidades === undefined){
         this.nunidades = '1.00'; // Valor por defecto.
         this.ncant = '1.00'; // Valor por defecto.
