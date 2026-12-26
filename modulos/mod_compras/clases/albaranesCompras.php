@@ -828,6 +828,29 @@ class AlbaranesCompras extends ClaseCompras
             );
         }
         if (count($errores) === 0) {
+            // Sin líneas activas no se guarda un albarán nuevo. Uno ya guardado, sí: quitarle todas las líneas lo anula.
+            $lineas = array();
+            if (isset($datosAlbaran['Productos'])) {
+                $lineas = json_decode($datosAlbaran['Productos'], true);
+            }
+            $hayActivas = false;
+            foreach ($lineas as $linea) {
+                if (strtolower($linea['estado']) === 'activo') {
+                    $hayActivas = true;
+                }
+            }
+            $esNuevo = !isset($datosAlbaran['Numalbpro']) || $datosAlbaran['Numalbpro'] == 0;
+            if (count($lineas) === 0 || ($esNuevo && !$hayActivas)) {
+                array_push(
+                    $errores,
+                    $this->montarAdvertencia(
+                        'warning',
+                        'No permite guardar un albaran sin productos. Añade alguno o cancélalo.'
+                    )
+                );
+            }
+        }
+        if (count($errores) === 0) {
             // Continuamos que no hubo error
             $idAlbaran = 0; // valor por defecto.
             if (isset($_GET['id']) && $_POST['estado'] === 'Sin Guardar') {
