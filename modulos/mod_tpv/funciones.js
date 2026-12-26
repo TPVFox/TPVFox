@@ -798,7 +798,8 @@ function controladorAcciones(caja, accion) {
         // Es un código de barras, no un importe
         $("#avisoEntrega").html(avisoCodigoEntrega);
         $("#entrega").val("");
-      } else if (entregado !== "" && !isNaN(entregado)) {
+      } else if (entregado !== "" && !isNaN(entregado) && (entregado >= 0 || total < 0)) {
+        // Un importe negativo solo vale si se devuelve más de lo que se compra
         $("#avisoEntrega").html("");
         var cambio = parseFloat(entregado) - total;
         console.log(cambio);
@@ -820,7 +821,12 @@ function controladorAcciones(caja, accion) {
       console.log(" Entro en contralador de acciones, cerrar ticket");
       // Se admite la coma como decimal
       var entregado = $("#entrega").val().trim().replace(",", ".");
-      if (entregado !== "" && !isNaN(entregado)) {
+      if (entregado >= 100000) {
+        // Es un código de barras, no un importe
+        $("#avisoEntrega").html(avisoCodigoEntrega);
+        $("#entrega").val("");
+        ponerFocus("entrega");
+      } else if (entregado !== "" && !isNaN(entregado) && (entregado >= 0 || total < 0)) {
         // Se cobra con el mismo número que se comprobó
         $("#entrega").val(entregado);
         CobrarAceptar.parametros.pulsado_intro = "Si";
