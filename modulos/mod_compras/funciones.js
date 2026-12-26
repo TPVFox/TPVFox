@@ -646,8 +646,8 @@ function comprobarFecha(caja,event){
 }
 
 function comprobarDecimalNumber(value) {
-    // Comprobamos que sea un numero, también 0 o decimal. Una caja vacía no lo es.
-    return value !== '' && !isNaN(value);
+    // Comprobamos que sea un numero, también 0 o decimal. Una caja vacía o con solo espacios no lo es.
+    return value.trim() !== '' && !isNaN(value);
 }
 
 function avisarNumeroIncorrecto(caja, valor){

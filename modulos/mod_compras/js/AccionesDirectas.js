@@ -33,6 +33,7 @@ function controladorAcciones(caja, accion, tecla) {
       } else {
         var idArticulo = productos[nfila].idArticulo;
         if (sinCambiar) {
+          $("#avisoNumero").hide();
           if (parseInt(caja.fila) == productos.length) {
             ponerFocus(ObtenerFocusDefectoEntradaLinea());
           }
@@ -106,6 +107,7 @@ function controladorAcciones(caja, accion, tecla) {
           addTemporal(caja.darParametro("dedonde"));
         }
         if (caja.tipo_event !== "blur") {
+          $("#avisoNumero").hide();
           if (caja.darParametro("dedonde") == "pedido") {
             ponerFocus(ObtenerFocusDefectoEntradaLinea());
           } else {
