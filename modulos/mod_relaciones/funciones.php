@@ -178,12 +178,12 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
     //      $numRelacion -> (int) número de la relación; 0 si es nueva.
     //      $idTipo -> (int) tipo de la relación: dice si las líneas llevan cantidad.
     //      $lineas -> (array) las líneas que hay en la pantalla.
-    //      $datos -> (array) nombre, descripcion y diasViabilidad, si la pantalla los manda.
+    //      $datos -> (array) nombre, descripcion, diasViabilidad y ajustePeso, si la pantalla los manda.
     //      $CRelaciones -> (Relaciones) la clase del módulo.
     //      $ClasePermisos -> (ClasePermisos) los permisos de la sesión.
     // @ Devolvemos
-    //      ['datos'] con 'lineas' marcadas, el html de 'entrada' y de 'salida', y 'tipoCambio';
-    //      o ['error'].
+    //      ['datos'] con 'lineas' marcadas, el html de 'entrada' y de 'salida', 'tipoCambio' y el html
+    //      de 'escandallo', vacío si el tipo no tiene ajuste; o ['error'].
     if (!puedePrepararAlgo($ClasePermisos)) {
         return sinPermiso();
     }
@@ -217,7 +217,7 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
     if ($vigente !== null) {
         $queRigen = $vigente['lineas'];
         $datosNuevos = array();
-        foreach (array('nombre', 'descripcion', 'diasViabilidad') as $campo) {
+        foreach (array('nombre', 'descripcion', 'diasViabilidad', 'ajustePeso') as $campo) {
             $datosNuevos[$campo] = $vigente[$campo];
             if (is_array($datos) && array_key_exists($campo, $datos)) {
                 $datosNuevos[$campo] = trim((string) $datos[$campo]) === '' ? null : trim((string) $datos[$campo]);
@@ -245,10 +245,21 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
     }
 
     $llevaCantidad = true;
+    $escandallo = '';
     $CTipos = new RelacionesTipos();
     $tipo = $CTipos->leerTipo((int) $idTipo);
     if (isset($tipo['datos']) && $tipo['datos'] !== null) {
         $llevaCantidad = $tipo['datos']['llevaCantidad'] == 1;
+        if ($tipo['datos']['forma'] === '1:N' && $llevaCantidad) {
+            foreach ($nuevas as $i => $linea) {
+                $nuevas[$i]['articulo'] = isset($articulos['datos'][$linea['idArticulo']]) ? $articulos['datos'][$linea['idArticulo']]['articulo_name'] : '';
+            }
+            $ajustePeso = $vigente === null ? '' : $vigente['ajustePeso'];
+            if (is_array($datos) && isset($datos['ajustePeso'])) {
+                $ajustePeso = $datos['ajustePeso'];
+            }
+            $escandallo = htmlEscandalloReceta($nuevas, $ajustePeso);
+        }
     }
 
     return array('datos' => array(
@@ -256,7 +267,53 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
         'entrada' => htmlLineasEditables($marcadas, 'entrada', $llevaCantidad),
         'salida' => htmlLineasEditables($marcadas, 'salida', $llevaCantidad),
         'tipoCambio' => $tipoCambio,
+        'escandallo' => $escandallo,
     ));
+}
+
+function htmlEscandalloReceta($lineas, $ajustePeso)
+{
+    // @ Objetivo
+    // Lo que da el ajuste de peso y valor con los precios de hoy: por pieza, su precio de mercado, su
+    // coste y su margen por unidad, en rojo si cuesta más de lo que vale. Si no se puede calcular, el
+    // motivo.
+    // @ Parametros
+    //      $lineas -> (array) las líneas de la relación, con el nombre de cada artículo.
+    //      $ajustePeso -> el ajuste de peso, entre 0 y 2; vacío, 1.
+    // @ Devolvemos
+    //      (string) el html.
+    $CAplicacion = new RelacionesAplicacion();
+    $calculado = $CAplicacion->escandalloDeLaReceta($lineas, $ajustePeso);
+    if (isset($calculado['error'])) {
+        return '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>';
+    }
+    $entrada = $calculado['datos']['entrada'];
+    $html = '<p class="help-block">Con los precios de hoy: ' . htmlspecialchars($entrada['articulo']) . ', a '
+        . number_format($entrada['costeUnidad'], 2, ',', '') . ' €/' . htmlspecialchars($entrada['unidad']) . '; cada pieza, a la media de sus proveedores.</p>';
+    foreach ($calculado['avisos'] as $aviso) {
+        $html .= '<p class="text-info">' . htmlspecialchars($aviso['mensaje']) . '</p>';
+    }
+    $html .= '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>';
+    foreach ($calculado['datos']['piezas'] as $pieza) {
+        $unidad = ' €/' . htmlspecialchars($pieza['unidad']);
+        $precio = '—';
+        $margen = '—';
+        $rojo = '';
+        // Sin precio mayor que 0 no hay margen que dar, como al aplicar la relación.
+        if ($pieza['origenPrecio'] !== 'sinUso') {
+            $precio = number_format($pieza['precio'], 2, ',', '') . $unidad;
+        }
+        if ($pieza['precio'] > 0) {
+            $margen = number_format($pieza['precio'] - $pieza['costeUnidad'], 2, ',', '');
+            if ($pieza['costeUnidad'] > $pieza['precio']) {
+                $rojo = ' class="text-danger"';
+            }
+        }
+        $html .= '<tr class="pieza"><td>' . htmlspecialchars($pieza['articulo']) . '</td><td>' . $precio . '</td><td>'
+            . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
+    }
+
+    return $html . '</tbody></table>';
 }
 
 function guardarTemporalRelacion($temporal, $CTemporales, $ClasePermisos, $Usuario)
@@ -266,7 +323,8 @@ function guardarTemporalRelacion($temporal, $CTemporales, $ClasePermisos, $Usuar
     // guardado, si es de una relación nueva o de una que rige lo dice la base, no la petición.
     // @ Parametros
     //      $temporal -> (array) lo que manda la pantalla: id, numRelacion, idTipo, nombre,
-    //                   descripcion, diasViabilidad, origenAjuste, lineas y fechaModificacion.
+    //                   descripcion, diasViabilidad, ajustePeso, origenAjuste, lineas y
+    //                   fechaModificacion.
     //      $CTemporales -> (RelacionesTemporales) la clase de los temporales.
     //      $ClasePermisos -> (ClasePermisos) los permisos de la sesión.
     //      $Usuario -> (array) el usuario de la sesión.

@@ -5,6 +5,7 @@ require_once $URLCom . '/clases/exigirSesion.php';
 exigirSesion();
 include_once $URLCom . '/modulos/mod_relaciones/clases/Relaciones.php';
 include_once $URLCom . '/modulos/mod_relaciones/clases/RelacionesTemporales.php';
+include_once $URLCom . '/modulos/mod_relaciones/clases/RelacionesAplicacion.php';
 include_once $URLCom . '/modulos/mod_relaciones/funciones.php';
 
 // @ Objetivo
@@ -57,7 +58,7 @@ switch ($pulsado) {
         // Los datos de la relación solo llegan si la pantalla los manda; sin ellos se comparan
         // como si no cambiaran.
         $datos = array();
-        foreach (array('nombre', 'descripcion', 'diasViabilidad') as $campo) {
+        foreach (array('nombre', 'descripcion', 'diasViabilidad', 'ajustePeso') as $campo) {
             if (isset($_POST[$campo])) {
                 $datos[$campo] = $_POST[$campo];
             }
@@ -67,7 +68,7 @@ switch ($pulsado) {
 
     case 'guardarTemporal':
         $temporal = array();
-        foreach (array('id', 'numRelacion', 'idTipo', 'nombre', 'descripcion', 'diasViabilidad', 'origenAjuste', 'fechaModificacion') as $campo) {
+        foreach (array('id', 'numRelacion', 'idTipo', 'nombre', 'descripcion', 'diasViabilidad', 'ajustePeso', 'origenAjuste', 'fechaModificacion') as $campo) {
             $temporal[$campo] = '';
             if (isset($_POST[$campo])) {
                 $temporal[$campo] = $_POST[$campo];

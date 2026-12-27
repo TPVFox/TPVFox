@@ -27,8 +27,9 @@ if ($ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion'
         'version' => 'periodo',
         'idProveedorTraspaso' => '',
         'precios' => array(),
-        'ajustePeso' => '1',
-        'ajusteValor' => '1',
+        // Vacío, el de la receta.
+        'ajustePeso' => '',
+        'ajusteValor' => '',
         'cantidad' => '',
         'hermanas' => array(),
         'porEntradas' => '',
@@ -39,7 +40,7 @@ if ($ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion'
             $peticion[$campo] = (string) $_POST[$campo];
         }
     }
-    // Con la cadena guardada, las cantidades según lo vendido. Es el único valor que se admite de fuera.
+    // Con toda la cadena, las cantidades según lo vendido. Es el único valor que se admite de fuera.
     if (isset($_POST['cantidades']) && $_POST['cantidades'] === 'vendido') {
         $peticion['cantidades'] = 'vendido';
     }

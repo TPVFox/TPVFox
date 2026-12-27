@@ -17,8 +17,6 @@ class RelacionesAplicacion extends RelacionesModelo
 {
     const DOCUMENTO_PROVEEDOR = 'proveedor';
     const DOCUMENTO_CLIENTE = 'cliente';
-    const AJUSTE_MINIMO = 0;
-    const AJUSTE_MAXIMO = 2;
 
     public function calcular($peticion, $consultaDeExistencias)
     {
@@ -170,12 +168,15 @@ class RelacionesAplicacion extends RelacionesModelo
         }
 
         if ($costeDePartida !== null && $cantidades === 'vendido') {
-            $conLoVendido = $this->conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, $consultaDeExistencias);
+            $conLoVendido = $this->conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, (int) $peticion['idProveedor'], $consultaDeExistencias);
             if (isset($conLoVendido['error'])) {
                 $respuesta['avisos'][] = $conLoVendido['error'];
                 $costeDePartida = null;
             } else {
                 $hermanas = $conLoVendido['datos'];
+                foreach ($conLoVendido['avisos'] as $avisoDeLaUsada) {
+                    $respuesta['avisos'][] = $avisoDeLaUsada;
+                }
                 $sinGuardar = $this->avisoDeLoPreparadoAntes($entrada, $periodo['desde']);
                 if ($sinGuardar !== null) {
                     $respuesta['avisos'][] = $sinGuardar;
@@ -227,9 +228,10 @@ class RelacionesAplicacion extends RelacionesModelo
             if (is_array($peticion['precios'])) {
                 $precios = $peticion['precios'];
             }
+            $ajuste = $this->ajusteDeLaReceta($version, $peticion['ajustePeso'], $peticion['ajusteValor']);
             $recetas = array(array('numRelacion' => (int) $version['numRelacion'], 'nombre' => $this->nombreDeLaReceta($version), 'version' => $version,
                 'idEntrada' => (int) $entrada['idArticulo'], 'entrada' => $entrada['articulo'], 'unidad' => $entrada['unidad'], 'deDerivado' => null,
-                'cantidad' => $cantidad, 'precios' => $precios, 'ajustePeso' => $peticion['ajustePeso'], 'ajusteValor' => $peticion['ajusteValor']));
+                'cantidad' => $cantidad, 'precios' => $precios, 'ajustePeso' => $ajuste['peso'], 'ajusteValor' => $ajuste['valor']));
             foreach ($arbol['raiz'] as $posicion => $indice) {
                 $hermana = $hermanas[$indice];
                 $hermana['cantidad'] = $elegida['datos']['hermanas'][$posicion];
@@ -299,7 +301,7 @@ class RelacionesAplicacion extends RelacionesModelo
                         $respuesta['datos']['recetas'][] = array('numRelacion' => $receta['numRelacion'], 'nombre' => $receta['nombre'], 'version' => $receta['version']['version'],
                             'idEntrada' => $receta['idEntrada'], 'entrada' => $receta['entrada'], 'unidad' => $receta['unidad'], 'deDerivado' => $receta['deDerivado'],
                             'cantidad' => $receta['cantidad'], 'costeDePartida' => $receta['costeDePartida'], 'escandallo' => $receta['escandallo'],
-                            'minimo' => $desajuste['datos']['minimos'][$receta['numRelacion']]);
+                            'minimo' => $desajuste['datos']['minimos'][$receta['numRelacion']], 'ajustePeso' => (float) $receta['ajustePeso']);
                     }
                     $respuesta['datos']['derivados'] = $derivados;
                     $avisoDeDesajuste = $this->advertenciaDeDesajuste($desajuste['datos'], $entrada, $recetas);
@@ -1380,6 +1382,60 @@ class RelacionesAplicacion extends RelacionesModelo
         return $respuesta;
     }
 
+    public function escandalloDeLaReceta($lineas, $ajustePeso)
+    {
+        // @ Objetivo
+        // Lo que da el ajuste de una relación con los precios de hoy, para verlo mientras se elige:
+        // las mismas reglas que al aplicarla, sin periodo ni precios escritos a mano. No escribe nada.
+        // @ Parametros
+        //      $lineas -> (array) las líneas de la relación, con el nombre de cada artículo.
+        //      $ajustePeso -> el ajuste de peso, entre 0 y 2; vacío, 1.
+        // @ Devolvemos
+        //      lo que devuelve escandallo(); o ['error'] con lo que falta para calcularlo.
+        $entrada = null;
+        $salidas = array();
+        $completas = true;
+        foreach ($lineas as $linea) {
+            if (!is_numeric($linea['cantidad']) || $linea['cantidad'] <= 0) {
+                $completas = false;
+            }
+            if ($linea['sentido'] === 'entrada') {
+                $entrada = $linea;
+            } else {
+                $salidas[] = (int) $linea['idArticulo'];
+            }
+        }
+        if ($entrada === null || count($salidas) === 0 || !$completas) {
+            return array('error' => $this->montarAdvertencia('info', 'El coste de cada pieza sale con un producto que entra, las piezas que salen y todas sus cantidades.'));
+        }
+        $partida = $this->costeDePartida($entrada['idArticulo']);
+        if (isset($partida['error'])) {
+            return $partida;
+        }
+        $medias = $this->preciosDeMercado($salidas);
+        if (isset($medias['error'])) {
+            return $medias;
+        }
+        if (trim((string) $ajustePeso) === '') {
+            $ajustePeso = 1;
+        }
+        $ajusteValor = is_numeric($ajustePeso) ? 2 - $ajustePeso : '';
+        // Mil veces la cantidad que entra: así el redondeo a gramos o a unidades enteras no mueve el coste.
+        $respuesta = $this->escandallo(array('lineas' => $lineas), 1000 * (float) $entrada['cantidad'], $partida['datos']['coste'], array(), $medias['datos'], $ajustePeso, $ajusteValor);
+        if (isset($respuesta['piezasSinPrecio'])) {
+            $faltan = array();
+            foreach ($respuesta['piezasSinPrecio'] as $pieza) {
+                if ($pieza['precio'] === null) {
+                    $faltan[] = '«' . $pieza['articulo'] . '»';
+                }
+            }
+            $respuesta = array('error' => $this->montarAdvertencia('warning', 'Falta el precio de mercado de ' . implode(', ', $faltan)
+                . ': ponle un proveedor con su coste en la ficha del producto.'));
+        }
+
+        return $respuesta;
+    }
+
     public function lineasDelAlbaran($escandallo, $articulos, $documento, $etiqueta = '')
     {
         // @ Objetivo
@@ -1487,7 +1543,8 @@ class RelacionesAplicacion extends RelacionesModelo
                         }
                     }
                     $respuesta['datos'][] = array('numRelacion' => (int) $relacion['numRelacion'], 'nombre' => $relacion['nombre'], 'tipo' => $relacion['tipo'], 'entrada' => $entra,
-                        'idTipo' => $idTipo, 'idEntrada' => $idEntra, 'idSalidas' => $idSalidas, 'piezas' => $piezas);
+                        'idTipo' => $idTipo, 'idEntrada' => $idEntra, 'idSalidas' => $idSalidas, 'piezas' => $piezas,
+                        'ajustePeso' => (float) $relacion['ajustePeso']);
                 }
             }
         }
@@ -1671,7 +1728,7 @@ class RelacionesAplicacion extends RelacionesModelo
         return $respuesta;
     }
 
-    public function proveedorEspecial($idProveedor)
+    private function proveedorEspecial($idProveedor)
     {
         // @ Objetivo
         // El proveedor elegido, si es de estado «Especial».
@@ -1882,29 +1939,31 @@ class RelacionesAplicacion extends RelacionesModelo
         return $escritas;
     }
 
-    private function conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, $consultaDeExistencias)
+    private function conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, $idProveedor, $consultaDeExistencias)
     {
         // @ Objetivo
         // La cantidad que cubre lo vendido, en cada receta añadida que no la lleva escrita. Se va de
         // la última receta hacia el producto de partida, para sumar a lo que falta de cada producto lo
-        // que piden las recetas que parten de él. Un producto que sale de dos recetas lo cubre la
-        // primera; una receta sin nada que cubrir queda a 0.
+        // que piden las recetas que parten de él. Un producto que sale de dos recetas lo cubre una
+        // sola, la que dice laQueSeUsa(); una receta sin nada que cubrir queda a 0.
         // @ Parametros
         //      $version -> la de la relación elegida.
         //      $hermanas -> las recetas añadidas, de hermanasDeLaPeticion().
         //      $arbol -> dónde cuelga cada una, de colocarRecetas().
         // @ Devolvemos
-        //      ['datos'] con las recetas añadidas y su cantidad en calculada; o ['error'].
+        //      ['datos'] con las recetas añadidas y su cantidad en calculada, y ['avisos'] con la que se
+        //      usa de las que dan el mismo producto; o ['error'], también si no se sabe cuál.
+        // Por producto, las recetas que lo dan: solo la elegida, con la marca -1, si sale de ella.
         $cubre = array();
         foreach ($version['lineas'] as $linea) {
             if ($linea['sentido'] === 'salida') {
-                $cubre[(int) $linea['idArticulo']] = -1;
+                $cubre[(int) $linea['idArticulo']] = array(-1);
             }
         }
         foreach ($hermanas as $posicion => $hermana) {
             foreach ($hermana['version']['lineas'] as $linea) {
-                if ($linea['sentido'] === 'salida' && !isset($cubre[(int) $linea['idArticulo']])) {
-                    $cubre[(int) $linea['idArticulo']] = $posicion;
+                if ($linea['sentido'] === 'salida' && (!isset($cubre[(int) $linea['idArticulo']]) || $cubre[(int) $linea['idArticulo']] !== array(-1))) {
+                    $cubre[(int) $linea['idArticulo']][] = $posicion;
                 }
             }
         }
@@ -1915,6 +1974,8 @@ class RelacionesAplicacion extends RelacionesModelo
         $deAbajoArriba = array_merge($deAbajoArriba, $arbol['raiz']);
 
         $pedido = array();
+        $avisos = array();
+        $dudas = array();
         foreach ($deAbajoArriba as $posicion) {
             $receta = $hermanas[$posicion];
             $escrita = $this->cantidadEscrita($receta['escrita'], $receta['unidad']);
@@ -1932,10 +1993,26 @@ class RelacionesAplicacion extends RelacionesModelo
                 }
                 foreach ($receta['version']['lineas'] as $linea) {
                     $id = (int) $linea['idArticulo'];
-                    if ($linea['sentido'] === 'salida' && $cubre[$id] === $posicion) {
+                    if ($linea['sentido'] === 'salida' && in_array($posicion, $cubre[$id], true)) {
                         $falta = $this->loQueFalta($id, isset($pedido[$id]) ? $pedido[$id] : 0.0, $periodo, $traspaso, $consultaDeExistencias);
                         if (isset($falta['error'])) {
                             return $falta;
+                        }
+                        if ($falta['datos'] > 0 && count($cubre[$id]) > 1) {
+                            $usada = $this->laQueSeUsa($linea, $cubre[$id], $hermanas, $periodo['hasta'], $idProveedor);
+                            if (isset($usada['error'])) {
+                                return $usada;
+                            }
+                            $cubre[$id] = $usada['datos'];
+                            if (isset($usada['duda'])) {
+                                $dudas[] = $usada['duda'];
+                            }
+                            if (isset($usada['aviso'])) {
+                                $avisos[] = $usada['aviso'];
+                            }
+                            if ($cubre[$id] !== array($posicion)) {
+                                continue;
+                            }
                         }
                         $cantidad = max($cantidad, $this->minimoRedondeado($falta['datos'], (float) $linea['cantidad'] / $entra, $linea['unidad']));
                     }
@@ -1947,8 +2024,63 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $pedido[$receta['idEntrada']] += $cantidad;
         }
+        if (count($dudas) > 0) {
+            return array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas) . ' Quita la que no uses o escribe la cantidad de una, y vuelve a calcular.'));
+        }
 
-        return array('datos' => $hermanas);
+        return array('datos' => $hermanas, 'avisos' => $avisos);
+    }
+
+    private function laQueSeUsa($linea, $posiciones, $hermanas, $hasta, $idProveedor)
+    {
+        // @ Objetivo
+        // De varias recetas que dan un mismo producto, cuál lo cubre: la que lleva una cantidad
+        // escrita o, si ninguna la lleva, la última que se aplicó. Se lee en el último albarán guardado
+        // de ese proveedor, hasta el final del periodo, con el producto y una de ellas en su detalle.
+        // @ Parametros
+        //      $linea -> la línea del producto en una de las recetas.
+        //      $posiciones -> las de esas recetas en $hermanas.
+        // @ Devolvemos
+        //      ['datos'] con las posiciones de las que lo cubren —la que se usa, y ninguna si no se
+        //      sabe—, con ['aviso'] si se tomó de un albarán y ['duda'] (texto) si no se sabe; o ['error'].
+        $escritas = array();
+        $posicionDe = array();
+        $nombres = array();
+        foreach ($posiciones as $posicion) {
+            if (trim($hermanas[$posicion]['escrita']) !== '') {
+                $escritas[] = $posicion;
+            }
+            $posicionDe[$hermanas[$posicion]['numRelacion']] = $posicion;
+            $nombres[] = '«' . $hermanas[$posicion]['nombre'] . '»';
+        }
+        if (count($escritas) > 0) {
+            return array('datos' => $escritas);
+        }
+
+        $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.cdetalle FROM albprot c JOIN albprolinea l ON l.idalbpro = c.id'
+            . " WHERE c.idProveedor = ? AND DATE(c.Fecha) <= ? AND l.idArticulo = ? AND l.estadoLinea = 'Activo' ORDER BY c.Fecha DESC, c.id DESC";
+        $lineas = $this->consultaPreparada($sql, array($idProveedor, $hasta, $linea['idArticulo']));
+        if (isset($lineas['error'])) {
+            return $lineas;
+        }
+        $ultimo = null;
+        $usadas = array();
+        foreach ($lineas['datos'] as $fila) {
+            if (preg_match('/ · REL (\d+) v\d+\.\d+( · ENT \d+)?$/u', (string) $fila['cdetalle'], $partes) && isset($posicionDe[(int) $partes[1]])
+                && ($ultimo === null || $ultimo['id'] === $fila['id'])) {
+                $ultimo = $fila;
+                $usadas[(int) $partes[1]] = $posicionDe[(int) $partes[1]];
+            }
+        }
+        if (count($usadas) !== 1) {
+            $ultimaReceta = array_pop($nombres);
+            return array('datos' => array(), 'duda' => '«' . $linea['articulo'] . '» sale de ' . implode(', ', $nombres) . ' y ' . $ultimaReceta
+                . ', y lo aplicado antes no dice cuál se usa.');
+        }
+        $usada = reset($usadas);
+
+        return array('datos' => array($usada), 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta «' . $hermanas[$usada]['nombre']
+            . '», como en el albarán ' . $ultimo['Numalbpro'] . ' del ' . $this->fechaLegible($ultimo['fecha']) . '.'));
     }
 
     private function loQueFalta($idArticulo, $pedido, $periodo, $traspaso, $consultaDeExistencias)
@@ -2060,7 +2192,7 @@ class RelacionesAplicacion extends RelacionesModelo
                     return $suVersion;
                 }
                 $leida = array('numRelacion' => (int) $numero, 'nombre' => $nombres[(int) $numero], 'version' => $suVersion['datos'],
-                    'idEntrada' => 0, 'entrada' => '', 'unidad' => '', 'escrita' => '', 'precios' => array(), 'ajustePeso' => '1', 'ajusteValor' => '1');
+                    'idEntrada' => 0, 'entrada' => '', 'unidad' => '', 'escrita' => '', 'precios' => array(), 'ajustePeso' => '', 'ajusteValor' => '');
                 foreach ($suVersion['datos']['lineas'] as $linea) {
                     if ($linea['sentido'] === 'entrada') {
                         $leida['idEntrada'] = (int) $linea['idArticulo'];
@@ -2076,11 +2208,29 @@ class RelacionesAplicacion extends RelacionesModelo
                 if (isset($pedida['precios']) && is_array($pedida['precios'])) {
                     $leida['precios'] = $pedida['precios'];
                 }
+                $ajuste = $this->ajusteDeLaReceta($suVersion['datos'], $leida['ajustePeso'], $leida['ajusteValor']);
+                $leida['ajustePeso'] = $ajuste['peso'];
+                $leida['ajusteValor'] = $ajuste['valor'];
                 $respuesta['datos'][] = $leida;
             }
         }
 
         return $respuesta;
+    }
+
+    private function ajusteDeLaReceta($version, $peso, $valor)
+    {
+        // @ Objetivo
+        // El ajuste con que se reparte una receta: el escrito en la pantalla, que vale solo para esa vez,
+        // o, si no llega ninguno, el de la versión que se aplica.
+        // @ Devolvemos
+        //      (array) peso y valor, que suman 2; el escrito lo comprueba escandallo().
+        if ((string) $peso === '' && (string) $valor === '') {
+            $peso = (float) $version['ajustePeso'];
+            $valor = 2 - $peso;
+        }
+
+        return array('peso' => $peso, 'valor' => $valor);
     }
 
     private function recetasCalculadas($recetas, $costeDePartida)
@@ -2152,7 +2302,8 @@ class RelacionesAplicacion extends RelacionesModelo
         }
 
         return array('numRelacion' => $relacion['numRelacion'], 'nombre' => $nombre, 'entrada' => $relacion['entrada'],
-            'idEntrada' => $relacion['idEntrada'], 'salidas' => $relacion['idSalidas'], 'piezas' => $relacion['piezas'], 'origen' => $origen);
+            'idEntrada' => $relacion['idEntrada'], 'salidas' => $relacion['idSalidas'], 'piezas' => $relacion['piezas'], 'origen' => $origen,
+            'ajustePeso' => $relacion['ajustePeso']);
     }
 
     private function colocarRecetas($version, $entrada, $anadidas)

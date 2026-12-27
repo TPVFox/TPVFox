@@ -367,6 +367,7 @@ function cambiarTipo(selector) {
       }
     }
     $(".columnaCantidad").toggle(tipos[nuevo].llevaCantidad);
+    $("#bloqueAjuste").toggle(tipos[nuevo].forma === "1:N" && tipos[nuevo].llevaCantidad);
   }
   relacion.idTipo = nuevo;
   marcarCambio();
@@ -378,6 +379,14 @@ function cambiarDatos() {
   // Un dato de la relación cambia: hay algo sin guardar y puede cambiar cómo constará.
   marcarCambio();
   componerLineas();
+}
+
+function pintarAjuste() {
+  // @ Objetivo
+  // Las dos partes del ajuste, que suman 2, mientras se mueve el deslizador.
+  var peso = parseFloat($("#ajustePeso").val());
+  $("#textoAjustePeso").text(peso.toFixed(2).replace(".", ","));
+  $("#textoAjusteValor").text((2 - peso).toFixed(2).replace(".", ","));
 }
 
 function marcarCambio() {
@@ -394,6 +403,7 @@ function datosDeLaPantalla() {
     nombre: $("#nombre").val(),
     descripcion: $("#descripcion").val(),
     diasViabilidad: $("#diasViabilidad").val(),
+    ajustePeso: $("#ajustePeso").val(),
     origenAjuste: $("#origenAjuste").length > 0 ? $("#origenAjuste").val() : "",
     lineas: relacion.lineas,
     fechaModificacion: relacion.fechaModificacion,
@@ -418,6 +428,7 @@ function componerLineas(despues) {
       nombre: datos.nombre,
       descripcion: datos.descripcion,
       diasViabilidad: datos.diasViabilidad,
+      ajustePeso: datos.ajustePeso,
     },
     url: "tareas.php",
     type: "post",
@@ -434,6 +445,7 @@ function componerLineas(despues) {
       ultimasLineas = resultado.datos.lineas;
       $("#tablaEntrada tbody").html(resultado.datos.entrada);
       $("#tablaSalida tbody").html(resultado.datos.salida);
+      $("#escandalloReceta").html(resultado.datos.escandallo);
       reponerValores();
       $("#tipoCambio").text(textosTipoCambio[resultado.datos.tipoCambio]);
       actualizarLado();

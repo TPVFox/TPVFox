@@ -49,7 +49,7 @@ class RelacionesTemporales extends RelacionesModelo
         // artículos que existan y sin repetir.
         // @ Parametros
         //      $temporal -> (array) id (0 la primera vez), numRelacion (0 si la relación es nueva),
-        //                   idTipo, nombre, descripcion, diasViabilidad, origenAjuste, lineas y
+        //                   idTipo, nombre, descripcion, diasViabilidad, ajustePeso, origenAjuste, lineas y
         //                   fechaModificacion, la que leyó la pantalla.
         //      $idUsuario -> (int) usuario de sesión.
         // @ Devolvemos
@@ -65,6 +65,8 @@ class RelacionesTemporales extends RelacionesModelo
             $motivo = $lineas;
         } elseif ($datos === null) {
             $motivo = 'La vida útil tiene que ser un número entero de días: corrígela o déjala vacía.';
+        } elseif (!is_numeric($datos['ajustePeso']) || $datos['ajustePeso'] < self::AJUSTE_MINIMO || $datos['ajustePeso'] > self::AJUSTE_MAXIMO) {
+            $motivo = 'El ajuste de peso y valor va de 0 a 2: corrígelo.';
         } else {
             $motivo = $this->motivoPorArticulos($lineas);
         }
@@ -133,6 +135,7 @@ class RelacionesTemporales extends RelacionesModelo
                 'nombre' => $temporal['nombre'],
                 'descripcion' => $temporal['descripcion'],
                 'diasViabilidad' => $temporal['diasViabilidad'],
+                'ajustePeso' => $temporal['ajustePeso'],
             );
             if ($temporal['numRelacion'] === null) {
                 $respuesta = $relaciones->alta($temporal['idTipo'], $datos, $temporal['lineas'], $idUsuario);
@@ -222,7 +225,7 @@ class RelacionesTemporales extends RelacionesModelo
 
         if (!isset($respuesta['error'])) {
             $sql = 'INSERT INTO relacionesTemporales (numRelacion, idRelacion, idTipo, nombre, descripcion, diasViabilidad,'
-                . ' origenAjuste, lineas, idUsuario, fechaInicio, fechaModificacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
+                . ' ajustePeso, origenAjuste, lineas, idUsuario, fechaInicio, fechaModificacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
             $valores = array(
                 $numRelacion,
                 $idRelacion,
@@ -230,6 +233,7 @@ class RelacionesTemporales extends RelacionesModelo
                 $datos['nombre'],
                 $datos['descripcion'],
                 $datos['diasViabilidad'],
+                $datos['ajustePeso'],
                 $datos['origenAjuste'],
                 json_encode($lineas),
                 $idUsuario,
@@ -268,12 +272,13 @@ class RelacionesTemporales extends RelacionesModelo
 
         if (!isset($respuesta['error'])) {
             $sql = 'UPDATE relacionesTemporales SET idTipo = IF(numRelacion IS NULL, ?, idTipo), nombre = ?, descripcion = ?,'
-                . ' diasViabilidad = ?, origenAjuste = ?, lineas = ?, idUsuario = ?, fechaModificacion = ? WHERE id = ?';
+                . ' diasViabilidad = ?, ajustePeso = ?, origenAjuste = ?, lineas = ?, idUsuario = ?, fechaModificacion = ? WHERE id = ?';
             $valores = array(
                 isset($temporal['idTipo']) ? (int) $temporal['idTipo'] : 0,
                 $datos['nombre'],
                 $datos['descripcion'],
                 $datos['diasViabilidad'],
+                $datos['ajustePeso'],
                 $datos['origenAjuste'],
                 json_encode($lineas),
                 $idUsuario,
@@ -396,15 +401,18 @@ class RelacionesTemporales extends RelacionesModelo
     private function datosLegibles($temporal)
     {
         // @ Objetivo
-        // Los datos de la relación tal como se guardan: lo vacío pasa a null, y la vida útil es
-        // un número de días.
+        // Los datos de la relación tal como se guardan: lo vacío pasa a null, menos el
+        // ajuste de peso, que es 1, y la vida útil es un número de días.
         // @ Devolvemos
-        //      (array) nombre, descripcion, diasViabilidad y origenAjuste; o null si la vida útil
-        //      no es un número.
+        //      (array) nombre, descripcion, diasViabilidad, ajustePeso y origenAjuste; o null si
+        //      la vida útil no es un número.
         $datos = array();
-        foreach (array('nombre', 'descripcion', 'diasViabilidad', 'origenAjuste') as $campo) {
+        foreach (array('nombre', 'descripcion', 'diasViabilidad', 'ajustePeso', 'origenAjuste') as $campo) {
             $valor = isset($temporal[$campo]) ? trim((string) $temporal[$campo]) : '';
             $datos[$campo] = $valor === '' ? null : $valor;
+        }
+        if ($datos['ajustePeso'] === null) {
+            $datos['ajustePeso'] = '1';
         }
         if ($datos['diasViabilidad'] !== null && !ctype_digit($datos['diasViabilidad'])) {
             return null;

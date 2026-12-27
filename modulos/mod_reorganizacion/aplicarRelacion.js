@@ -26,9 +26,11 @@ var recetaElegidaAplicacion = null;
 // o, con más recetas, lo que sobra. Se olvida al cambiar un dato de la elección.
 var cantidadEscritaAplicacion = "";
 
-// La cadena guardada de la relación elegida, o null. Con ella, las recetas sin cantidad escrita toman la
-// que cubre lo vendido.
-var cadenaGuardadaAplicacion = null;
+// Si se ha añadido toda la cadena. Con ella, las recetas sin cantidad escrita toman la que cubre lo vendido.
+var cadenaPedidaAplicacion = false;
+
+// Si se ha movido el ajuste de la receta elegida; si no, se aplica el de la receta.
+var ajusteMovidoAplicacion = false;
 
 // Cuenta las peticiones de periodos: si llega tarde la respuesta de una anterior, se ignora.
 var peticionesDePeriodosAplicacion = 0;
@@ -59,10 +61,10 @@ function peticionDeAplicacion(pulsado) {
     version: $("#versionAplicacion").val(),
     idProveedorTraspaso: $("#idProveedorTraspasoAplicacion").val(),
     precios: JSON.stringify(preciosEscritosAplicacion),
-    ajustePeso: $("#ajustePesoAplicacion").val(),
-    ajusteValor: ajusteDeValorAplicacion(),
+    ajustePeso: ajusteMovidoAplicacion ? $("#ajustePesoAplicacion").val() : "",
+    ajusteValor: ajusteMovidoAplicacion ? ajusteDeValorAplicacion() : "",
     cantidad: cantidadEscritaAplicacion,
-    cantidades: cadenaGuardadaAplicacion !== null ? "vendido" : "",
+    cantidades: cadenaPedidaAplicacion ? "vendido" : "",
     porEntradas: $("#porEntradasAplicacion").is(":checked") ? "1" : "",
     hermanas: JSON.stringify(hermanasParaLaPeticion()),
     destino: $("#destinoAplicacion").val(),
@@ -94,7 +96,8 @@ function cambiarRelacionAplicacion() {
     hermanasDelArbol = [];
     preciosDeHermanas = {};
     recetaElegidaAplicacion = null;
-    quitarCadenaAplicacion();
+    cadenaPedidaAplicacion = false;
+    ajusteMovidoAplicacion = false;
     olvidarCantidadesAplicacion();
     pintarArbolAplicacion();
     cargarHermanasAplicacion();
@@ -120,80 +123,45 @@ function cargarHermanasAplicacion() {
     if (obj.ok) {
       hermanasOfrecidas = obj.datos;
       recetaElegidaAplicacion = obj.elegida;
-      ponerCadenaAplicacion(obj.cadena);
-      if (obj.avisos.length > 0) {
-        pintarAvisosAplicacion(obj.avisos);
-      }
+      pintarAjusteDeLaRecetaAplicacion(obj.elegida.ajustePeso);
     }
     pintarHermanasAplicacion();
     pintarArbolAplicacion();
   });
 }
 
-function plegarDatosCadenaAplicacion(plegar) {
-  console.log("Aplicar relación: " + (plegar ? "pliega" : "despliega") + " los datos de la cadena");
-  $("#datosCadenaAplicacion").toggle(!plegar);
-}
-
-function ponerCadenaAplicacion(cadena) {
-  // Con cadena guardada, sale puesta y sus datos se pliegan; sin ella, la pantalla no cambia.
-  if (!cadena) {
-    return;
-  }
-  console.log("Aplicar relación: cadena guardada", cadena);
-  cadenaGuardadaAplicacion = cadena;
-  $("#idProveedorAplicacion").val(cadena.idProveedor);
-  $("#versionAplicacion").val(cadena.version);
-  $("#porEntradasAplicacion").prop("checked", cadena.porEntradas === "1");
-  $("#ajustePesoAplicacion").val(cadena.ajustePeso);
-  cambiarAjusteAplicacion();
-  $.each(cadena.recetas, function (indice, receta) {
-    $.each(hermanasOfrecidas, function (posicion, ofrecida) {
-      if (String(ofrecida.numRelacion) === String(receta.numRelacion)) {
-        ponerHermanaAplicacion(ofrecida, receta.ajustePeso);
+function recetasDeLaCadenaAplicacion() {
+  // Las recetas que cuelgan de la elegida, a cualquier nivel: las que parten de un producto suyo o de otra
+  // de la cadena. Las hermanas no, que son otro despiece del mismo producto, ni lo que solo cuelga de ellas.
+  var cadena = [];
+  var productos = $.map(recetaElegidaAplicacion.piezas, function (pieza) {
+    return String(pieza.idArticulo);
+  });
+  var cuantas = -1;
+  while (cuantas !== cadena.length) {
+    cuantas = cadena.length;
+    $.each(hermanasOfrecidas, function (indice, receta) {
+      if (receta.origen !== "hermana" && $.inArray(receta, cadena) === -1 && $.inArray(String(receta.idEntrada), productos) !== -1) {
+        cadena.push(receta);
+        $.each(receta.salidas, function (posicion, idArticulo) {
+          productos.push(String(idArticulo));
+        });
       }
     });
-  });
-  plegarDatosCadenaAplicacion(true);
-}
-
-function quitarCadenaAplicacion() {
-  // Al cambiar de relación, lo que puso la cadena de la anterior vuelve a como estaba, menos el proveedor.
-  if (cadenaGuardadaAplicacion === null) {
-    return;
   }
-  cadenaGuardadaAplicacion = null;
-  $("#versionAplicacion").val("periodo");
-  $("#porEntradasAplicacion").prop("checked", false);
-  $("#ajustePesoAplicacion").val("1");
-  cambiarAjusteAplicacion();
-  plegarDatosCadenaAplicacion(false);
+  return cadena;
 }
 
-function guardarCadenaAplicacion() {
-  // Guarda lo que hay en la pantalla como la cadena de la relación elegida.
-  console.log("Aplicar relación: guardar la cadena");
-  var recetas = $.map(hermanasDelArbol, function (hermana) {
-    return { numRelacion: hermana.numRelacion, ajustePeso: hermana.ajustePeso };
+function anadirCadenaAplicacion() {
+  // Pone en el árbol toda la cadena. Desde ahora, y hasta elegir otra relación, cada receta toma lo que cubre lo vendido.
+  console.log("Aplicar relación: añade toda la cadena");
+  cadenaPedidaAplicacion = true;
+  $.each(recetasDeLaCadenaAplicacion(), function (indice, receta) {
+    ponerHermanaAplicacion(receta);
   });
-  ajaxAplicarRelacion({
-    pulsado: "guardarCadenaAplicacion",
-    numRelacion: $("#numRelacionAplicacion").val(),
-    idProveedor: $("#idProveedorAplicacion").val(),
-    version: $("#versionAplicacion").val(),
-    porEntradas: $("#porEntradasAplicacion").is(":checked") ? "1" : "",
-    ajustePeso: $("#ajustePesoAplicacion").val(),
-    recetas: JSON.stringify(recetas),
-  }, function (respuesta) {
-    var obj = JSON.parse(respuesta);
-    console.log("Aplicar relación: respuesta de guardar la cadena", obj);
-    if (obj.ok) {
-      // Desde ahora las cantidades son las de lo vendido: lo calculado antes ya no vale.
-      cadenaGuardadaAplicacion = obj.cadena;
-      limpiarResultadoAplicacion();
-    }
-    pintarAvisosAplicacion(obj.avisos);
-  });
+  limpiarResultadoAplicacion();
+  pintarArbolAplicacion();
+  pintarHermanasAplicacion();
 }
 
 function seVeEnLaListaAplicacion(receta) {
@@ -220,6 +188,15 @@ function pintarHermanasAplicacion() {
     return;
   }
   $("<h4>").text("Recetas que se pueden añadir").appendTo(lista);
+  var cadena = recetasDeLaCadenaAplicacion();
+  var faltan = $.grep(cadena, function (receta) {
+    return buscarHermanaAplicacion(receta.numRelacion) === null;
+  });
+  if (cadena.length > 0 && (faltan.length > 0 || !cadenaPedidaAplicacion)) {
+    $("<button>").attr({ type: "button", id: "btnCadenaAplicacion" }).addClass("btn btn-default").text("Añadir toda la cadena")
+      .on("click", anadirCadenaAplicacion)
+      .appendTo(lista);
+  }
   $.each(visibles, function (indice, hermana) {
     var anadida = buscarHermanaAplicacion(hermana.numRelacion) !== null;
     var fila = $("<div>").addClass("hermana").attr("data-num", hermana.numRelacion).appendTo(lista);
@@ -244,17 +221,17 @@ function buscarHermanaAplicacion(numRelacion) {
 
 function anadirHermanaAplicacion(hermana) {
   console.log("Aplicar relación: añade la hermana " + hermana.numRelacion);
-  ponerHermanaAplicacion(hermana, "1");
+  ponerHermanaAplicacion(hermana);
   limpiarResultadoAplicacion();
   pintarArbolAplicacion();
   pintarHermanasAplicacion();
 }
 
-function ponerHermanaAplicacion(hermana, ajustePeso) {
-  // Una receta más en el árbol, sin cantidad escrita y con su ajuste.
+function ponerHermanaAplicacion(hermana) {
+  // Una receta más en el árbol, sin cantidad escrita y con su ajuste, que se puede mover para esta vez.
   if (buscarHermanaAplicacion(hermana.numRelacion) === null) {
     hermanasDelArbol.push({ numRelacion: hermana.numRelacion, nombre: hermana.nombre, entrada: hermana.entrada, idEntrada: hermana.idEntrada,
-      salidas: hermana.salidas, piezas: hermana.piezas, origen: hermana.origen, cantidad: "", ajustePeso: ajustePeso });
+      salidas: hermana.salidas, piezas: hermana.piezas, origen: hermana.origen, cantidad: "", ajustePeso: "", ajusteDeLaReceta: hermana.ajustePeso });
   }
 }
 
@@ -388,8 +365,8 @@ function plegarProductoAplicacion(fila, boton) {
 
 function tomaLoGeneradoAplicacion(hermana) {
   // De las recetas vacías de un derivado, la primera de la lista toma lo generado; las demás no entran.
-  // Con cadena guardada no: cada una toma lo que cubre lo vendido.
-  if (cadenaGuardadaAplicacion !== null || hermana.origen === "hermana" || hermana.cantidad !== "") {
+  // Con toda la cadena no: cada una toma lo que cubre lo vendido.
+  if (cadenaPedidaAplicacion || hermana.origen === "hermana" || hermana.cantidad !== "") {
     return false;
   }
   var primera = null;
@@ -412,7 +389,7 @@ function actualizarCantidadesPreviasAplicacion() {
   $("#arbolAplicacion .principal .cantidadPrevia").text(texto);
   $.each(hermanasDelArbol, function (indice, hermana) {
     var suyo = "Escrita: " + hermana.cantidad;
-    if (cadenaGuardadaAplicacion !== null && hermana.cantidad === "") {
+    if (cadenaPedidaAplicacion && hermana.cantidad === "") {
       suyo = "Lo vendido";
     } else if (tomaLoGeneradoAplicacion(hermana)) {
       suyo = "Lo generado";
@@ -448,7 +425,7 @@ function hermanasParaLaPeticion() {
       cantidad: hermana.cantidad,
       precios: preciosDeHermanas[hermana.numRelacion] || {},
       ajustePeso: hermana.ajustePeso,
-      ajusteValor: String(Math.round((2 - parseFloat(hermana.ajustePeso)) * 100) / 100),
+      ajusteValor: hermana.ajustePeso !== "" ? String(Math.round((2 - parseFloat(hermana.ajustePeso)) * 100) / 100) : "",
     });
   });
   return lista;
@@ -487,8 +464,12 @@ function pintarRecetasDelArbol(datos) {
     if (receta !== null) {
       suyo = receta.cantidad > 0 ? cantidadLegibleAplicacion(receta.cantidad) : "";
     }
+    var vacia = tomaLoGeneradoAplicacion(hermana) ? "Lo generado" : "No entra";
+    if (receta === null && cadenaPedidaAplicacion) {
+      vacia = "Lo vendido";
+    }
     var campoDeLaRama = $("<input>").attr("type", "text").addClass("cantidadHermana").val(suyo)
-      .attr("placeholder", tomaLoGeneradoAplicacion(hermana) ? "Lo generado" : "No entra")
+      .attr("placeholder", vacia)
       .on("input", function () {
         hermana.cantidad = $(this).val();
         cambiarDatoDelResultadoAplicacion("la cantidad de " + hermana.nombre);
@@ -546,8 +527,12 @@ function pintarEscandallosDeLasRecetas(datos) {
       var ajuste = $("<div>").addClass("form-group").appendTo(suyo);
       $("<h5>").text("Peso y valor").appendTo(ajuste);
       var deslizador = $("<div>").text("Por valor de mercado ").appendTo(ajuste);
-      var texto = $("<p>").addClass("help-block").text(textoDelAjusteAplicacion(hermana.ajustePeso)).appendTo(ajuste);
-      $("<input>").attr({ type: "range", min: 0, max: 2, step: 0.05 }).addClass("ajusteHermana").val(hermana.ajustePeso)
+      if (receta.ajustePeso !== undefined && hermana.ajustePeso === "") {
+        hermana.ajusteDeLaReceta = receta.ajustePeso;
+      }
+      var suAjuste = hermana.ajustePeso !== "" ? hermana.ajustePeso : hermana.ajusteDeLaReceta;
+      var texto = $("<p>").addClass("help-block").text(textoDelAjusteAplicacion(suAjuste)).appendTo(ajuste);
+      $("<input>").attr({ type: "range", min: 0, max: 2, step: 0.05 }).addClass("ajusteHermana").val(suAjuste)
         .css({ display: "inline-block", width: "250px", "vertical-align": "middle" })
         .on("input", function () {
           hermana.ajustePeso = $(this).val();
@@ -722,9 +707,20 @@ function cambiarAjusteAplicacion() {
   var peso = parseFloat($("#ajustePesoAplicacion").val());
   var valor = parseFloat(ajusteDeValorAplicacion());
   console.log("Aplicar relación: ajuste, peso " + peso + " y valor " + valor);
+  ajusteMovidoAplicacion = true;
   cambiarDatoDelResultadoAplicacion("el ajuste de la receta elegida");
   $("#ajustePesoTexto").text(peso.toFixed(2).replace(".", ","));
   $("#ajusteValorTexto").text(valor.toFixed(2).replace(".", ","));
+}
+
+function pintarAjusteDeLaRecetaAplicacion(ajustePeso) {
+  // El ajuste que trae la receta elegida, mientras no se mueva el deslizador.
+  if (ajusteMovidoAplicacion) {
+    return;
+  }
+  $("#ajustePesoAplicacion").val(ajustePeso);
+  $("#ajustePesoTexto").text(ajustePeso.toFixed(2).replace(".", ","));
+  $("#ajusteValorTexto").text((2 - ajustePeso).toFixed(2).replace(".", ","));
 }
 
 function cambiarDatoAplicacion(campo) {
@@ -763,6 +759,7 @@ function calcularAplicacion() {
     pintarDatosAplicacion(obj.datos);
     pintarRecetasDelArbol(obj.datos);
     if (obj.ok) {
+      pintarAjusteDeLaRecetaAplicacion(obj.datos.recetas[0].ajustePeso);
       if (obj.datos.escandallo) {
         pintarEscandalloAplicacion(obj.datos);
       }

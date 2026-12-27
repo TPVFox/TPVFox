@@ -52,6 +52,7 @@ include_once $URLCom . '/controllers/Controladores.php';
 include_once $URLCom . '/controllers/parametros.php';
 include_once $URLCom . '/modulos/mod_relaciones/clases/Relaciones.php';
 include_once $URLCom . '/modulos/mod_relaciones/clases/RelacionesTemporales.php';
+include_once $URLCom . '/modulos/mod_relaciones/clases/RelacionesAplicacion.php';
 
 $Controler = new ControladorComun;
 $Controler->loadDbtpv($BDTpv);
@@ -159,6 +160,7 @@ $relacion = array(
     'nombre' => '',
     'descripcion' => '',
     'diasViabilidad' => '',
+    'ajustePeso' => '1',
     'origenAjuste' => '',
     'fechaModificacion' => '',
     'lineas' => array(),
@@ -166,13 +168,13 @@ $relacion = array(
 if ($temporal !== null) {
     $relacion['idTemporal'] = (int) $temporal['id'];
     $relacion['idTipo'] = (int) $temporal['idTipo'];
-    foreach (array('nombre', 'descripcion', 'diasViabilidad', 'origenAjuste', 'fechaModificacion') as $campo) {
+    foreach (array('nombre', 'descripcion', 'diasViabilidad', 'ajustePeso', 'origenAjuste', 'fechaModificacion') as $campo) {
         $relacion[$campo] = (string) $temporal[$campo];
     }
     $relacion['lineas'] = $temporal['lineas'];
 } elseif ($vigente !== null) {
     $relacion['idTipo'] = (int) $vigente['idTipo'];
-    foreach (array('nombre', 'descripcion', 'diasViabilidad') as $campo) {
+    foreach (array('nombre', 'descripcion', 'diasViabilidad', 'ajustePeso') as $campo) {
         $relacion[$campo] = (string) $vigente[$campo];
     }
     foreach ($vigente['lineas'] as $linea) {
@@ -199,16 +201,19 @@ $cabecera = array(
 // pantalla cuando cambian.
 $htmlEntrada = '';
 $htmlSalida = '';
+$htmlEscandallo = '';
 $tipoCambio = '';
 $lineasMarcadas = array();
 if ($editable) {
-    $datos = array('nombre' => $relacion['nombre'], 'descripcion' => $relacion['descripcion'], 'diasViabilidad' => $relacion['diasViabilidad']);
+    $datos = array('nombre' => $relacion['nombre'], 'descripcion' => $relacion['descripcion'], 'diasViabilidad' => $relacion['diasViabilidad'],
+        'ajustePeso' => $relacion['ajustePeso']);
     $compuestas = htmlLineasRelacion($relacion['numRelacion'], $relacion['idTipo'], $relacion['lineas'], $datos, $CRelaciones, $ClasePermisos);
     if (isset($compuestas['error'])) {
         $avisos[] = $compuestas['error'];
     } else {
         $htmlEntrada = $compuestas['datos']['entrada'];
         $htmlSalida = $compuestas['datos']['salida'];
+        $htmlEscandallo = $compuestas['datos']['escandallo'];
         $tipoCambio = $compuestas['datos']['tipoCambio'];
         $lineasMarcadas = $compuestas['datos']['lineas'];
     }
@@ -250,6 +255,11 @@ foreach ($tipos as $tipo) {
         'forma' => $tipo['forma'],
         'llevaCantidad' => $tipo['llevaCantidad'] == 1,
     );
+}
+// El ajuste de peso y valor solo lo tiene un despiece: un producto que entra, varios que salen, con cantidad.
+$conAjuste = isset($tipos[$relacion['idTipo']]) && $tipos[$relacion['idTipo']]['forma'] === '1:N' && $tipos[$relacion['idTipo']]['llevaCantidad'] == 1;
+if (!$editable && $vigente !== null && $conAjuste) {
+    $htmlEscandallo = htmlEscandalloReceta($vigente['lineas'], $vigente['ajustePeso']);
 }
 $tiposTexto = array(
     'alta' => 'una relación nueva',

@@ -74,7 +74,7 @@ class Relaciones extends RelacionesModelo
             $activa = null;
             $tieneBorrador = false;
             $deBaja = false;
-            $sql = "SELECT id, idTipo, nombre, descripcion, diasViabilidad, estado FROM relaciones"
+            $sql = "SELECT id, idTipo, nombre, descripcion, diasViabilidad, ajustePeso, estado FROM relaciones"
                 . " WHERE numRelacion = ? AND estado IN ('Activo', 'Borrador', 'Baja') FOR UPDATE";
             $respuesta = $this->consultaPreparada($sql, array($numRelacion));
             if (isset($respuesta['error'])) {
@@ -124,7 +124,8 @@ class Relaciones extends RelacionesModelo
         // que rige o ha regido no se edita.
         // @ Parametros
         //      $idBorrador -> (int) id de la fila del borrador.
-        //      $datos -> (array) opcionales: nombre, descripcion, diasViabilidad.
+        //      $datos -> (array) opcionales: nombre, descripcion, diasViabilidad y ajustePeso; sin este, el
+        //                borrador conserva el que tenía.
         //      $lineas -> (array) los productos que quedan en el borrador.
         // @ Devolvemos
         //      ['datos'] con el id del borrador, o ['error'].
@@ -143,12 +144,13 @@ class Relaciones extends RelacionesModelo
             $numRelacion = $borrador['datos'][0]['numRelacion'];
             $this->iniciarEscritura();
 
-            $sql = "UPDATE relaciones SET nombre = ?, descripcion = ?, diasViabilidad = ?"
+            $sql = "UPDATE relaciones SET nombre = ?, descripcion = ?, diasViabilidad = ?, ajustePeso = COALESCE(?, ajustePeso)"
                 . " WHERE id = ? AND estado = 'Borrador'";
             $valores = array(
                 isset($datos['nombre']) ? $datos['nombre'] : null,
                 isset($datos['descripcion']) ? $datos['descripcion'] : null,
                 isset($datos['diasViabilidad']) ? $datos['diasViabilidad'] : null,
+                isset($datos['ajustePeso']) ? $datos['ajustePeso'] : null,
                 $idBorrador,
             );
             $respuesta = $this->consultaPreparada($sql, $valores);
@@ -251,7 +253,7 @@ class Relaciones extends RelacionesModelo
         if ($idUsuario <= 0) {
             $motivo = 'Hace falta un usuario identificado para activar una relación: vuelve a entrar en TPVFox con el tuyo.';
         } else {
-            $sql = "SELECT id, numRelacion, idTipo, nombre, descripcion, diasViabilidad FROM relaciones"
+            $sql = "SELECT id, numRelacion, idTipo, nombre, descripcion, diasViabilidad, ajustePeso FROM relaciones"
                 . " WHERE id = ? AND estado = 'Borrador'";
             $leido = $this->consultaPreparada($sql, array($idBorrador));
             if (isset($leido['error']) || count($leido['datos']) === 0) {
@@ -261,7 +263,7 @@ class Relaciones extends RelacionesModelo
             }
         }
         if ($motivo === '') {
-            $sql = "SELECT id, version, nombre, descripcion, diasViabilidad FROM relaciones"
+            $sql = "SELECT id, version, nombre, descripcion, diasViabilidad, ajustePeso FROM relaciones"
                 . " WHERE numRelacion = ? AND estado = 'Activo'";
             $leido = $this->consultaPreparada($sql, array($borrador['numRelacion']));
             $lineasBorrador = $this->lineasDe($borrador['id']);
@@ -798,7 +800,8 @@ class Relaciones extends RelacionesModelo
         // @ Devolvemos
         //      (string) 'composicion' si cambian los productos o su sentido; si no,
         //      'proporciones' si cambian cantidades o unidades; si no, 'datos' si cambian
-        //      el nombre, la descripción o la vida útil; y '' si no cambia nada.
+        //      el nombre, la descripción, la vida útil o el ajuste de peso y valor; y '' si no
+        //      cambia nada.
         $cambio = '';
 
         if ($this->paresDe($lineasQueRigen) !== $this->paresDe($lineasNuevas)) {
@@ -829,6 +832,10 @@ class Relaciones extends RelacionesModelo
                 if ((string) $datosQueRigen[$campo] !== (string) $datosNuevos[$campo]) {
                     $cambio = 'datos';
                 }
+            }
+            if (isset($datosQueRigen['ajustePeso']) && isset($datosNuevos['ajustePeso'])
+                && abs((float) $datosQueRigen['ajustePeso'] - (float) $datosNuevos['ajustePeso']) > 0.0000001) {
+                $cambio = 'datos';
             }
         }
 
@@ -1029,7 +1036,7 @@ class Relaciones extends RelacionesModelo
         // @ Devolvemos
         //      ['datos'] con una versión por elemento y sus líneas en 'lineas', o ['error'].
         $sql = "SELECT r.id, r.numRelacion, r.idTipo, t.nombre AS tipo, t.forma, r.nombre, r.descripcion,"
-            . " r.diasViabilidad, r.version, r.fechaCreacion,"
+            . " r.diasViabilidad, r.ajustePeso, r.version, r.fechaCreacion,"
             . " l.idArticulo, a.articulo_name AS articulo, l.sentido, l.cantidad, l.unidad"
             . " FROM relaciones r"
             . " JOIN relacionesTipos t ON t.id = r.idTipo"
@@ -1054,6 +1061,7 @@ class Relaciones extends RelacionesModelo
                         'nombre' => $fila['nombre'],
                         'descripcion' => $fila['descripcion'],
                         'diasViabilidad' => $fila['diasViabilidad'],
+                        'ajustePeso' => $fila['ajustePeso'],
                         'version' => $fila['version'],
                         'fechaCreacion' => $fila['fechaCreacion'],
                         'lineas' => array(),
@@ -1145,14 +1153,15 @@ class Relaciones extends RelacionesModelo
         // cambio. La fecha la pone el servidor.
         // @ Devolvemos
         //      La respuesta de la inserción.
-        $sql = "INSERT INTO relaciones (numRelacion, idTipo, nombre, descripcion, diasViabilidad,"
-            . " version, idUsuario, fechaCreacion, estado) VALUES (?, ?, ?, ?, ?, '0.0', ?, ?, 'Borrador')";
+        $sql = "INSERT INTO relaciones (numRelacion, idTipo, nombre, descripcion, diasViabilidad, ajustePeso,"
+            . " version, idUsuario, fechaCreacion, estado) VALUES (?, ?, ?, ?, ?, ?, '0.0', ?, ?, 'Borrador')";
         $valores = array(
             $numRelacion,
             $idTipo,
             isset($datos['nombre']) ? $datos['nombre'] : null,
             isset($datos['descripcion']) ? $datos['descripcion'] : null,
             isset($datos['diasViabilidad']) ? $datos['diasViabilidad'] : null,
+            isset($datos['ajustePeso']) ? $datos['ajustePeso'] : 1,
             $idUsuario,
             date('Y-m-d H:i:s'),
         );

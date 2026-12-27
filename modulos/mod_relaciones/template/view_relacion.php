@@ -121,18 +121,36 @@ $ocultarCantidad = $conCantidad ? '' : ' style="display:none"';
                     <label for="descripcion">Descripción</label>
                     <textarea class="form-control" id="descripcion" rows="2" onchange="cambiarDatos()"><?php echo htmlspecialchars($relacion['descripcion']); ?></textarea>
                 </div>
+                <div class="col-md-12" id="bloqueAjuste"<?php echo $conAjuste ? '' : ' style="display: none;"'; ?>>
+                    <label for="ajustePeso">Peso y valor</label>
+                    <div>
+                        Por valor de mercado
+                        <input type="range" id="ajustePeso" min="0" max="2" step="0.05" value="<?php echo (float) $relacion['ajustePeso']; ?>" oninput="pintarAjuste()" onchange="cambiarDatos()" style="display: inline-block; width: 250px; vertical-align: middle;">
+                        Por kilos
+                    </div>
+                    <p class="help-block">
+                        Peso: <strong id="textoAjustePeso"><?php echo number_format((float) $relacion['ajustePeso'], 2, ',', ''); ?></strong>
+                        · Valor de mercado: <strong id="textoAjusteValor"><?php echo number_format(2 - (float) $relacion['ajustePeso'], 2, ',', ''); ?></strong>.
+                        Cómo se reparte el coste entre las piezas al aplicar la relación.
+                    </p>
+                    <div id="escandalloReceta"><?php echo $htmlEscandallo; ?></div>
+                </div>
                 <p class="col-md-12">Al activar constará como <strong id="tipoCambio"><?php echo htmlspecialchars($tiposTexto[$tipoCambio]); ?></strong>.</p>
             <?php } elseif ($vigente !== null) { ?>
                 <p>
                     <strong>Tipo:</strong> <?php echo htmlspecialchars($vigente['tipo']); ?>.
                     <strong>Nombre:</strong> <?php echo htmlspecialchars((string) $vigente['nombre']); ?>.
                     <strong>Vida útil:</strong> <?php echo htmlspecialchars((string) $vigente['diasViabilidad']); ?> días.
+                    <?php if ($conAjuste) { ?>
+                        <strong>Peso y valor:</strong> <?php echo number_format((float) $vigente['ajustePeso'], 2, ',', '') . ' y ' . number_format(2 - (float) $vigente['ajustePeso'], 2, ',', ''); ?>.
+                    <?php } ?>
                 </p>
                 <p><strong>Descripción:</strong> <?php echo htmlspecialchars((string) $vigente['descripcion']); ?></p>
                 <p>
                     <strong>Versión:</strong> <?php echo htmlspecialchars($vigente['version']); ?>
                     (fila <?php echo (int) $vigente['id']; ?>), del <?php echo htmlspecialchars($vigente['fechaCreacion']); ?>.
                 </p>
+                <div id="escandalloReceta"><?php echo $htmlEscandallo; ?></div>
             <?php } ?>
         </div>
 

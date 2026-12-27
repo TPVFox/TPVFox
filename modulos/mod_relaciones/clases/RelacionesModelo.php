@@ -15,15 +15,19 @@ class RelacionesModelo extends TFModelo
     const ESTRUCTURA = array(
         'relacionesTipos' => array('id', 'nombre', 'forma', 'llevaCantidad', 'estado'),
         'relaciones' => array(
-            'id', 'numRelacion', 'idTipo', 'nombre', 'descripcion', 'diasViabilidad', 'version',
+            'id', 'numRelacion', 'idTipo', 'nombre', 'descripcion', 'diasViabilidad', 'ajustePeso', 'version',
             'tipoCambio', 'origenAjuste', 'idUsuario', 'fechaCreacion', 'estado',
         ),
         'relacionesLineas' => array('id', 'idRelacion', 'idArticulo', 'sentido', 'cantidad', 'unidad', 'estado'),
         'relacionesTemporales' => array(
             'id', 'numRelacion', 'idRelacion', 'idTipo', 'nombre', 'descripcion', 'diasViabilidad',
-            'origenAjuste', 'lineas', 'idUsuario', 'fechaInicio', 'fechaModificacion',
+            'ajustePeso', 'origenAjuste', 'lineas', 'idUsuario', 'fechaInicio', 'fechaModificacion',
         ),
     );
+
+    // El ajuste de peso de una receta va de 0 a 2; el de valor es lo que le falta para sumar 2.
+    const AJUSTE_MINIMO = 0;
+    const AJUSTE_MAXIMO = 2;
 
     // Son estáticas porque la transacción es de la conexión, y la conexión es una sola
     // para todas las clases del módulo.

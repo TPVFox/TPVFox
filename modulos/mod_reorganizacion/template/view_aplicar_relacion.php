@@ -8,8 +8,6 @@
 // una cuando el cálculo ya ha dicho lo disponible; la lista de las recetas que se pueden añadir; y los
 // escandallos, uno por receta, cada uno con sus datos de la operación, su ajuste de peso y valor si
 // tiene dos piezas o más, y sus piezas con el margen de cada una. El de la elegida está aquí.
-// El proveedor, el tipo de periodo, la versión y la opción por entradas van en «Datos de la cadena», que
-// se pliega al elegir una relación con la cadena guardada: entonces ya salen puestos.
 // @ Parametros (de AplicarRelacion.php)
 //      $avisos, $especiales, $relacionesAplicables, $proveedores y $puedePreparar.
 ?>
@@ -29,6 +27,15 @@
 
             <div class="row">
                 <div class="col-md-4 form-group">
+                    <label for="idProveedorAplicacion">Proveedor especial</label>
+                    <select id="idProveedorAplicacion" class="form-control" onchange="cambiarDatoAplicacion('el proveedor')">
+                        <option value="">Elige un proveedor</option>
+                        <?php foreach ($especiales as $proveedor) { ?>
+                            <option value="<?php echo (int) $proveedor['idProveedor']; ?>"><?php echo htmlspecialchars($proveedor['nombrecomercial'], ENT_QUOTES); ?></option>
+                        <?php } ?>
+                    </select>
+                </div>
+                <div class="col-md-4 form-group">
                     <label for="numRelacionAplicacion">Relación</label>
                     <select id="numRelacionAplicacion" class="form-control" onchange="cambiarRelacionAplicacion()">
                         <option value="">Elige una relación</option>
@@ -42,35 +49,16 @@
                     </select>
                 </div>
                 <div class="col-md-2 form-group">
-                    <label for="periodoAplicacion">Mes o día</label>
-                    <select id="periodoAplicacion" class="form-control" onchange="cambiarPeriodoAplicacion()" disabled>
-                        <option value="">Elige primero el despiece</option>
-                    </select>
-                </div>
-                <div class="col-md-3 form-group">
-                    <label>&nbsp;</label>
-                    <div>
-                        <button id="btnDatosCadenaAplicacion" type="button" class="btn btn-default" onclick="plegarDatosCadenaAplicacion($('#datosCadenaAplicacion').is(':visible'))">Datos de la cadena</button>
-                    </div>
-                </div>
-            </div>
-
-            <div id="datosCadenaAplicacion">
-            <div class="row">
-                <div class="col-md-4 form-group">
-                    <label for="idProveedorAplicacion">Proveedor especial</label>
-                    <select id="idProveedorAplicacion" class="form-control" onchange="cambiarDatoAplicacion('el proveedor')">
-                        <option value="">Elige un proveedor</option>
-                        <?php foreach ($especiales as $proveedor) { ?>
-                            <option value="<?php echo (int) $proveedor['idProveedor']; ?>"><?php echo htmlspecialchars($proveedor['nombrecomercial'], ENT_QUOTES); ?></option>
-                        <?php } ?>
-                    </select>
-                </div>
-                <div class="col-md-2 form-group">
                     <label for="tipoPeriodoAplicacion">Periodo</label>
                     <select id="tipoPeriodoAplicacion" class="form-control" onchange="cambiarTipoPeriodoAplicacion()">
                         <option value="mes">Un mes</option>
                         <option value="lote">Un lote (un día)</option>
+                    </select>
+                </div>
+                <div class="col-md-2 form-group">
+                    <label for="periodoAplicacion">Mes o día</label>
+                    <select id="periodoAplicacion" class="form-control" onchange="cambiarPeriodoAplicacion()" disabled>
+                        <option value="">Elige primero el despiece</option>
                     </select>
                 </div>
             </div>
@@ -98,8 +86,6 @@
                 </div>
             </div>
 
-            </div>
-
             <div class="row">
                 <div id="bloqueTraspasoAplicacion" class="col-md-5 form-group" style="display: none;">
                     <label for="idProveedorTraspasoAplicacion">Proveedor del cierre y la apertura del ejercicio</label>
@@ -111,7 +97,7 @@
                     </select>
                     <p class="help-block">El periodo incluye el 31 de diciembre o el 1 de enero. Si el cierre o la apertura del ejercicio se hicieron con un proveedor, elígelo: sus albaranes de esos días no cuentan como movimientos del producto. Si no, déjalo en «Ninguno».</p>
                 </div>
-                <div class="col-md-6 form-group">
+                <div class="col-md-3 form-group">
                     <label>&nbsp;</label>
                     <div>
                         <button id="btnCalcularAplicacion" type="button" class="btn btn-default" onclick="calcularAplicacion()">
@@ -121,7 +107,6 @@
                             <button id="btnPrepararAplicacion" type="button" class="btn btn-primary" onclick="prepararAlbaranAplicacion()" disabled>
                                 <span class="glyphicon glyphicon-save"></span> Preparar albarán
                             </button>
-                            <button id="btnGuardarCadenaAplicacion" type="button" class="btn btn-default" onclick="guardarCadenaAplicacion()">Guardar cadena</button>
                         <?php } ?>
                     </div>
                 </div>
