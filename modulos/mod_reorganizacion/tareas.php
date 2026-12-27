@@ -440,4 +440,8 @@ switch ($pulsado) {
         include 'tareas/hermanasAplicacion.php';
         echo json_encode($respuesta);
         return $respuesta;
+    case 'guardarCadenaAplicacion':
+        include 'tareas/guardarCadenaAplicacion.php';
+        echo json_encode($respuesta);
+        return $respuesta;
 }

@@ -28,11 +28,16 @@ if ($ClasePermisos->getAccion('ver', array('modulo' => 'mod_reorganizacion', 'vi
         'cantidad' => '',
         'hermanas' => array(),
         'porEntradas' => '',
+        'cantidades' => '',
     );
     foreach (array('idProveedor', 'numRelacion', 'tipoPeriodo', 'periodo', 'version', 'idProveedorTraspaso', 'ajustePeso', 'ajusteValor', 'cantidad', 'porEntradas') as $campo) {
         if (isset($_POST[$campo])) {
             $peticion[$campo] = (string) $_POST[$campo];
         }
+    }
+    // Con la cadena guardada, las cantidades según lo vendido. Es el único valor que se admite de fuera.
+    if (isset($_POST['cantidades']) && $_POST['cantidades'] === 'vendido') {
+        $peticion['cantidades'] = 'vendido';
     }
     if (isset($_POST['precios'])) {
         $precios = json_decode($_POST['precios'], true);
