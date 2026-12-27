@@ -557,7 +557,7 @@ if ($datosCliente['idClientes'] > 0) {
                     <?php
                     }
                     ?>
-                    <input type="submit" class="btn btn-primary" <?php echo $display_btn_guardar_cancelar; ?> value="Guardar" id="Guardar" name="Guardar">
+                    <input type="submit" class="btn btn-primary" <?php echo $display_btn_guardar_cancelar; ?> value="Guardar" id="Guardar" name="Guardar" onclick="return esperarTemporal(this)">
                 </div>
                 <div class="col-md-4 text-right">
                     <span class="glyphicon glyphicon-cog" title="Escoje casilla de salto"></span>

@@ -744,11 +744,22 @@ function bloquearInput(){
     $('.unidad').attr("readonly","readonly");
 }
 
+// Los cambios se graban de uno en uno (addTemporal): si se está grabando uno, desde dónde se pidió el que espera, y la espera de Guardar
+var grabandoTemporal = false;
+var temporalEnEspera = null;
+var esperaGuardar = null;
+
 function addTemporal(dedonde=""){
     //@Objetivo: añadir un temporal , dependiendo de donde venga se cargan unos parámetros distintos
+    // De uno en uno, para que el último cambio sea el que queda: cada uno lleva todas las líneas, así que de los que
+    // llegan mientras se graba otro basta con mandar uno al terminar.
     //@parámetros:
     //dedonde: de donde venimos , pedidos, albaran, factura
     console.log('FUNCION Añadir temporal JS-AJAX');
+    if (grabandoTemporal){
+        temporalEnEspera = dedonde;
+        return;
+    }
     if (dedonde=="pedido"){
         var pulsado='addPedidoTemporal';
     };
@@ -779,12 +790,15 @@ function addTemporal(dedonde=""){
         parametros['albaranes']=albaranes;
         parametros['suNumero']=cabecera.suNumero;
     };
+    grabandoTemporal = true;
     $.ajax({
         data       : parametros,
         url        : 'tareas.php',
         type       : 'post',
-        beforeSend : function () {
+        beforeSend : function (peticion) {
             console.log('******** Estoy funciones.js y voy añadir PEDIDO temporal JS****************');
+            // Después de atender la respuesta, y también si falla
+            peticion.always(function () { setTimeout(temporalGrabado, 0); });
         },
         success    :  function (response) {
             console.log('== Respuesta de añadir temporal ==');
@@ -819,6 +833,27 @@ function addTemporal(dedonde=""){
         }
     });
 
+}
+
+function temporalGrabado(){
+    // @ Objetivo: terminada la grabación de un cambio, grabar el que esperaba
+    grabandoTemporal = false;
+    if (temporalEnEspera !== null){
+        var dedonde = temporalEnEspera;
+        temporalEnEspera = null;
+        addTemporal(dedonde);
+    }
+}
+
+function esperarTemporal(boton){
+    // @ Objetivo: que Guardar espere a que se grabe el último cambio; mientras, vuelve a pulsarse solo
+    // @ Parametros: boton, el de Guardar
+    // @ Devolvemos: true si ya se puede guardar
+    if (grabandoTemporal){
+        clearTimeout(esperaGuardar);
+        esperaGuardar = setTimeout(function () { boton.click(); }, 100);
+    }
+    return !grabandoTemporal;
 }
 
 function ponerFocus (destino_focus){

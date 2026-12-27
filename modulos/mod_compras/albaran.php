@@ -506,7 +506,7 @@ foreach ($productos ?? [] as $producto) {
                     if ($estado != "Facturado" && $accion != "ver") {
                         // El btn guardar solo se crea si el estado es "Nuevo","Sin Guardar","Guardado"
                         echo '<input class="btn btn-primary" ' . $estilos['btn_guardar']
-                            . ' type="submit" value="Guardar  (Alt+G)" name="Guardar" id="bGuardar" accesskey="G">';
+                            . ' type="submit" value="Guardar  (Alt+G)" name="Guardar" id="bGuardar" accesskey="G" onclick="return esperarTemporal(this)">';
                     }
                     ?>
                 </div>

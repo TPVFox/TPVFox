@@ -89,12 +89,25 @@ function abrirIncidenciasAdjuntas(id, modulo, dedonde) {
   });
 }
 
+// Los cambios se graban de uno en uno (addTemporal): si se está grabando uno, desde dónde se pidió el que espera, los
+// cambios de estado sin terminar y la espera de Guardar
+var grabandoTemporal = false;
+var temporalEnEspera = null;
+var estadosSinTerminar = 0;
+var esperaGuardar = null;
+
 function addTemporal(dedonde) {
   //@Objetivo;
   //Añadir un registro temporal o modificarlo
+  //De uno en uno, para que el último cambio sea el que queda: cada uno lleva todas las líneas, así que de los que
+  //llegan mientras se graba otro basta con mandar uno al terminar.
   //@Parametros:
   //dedonde: de donde viene (factura, albaran, pedidos)
   console.log("FUNCION Añadir temporal JS-AJAX");
+  if (grabandoTemporal) {
+    temporalEnEspera = dedonde;
+    return;
+  }
   var parametros = {
     pulsado: "anhadirTemporal",
     idTemporal: cabecera.idTemporal,
@@ -108,12 +121,15 @@ function addTemporal(dedonde) {
     adjuntos: adjuntos,
     dedonde: dedonde,
   };
+  grabandoTemporal = true;
   $.ajax({
     data: parametros,
     url: "tareas.php",
     type: "post",
-    beforeSend: function () {
+    beforeSend: function (peticion) {
       console.log("******** estoy en añadir temporal JS****************");
+      // Después de atender la respuesta, y también si falla
+      peticion.always(function () { setTimeout(temporalGrabado, 0); });
     },
     success: function (response) {
       console.log("Llegue devuelta respuesta de añadir temporal" + dedonde);
@@ -140,6 +156,28 @@ function addTemporal(dedonde) {
       }
     },
   });
+}
+
+function temporalGrabado() {
+  // @ Objetivo: terminada la grabación de un cambio, grabar el que esperaba
+  grabandoTemporal = false;
+  if (temporalEnEspera !== null) {
+    var dedonde = temporalEnEspera;
+    temporalEnEspera = null;
+    addTemporal(dedonde);
+  }
+}
+
+function esperarTemporal(boton) {
+  // @ Objetivo: que Guardar espere a que se graben el último cambio y el estado; mientras, vuelve a pulsarse solo
+  // @ Parametros: boton, el de Guardar
+  // @ Devolvemos: true si ya se puede guardar
+  var listo = !grabandoTemporal && estadosSinTerminar === 0;
+  if (!listo) {
+    clearTimeout(esperaGuardar);
+    esperaGuardar = setTimeout(function () { boton.click(); }, 100);
+  }
+  return listo;
 }
 
 function buscarAdjunto(dedonde, valor = "") {
@@ -877,10 +915,12 @@ function modificarEstado(dedonde, estado, idModificar) {
     data: parametros,
     url: "tareas.php",
     type: "post",
-    beforeSend: function () {
+    beforeSend: function (peticion) {
       console.log(
         "******** estoy en Modificar estado documento js****************",
       );
+      estadosSinTerminar++;
+      peticion.always(function () { estadosSinTerminar--; });
     },
     success: function (response) {
       var resultado = $.parseJSON(response);
