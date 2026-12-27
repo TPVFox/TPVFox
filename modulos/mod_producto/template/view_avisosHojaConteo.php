@@ -31,6 +31,11 @@
     <button type="button" class="btn btn-primary" onclick="aplicarHojaConteoConfirmado()">Aplicar</button>
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
+<template id="preguntaCorregirApertura">
+    <p class="productosApertura"></p>
+    <button type="button" class="btn btn-primary" onclick="corregirAperturaConfirmado()">Corregir</button>
+    <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
+</template>
 <template id="preguntaAnularHoja">
     <p>¿Anular esta hoja de conteo? Sus conteos dejan de salir en el mayor.</p>
     <button type="button" class="btn btn-warning" onclick="anularHojaConteoConfirmada()">Anular</button>

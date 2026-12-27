@@ -1616,9 +1616,28 @@ function documentarAplicados() {
 	var texto = $('#textoDocumentar').val();
 	var opcion = $('#quePasoDocumentar').length ? $('#quePasoDocumentar').val() : 0;
 	console.log('documentarAplicados', ids.join(','), causa, opcion);
-	peticionHojaConteo({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto, opcion: opcion }, function () {
+	enviarDocumentarAplicados({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto, opcion: opcion });
+}
+
+function enviarDocumentarAplicados(parametros) {
+	// @ Objetivo: mandar los aplicados a documentar; si van a corregir la apertura, el servidor devuelve la pregunta y no
+	// hace nada hasta que se acepta en la ventana
+	peticionHojaConteo(parametros, function (resultado) {
+		if (resultado.pregunta) {
+			preguntaHojaConteo = parametros;
+			preguntaHojaConteo.confirmado = resultado.pregunta;
+			preguntarHojaConteo('¿Corregir la apertura?', 'preguntaCorregirApertura', { productosApertura: resultado.pregunta });
+			return;
+		}
 		location.reload();
 	});
+}
+
+function corregirAperturaConfirmado() {
+	// @ Objetivo: aceptada la ventana, repite la orden con la pregunta aceptada
+	console.log('Hoja de conteo: corregir la apertura aceptado');
+	cerrarPopUp();
+	enviarDocumentarAplicados(preguntaHojaConteo);
 }
 
 function anularAplicado(idLinea, resto) {

@@ -37,6 +37,8 @@ class ClaseHojasConteo extends TFModelo
 
     // El fichero de parámetros; vacío, el del módulo. Las pruebas ponen el suyo.
     public $ficheroParametros = '';
+    // El de parámetros del cierre de stock anual; vacío, el de mod_reorganizacion. Las pruebas ponen el suyo.
+    public $ficheroParametrosCierre = '';
     // La respuesta de la web de las imágenes; vacía, se pide de verdad. Las pruebas ponen la suya.
     public $respuestaWeb = null;
     // Una prueba la sustituye: recibe un grupo de direcciones y da la respuesta de cada una, con las mismas claves
@@ -1055,20 +1057,22 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda, $idOpcion = 0)
+    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda, $idOpcion = 0, $confirmado = '')
     {
         // @ Objetivo
         // Llevar aplicados abiertos al albarán temporal de su causa: una causa —un proveedor o un cliente en estado
         // Especial, o el consumo interno— y un albarán por causa y día de conteo. Si ya existe el albarán de ese día,
         // se abre su temporal y se le añaden las líneas; si no, se crea uno nuevo. El stock no cambia: lo que documenta
-        // es guardar el albarán (`documentarPorTemporal`).
+        // es guardar el albarán (`documentarPorTemporal`). Con el proveedor del cierre de stock anual se corrige la apertura,
+        // sin temporal (`corregirApertura`): antes hay que confirmarlo.
         // @ Parametros
         //      $idsAplicados -> los aplicados; $texto -> qué pasó; $idUsuario y $idTienda -> quien documenta y su tienda.
         //      $causa -> 'proveedor', 'cliente' o 'consumo'; $idCausa el proveedor o el cliente (el consumo, el de parametros.xml).
         //      $idOpcion -> un «qué pasó» predefinido de la configuración del local: su texto va primero, el comentario
         //      ($texto) detrás, y su causa, si la tiene, sustituye a la recibida. 0 es «Otro»: el texto escrito.
+        //      $confirmado -> la pregunta que se aceptó, al corregir la apertura; '' si todavía no se preguntó.
         // @ Devolvemos
-        //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
+        //      array ['ok' => true], con 'pregunta' si hay que confirmar y no se hizo nada; o un rechazo ['ok' => false, 'motivo' => ..].
         $texto = trim((string) $texto);
         $elegida = null;
         if ((int) $idOpcion > 0) {
@@ -1130,7 +1134,7 @@ class ClaseHojasConteo extends TFModelo
             $transaccion = $this->empezarTransaccion();
             $detalle = '';
             try {
-                $trabajo = $this->escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo);
+                $trabajo = $this->escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo, (string) $confirmado);
             } catch (Throwable $e) {
                 $trabajo = false;
                 $detalle = $e->getMessage();
@@ -1140,7 +1144,7 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    private function escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo)
+    private function escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo, $confirmado)
     {
         // @ Objetivo
         // Las escrituras de documentar(), dentro de la transacción que abre: un false o un rechazo la deshacen.
@@ -1148,6 +1152,10 @@ class ClaseHojasConteo extends TFModelo
         //      Los de documentar(), ya comprobados: $ids los aplicados, $tipo TEMPORAL_* y $consumo si es el consumo interno.
         // @ Devolvemos
         //      array ['ok' => true, ..], un rechazo, o false si falla una escritura.
+        $apertura = null;
+        if ($tipo === self::TEMPORAL_COMPRAS) {
+            $apertura = $this->aperturaDeLaCausa($idCausa, $idTienda);
+        }
         // Se comprueban todos antes de escribir: el primero que no vale da el rechazo
         $respuesta = array('ok' => true);
         $porDia = array();
@@ -1173,6 +1181,21 @@ class ClaseHojasConteo extends TFModelo
         }
         if (empty($respuesta['ok'])) {
             $porDia = array();
+        }
+        if ($apertura !== null && count($porDia) > 0) {
+            // La apertura solo explica los conteos de su año
+            $todos = array();
+            $delAno = true;
+            foreach ($porDia as $dia => $aplicados) {
+                $todos = array_merge($todos, $aplicados);
+                if (substr($dia, 0, 4) !== $apertura['ano']) {
+                    $delAno = false;
+                }
+            }
+            if ($delAno) {
+                $respuesta = $this->corregirApertura($todos, $apertura, $idCausa, $texto, $idUsuario, $idTienda, $confirmado);
+                $porDia = array();
+            }
         }
         foreach ($porDia as $dia => $aplicados) {
             if ($respuesta === false || empty($respuesta['ok'])) {
@@ -1313,6 +1336,298 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         return $respuesta;
+    }
+
+    private function aperturaDeLaCausa($idProveedor, $idTienda)
+    {
+        // @ Objetivo
+        // La apertura que corrige documentar con ese proveedor: la del año de la tienda, si el proveedor es el del cierre de
+        // stock anual de los parámetros y el año no está cerrado. El proveedor queda bloqueado hasta terminar: dos
+        // correcciones a la vez van una detrás de la otra.
+        // @ Parametros
+        //      $idProveedor -> el proveedor de la causa; $idTienda -> la tienda.
+        // @ Devolvemos
+        //      array ['ano', 'serie'], o null si se documenta con un albarán del día del conteo.
+        $fichero = $this->ficheroParametrosCierre !== '' ? $this->ficheroParametrosCierre : dirname(__DIR__, 2) . '/mod_reorganizacion/parametros.xml';
+        $ajustes = null;
+        if (is_file($fichero)) {
+            $lector = new ClaseParametros($fichero);
+            $ajustes = $lector->getNode('configuracion/cierre_stock_anual/ajustes_globales');
+        }
+        $respuesta = null;
+        if ($ajustes !== null && (int) $ajustes->proveedor['id'] === (int) $idProveedor) {
+            $this->consulta('SELECT idProveedor FROM proveedores WHERE idProveedor = ? FOR UPDATE', array((int) $idProveedor));
+            $tienda = $this->consulta('SELECT ano FROM tiendas WHERE idTienda = ?', array((int) $idTienda));
+            if (!empty($tienda['datos']) && (int) $tienda['datos'][0]['ano'] > 0) {
+                $ano = (string) $tienda['datos'][0]['ano'];
+                $cierre = $this->consulta(
+                    'SELECT id FROM albprot WHERE idProveedor = ? AND idTienda = ? AND DATE(Fecha) = ? AND Su_numero LIKE ? LIMIT 1',
+                    array((int) $idProveedor, (int) $idTienda, $ano . '-12-31', '%#' . (string) $ajustes->serie_albaran->cierre)
+                );
+                if (empty($cierre['datos'])) {
+                    $respuesta = array('ano' => $ano, 'serie' => (string) $ajustes->serie_albaran->apertura);
+                }
+            }
+        }
+        return $respuesta;
+    }
+
+    private function corregirApertura($aplicados, $apertura, $idProveedor, $texto, $idUsuario, $idTienda, $confirmado)
+    {
+        // @ Objetivo
+        // Documentar aplicados corrigiendo la línea de su producto en la apertura, dentro de la transacción de documentar().
+        // El stock no se toca: la línea cambia lo mismo que deja de contar el aplicado. Tampoco la fecha de modificación del
+        // albarán: el programa vería un movimiento de todos sus productos. Primero pregunta; solo escribe si lo confirmado
+        // es lo que se va a hacer.
+        // @ Parametros
+        //      $aplicados -> sus filas, ya comprobadas; $apertura -> lo de aperturaDeLaCausa(); el resto, los de documentar().
+        // @ Devolvemos
+        //      array ['ok' => true, 'pregunta' => ..] si falta confirmar, ['ok' => true] si se corrigió, un rechazo, o false si
+        //      falla una escritura.
+        $cambios = $this->cambiosEnLaApertura($aplicados, $apertura, $idProveedor, $idTienda);
+        if (isset($cambios['motivo'])) {
+            $respuesta = $cambios;
+        } else {
+            $frases = array();
+            foreach ($cambios as $idArticulo => $cambio) {
+                $cambios[$idArticulo]['frase'] = $cambio['nombre'] . ': de ' . self::cantidad($cambio['antes']) . ' a ' . self::cantidad($cambio['antes'] + $cambio['resto']) . '.';
+                $frases[] = $cambios[$idArticulo]['frase'];
+            }
+            $pregunta = implode("\n", $frases);
+            if ($pregunta !== $confirmado) {
+                $respuesta = array('ok' => true, 'pregunta' => $pregunta);
+            } else {
+                $respuesta = $this->escribirApertura($cambios, $aplicados, $apertura, $idProveedor, $texto, $idUsuario, $idTienda);
+            }
+        }
+        return $respuesta;
+    }
+
+    private function cambiosEnLaApertura($aplicados, $apertura, $idProveedor, $idTienda)
+    {
+        // @ Objetivo
+        // Qué línea de la apertura cambia por cada producto, sin escribir nada: la primera que lo admita, o una nueva en la
+        // apertura de su familia si el producto no está y sobra. Las líneas y sus albaranes quedan bloqueados.
+        // @ Parametros
+        //      Los de corregirApertura().
+        // @ Devolvemos
+        //      array idArticulo => nombre, antes, resto, idLinea (0, nueva), idAlbaran (0, se crea), numero, familia, coste e
+        //      iva; o un rechazo.
+        $porProducto = array();
+        foreach ($aplicados as $aplicado) {
+            $idArticulo = (int) $aplicado['idArticulo'];
+            if (!isset($porProducto[$idArticulo])) {
+                $porProducto[$idArticulo] = array('resto' => 0.0, 'dia' => $this->fechaDelConteo($aplicado));
+            }
+            $porProducto[$idArticulo]['resto'] += (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
+        }
+        $filas = $this->consulta(
+            'SELECT STRAIGHT_JOIN l.id, l.idalbpro, l.idArticulo, l.nunidades, l.costeSiva, l.iva, t.estado FROM albprolinea l JOIN albprot t ON t.id = l.idalbpro'
+            . ' WHERE l.idArticulo IN (' . implode(',', array_fill(0, count($porProducto), '?')) . ') AND l.estadoLinea = ? AND t.idProveedor = ? AND t.idTienda = ? AND DATE(t.Fecha) = ?'
+            . ' ORDER BY t.id, l.id FOR UPDATE',
+            array_merge(array_keys($porProducto), array('Activo', (int) $idProveedor, (int) $idTienda, $apertura['ano'] . '-01-01'))
+        );
+        $lineas = array();
+        foreach ((array) $filas['datos'] as $fila) {
+            $lineas[(int) $fila['idArticulo']][] = $fila;
+        }
+        $respuesta = array();
+        foreach ($porProducto as $idArticulo => $producto) {
+            if (isset($respuesta['motivo'])) {
+                continue;
+            }
+            $articulo = $this->consulta('SELECT articulo_name, iva FROM articulos WHERE idArticulo = ?', array($idArticulo));
+            $articulo = $articulo['datos'][0];
+            $cambio = null;
+            $estado = '';
+            if (isset($lineas[$idArticulo])) {
+                foreach ($lineas[$idArticulo] as $linea) {
+                    if ($cambio === null && ($producto['resto'] >= 0 || (float) $linea['nunidades'] + $producto['resto'] > -0.0005)) {
+                        $cambio = array('antes' => (float) $linea['nunidades'], 'idLinea' => (int) $linea['id'], 'idAlbaran' => (int) $linea['idalbpro'],
+                            'numero' => '', 'familia' => '', 'coste' => (float) $linea['costeSiva'], 'iva' => (float) $linea['iva']);
+                        $estado = $linea['estado'];
+                    }
+                }
+            } elseif ($producto['resto'] > 0) {
+                $destino = $this->aperturaDeLaFamilia($idArticulo, $apertura, $idProveedor, $idTienda);
+                $cambio = array('antes' => 0.0, 'idLinea' => 0, 'idAlbaran' => $destino['id'], 'numero' => $destino['numero'], 'familia' => $destino['familia'],
+                    'coste' => $this->costeAnteriorA($idArticulo, $producto['dia']), 'iva' => (float) $articulo['iva']);
+                $estado = $destino['estado'];
+            }
+            if ($cambio === null) {
+                $respuesta = $this->rechazo('Falta más de lo que se abrió de ' . $articulo['articulo_name'] . ': elige otra causa.');
+            } elseif ($estado === 'Sin Guardar') {
+                $respuesta = $this->rechazo('La apertura se está editando: guarda antes el albarán nº ' . $cambio['idAlbaran'] . '.');
+            } elseif ($estado !== 'Guardado' && $estado !== 'Importado') {
+                $respuesta = $this->rechazo('La apertura no se puede corregir: el albarán nº ' . $cambio['idAlbaran'] . ' está ' . $estado . '.');
+            } else {
+                $respuesta[$idArticulo] = $cambio + array('nombre' => $articulo['articulo_name'], 'resto' => $producto['resto']);
+            }
+        }
+        return $respuesta;
+    }
+
+    private function aperturaDeLaFamilia($idArticulo, $apertura, $idProveedor, $idTienda)
+    {
+        // @ Objetivo
+        // La apertura donde va un producto que no está en ninguna: la de su familia o, si no la hay, la de la familia de
+        // arriba, hasta la principal. Repartida en varios albaranes (P1, P2), el último. Es como reparte el cierre.
+        // @ Parametros
+        //      $idArticulo -> el producto; el resto, los de corregirApertura().
+        // @ Devolvemos
+        //      array ['id', 'estado', 'numero', 'familia']; con id 0, hay que crearla: la de la familia principal, o SINID si el
+        //      producto no tiene familia.
+        $familias = $this->consulta('SELECT idFamilia, familiaNombre, familiaPadre FROM familias');
+        $arbol = self::arbolFamilias((array) $familias['datos']);
+        $padres = array();
+        foreach ((array) $familias['datos'] as $fila) {
+            $padres[(int) $fila['idFamilia']] = (int) $fila['familiaPadre'];
+        }
+        $suyas = $this->consulta('SELECT idFamilia FROM articulosFamilias WHERE idArticulo = ?', array((int) $idArticulo));
+        $familia = self::familiaDelProducto(array_column((array) $suyas['datos'], 'idFamilia'), $arbol);
+        $candidatas = array();
+        while ($familia !== null) {
+            $candidatas[] = $familia;
+            $padre = $padres[$familia];
+            $familia = isset($arbol[$padre]) ? $padre : null;
+        }
+        if (count($candidatas) === 0) {
+            $candidatas[] = 'SINID';
+        }
+        $albaranes = $this->consulta(
+            'SELECT id, estado, Su_numero FROM albprot WHERE idProveedor = ? AND idTienda = ? AND DATE(Fecha) = ? ORDER BY id',
+            array((int) $idProveedor, (int) $idTienda, $apertura['ano'] . '-01-01')
+        );
+        $respuesta = null;
+        foreach ($candidatas as $candidata) {
+            if ($respuesta !== null) {
+                continue;
+            }
+            foreach ((array) $albaranes['datos'] as $albaran) {
+                if (preg_match('/^ID-' . $candidata . '(-P\d+)?#' . preg_quote($apertura['serie'], '/') . '$/', (string) $albaran['Su_numero']) === 1) {
+                    $respuesta = array('id' => (int) $albaran['id'], 'estado' => $albaran['estado'], 'numero' => '', 'familia' => $candidata);
+                }
+            }
+        }
+        if ($respuesta === null) {
+            $principal = end($candidatas);
+            $respuesta = array('id' => 0, 'estado' => 'Guardado', 'numero' => 'ID-' . $principal . '#' . $apertura['serie'], 'familia' => $principal);
+        } else {
+            // Bloqueado, con el estado de este momento: pueden haberlo abierto para editar
+            $actual = $this->consulta('SELECT estado FROM albprot WHERE id = ? FOR UPDATE', array($respuesta['id']));
+            $respuesta['estado'] = $actual['datos'][0]['estado'];
+        }
+        return $respuesta;
+    }
+
+    private function escribirApertura($cambios, $aplicados, $apertura, $idProveedor, $texto, $idUsuario, $idTienda)
+    {
+        // @ Objetivo
+        // Las escrituras de corregirApertura(): las líneas y los totales de cada albarán, los aplicados a «Documentado» y su
+        // incidencia, resuelta con el albarán, lo que había y lo que queda.
+        // @ Parametros
+        //      $cambios -> los de cambiosEnLaApertura(), con su frase; el resto, los de corregirApertura().
+        // @ Devolvemos
+        //      array ['ok' => true], o false si falla una escritura.
+        $respuesta = array('ok' => true);
+        $creados = array();
+        foreach ($cambios as $idArticulo => $cambio) {
+            if ($respuesta === false) {
+                continue;
+            }
+            if ($cambio['idAlbaran'] === 0) {
+                // Dos productos de la misma familia van a la misma apertura nueva
+                if (!isset($creados[$cambio['numero']])) {
+                    $creados[$cambio['numero']] = $this->crearApertura($cambio['numero'], $apertura, $idProveedor, $idUsuario, $idTienda);
+                }
+                $cambio['idAlbaran'] = $creados[$cambio['numero']];
+                $cambios[$idArticulo]['idAlbaran'] = $cambio['idAlbaran'];
+            }
+            if ($cambio['idAlbaran'] === false || !$this->cambiarLineaDeApertura($idArticulo, $cambio)) {
+                $respuesta = false;
+            }
+        }
+        foreach ($aplicados as $aplicado) {
+            if ($respuesta === false) {
+                continue;
+            }
+            $cambio = $cambios[(int) $aplicado['idArticulo']];
+            $resolucion = trim((string) $aplicado['resolucion'] . "\n" . $texto);
+            $estado = $this->consultaDML(
+                'UPDATE stocksRegularizacion SET estado = ?, idTemporal = NULL, tipoTemporal = NULL, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
+                array(K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO, $resolucion, (int) $aplicado['id'])
+            );
+            if ($estado === false) {
+                $respuesta = false;
+            } elseif (!empty($aplicado['idIncidencia'])) {
+                $incidencias = new ClaseIncidencia(parent::getDbo());
+                $datos = json_encode(array('vista' => 'albaran', 'idReal' => (string) $cambio['idAlbaran']));
+                $mensaje = 'Corregida la apertura en el albarán nº ' . $cambio['idAlbaran'] . '. ' . $cambio['frase'] . ' ' . $resolucion;
+                $anotada = $incidencias->addIncidencia('mod_compras', $datos, $mensaje, '1', (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                if (isset($anotada['error'])) {
+                    $respuesta = false;
+                }
+            }
+        }
+        return $respuesta;
+    }
+
+    private function crearApertura($numero, $apertura, $idProveedor, $idUsuario, $idTienda)
+    {
+        // @ Objetivo
+        // Una apertura nueva, sin líneas y a 0, con fecha 1 de enero. No se usa el guardado de compras porque suma al stock.
+        // @ Parametros
+        //      $numero -> su número, como los del cierre («ID-6#A»); el resto, los de corregirApertura().
+        // @ Devolvemos
+        //      (int) el albarán, o false si falla.
+        $escrito = $this->consultaDML(
+            'INSERT INTO albprot (Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, total_siniva, total) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)',
+            array($numero, $apertura['ano'] . '-01-01 00:00:00', (int) $idTienda, (int) $idUsuario, (int) $idProveedor, 'Guardado', '')
+        );
+        $respuesta = false;
+        if ($escrito !== false) {
+            $id = (int) $escrito['insert_id'];
+            $numerado = $this->consultaDML('UPDATE albprot SET Numalbpro = ? WHERE id = ?', array($id, $id));
+            if ($numerado !== false) {
+                $respuesta = $id;
+            }
+        }
+        return $respuesta;
+    }
+
+    private function cambiarLineaDeApertura($idArticulo, $cambio)
+    {
+        // @ Objetivo
+        // Sumar a la línea del producto lo que falta o sobra —o añadirla, si es nueva— y llevar su importe a los totales del
+        // albarán y a los de su IVA. Las demás líneas no se tocan.
+        // @ Parametros
+        //      $idArticulo -> el producto; $cambio -> el suyo, de cambiosEnLaApertura(), ya con su albarán.
+        // @ Devolvemos
+        //      (bool) false si falla una escritura.
+        $idAlbaran = $cambio['idAlbaran'];
+        if ($cambio['idLinea'] > 0) {
+            $linea = $this->consultaDML('UPDATE albprolinea SET ncant = ncant + ?, nunidades = nunidades + ? WHERE id = ?', array($cambio['resto'], $cambio['resto'], $cambio['idLinea']));
+        } else {
+            $ultima = $this->consulta('SELECT COALESCE(MAX(nfila), 0) AS fila FROM albprolinea WHERE idalbpro = ?', array($idAlbaran));
+            $detalle = mb_substr($cambio['nombre'], 0, 80, 'UTF-8') . ' APERT. ID: ' . $cambio['familia'];
+            $linea = $this->consultaDML(
+                'INSERT INTO albprolinea (idalbpro, Numalbpro, idArticulo, cref, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea, ref_prov, idpedpro)'
+                . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+                array($idAlbaran, $idAlbaran, (int) $idArticulo, '', '', $detalle, $cambio['resto'], $cambio['resto'], $cambio['coste'], $cambio['iva'],
+                    (int) $ultima['datos'][0]['fila'] + 1, 'Activo', '')
+            );
+        }
+        $base = $cambio['resto'] * $cambio['coste'];
+        $cuota = $base * $cambio['iva'] / 100;
+        $totales = $this->consultaDML('UPDATE albprot SET total_siniva = total_siniva + ?, total = COALESCE(total, 0) + ? WHERE id = ?', array($base, $base + $cuota, $idAlbaran));
+        $tipoIva = (int) round($cambio['iva']);
+        $delIva = $this->consulta('SELECT id FROM albproIva WHERE idalbpro = ? AND iva = ? LIMIT 1', array($idAlbaran, $tipoIva));
+        if (!empty($delIva['datos'])) {
+            $iva = $this->consultaDML('UPDATE albproIva SET importeIva = importeIva + ?, totalbase = totalbase + ? WHERE id = ?', array($cuota, $base, (int) $delIva['datos'][0]['id']));
+        } else {
+            $iva = $this->consultaDML('INSERT INTO albproIva (idalbpro, Numalbpro, iva, importeIva, totalbase) VALUES (?, ?, ?, ?, ?)', array($idAlbaran, $idAlbaran, $tipoIva, $cuota, $base));
+        }
+        return $linea !== false && $totales !== false && $iva !== false;
     }
 
     private function temporalDeLaCausa($tipo, $idCausa, $dia, $lineas, $idUsuario, $idTienda)

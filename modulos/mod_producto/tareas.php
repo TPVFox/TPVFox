@@ -586,7 +586,7 @@ switch ($pulsado) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para documentar aplicados.');
             break;
         }
-        $campos = array('ids' => null, 'causa' => '', 'texto' => '', 'opcion' => 0);
+        $campos = array('ids' => null, 'causa' => '', 'texto' => '', 'opcion' => 0, 'confirmado' => '');
         foreach ($campos as $campo => $defecto) {
             if (isset($_POST[$campo])) {
                 $campos[$campo] = $_POST[$campo];
@@ -604,7 +604,7 @@ switch ($pulsado) {
         }
         $CHojasDocumentar = new ClaseHojasConteo();
         $respuesta = $CHojasDocumentar->documentar($idsDocumentar, $partesCausa[0], $numeroCausa, $campos['texto'], $_SESSION['usuarioTpv']['id'],
-            $_SESSION['tiendaTpv']['idTienda'], (int) $campos['opcion']);
+            $_SESSION['tiendaTpv']['idTienda'], (int) $campos['opcion'], (string) $campos['confirmado']);
         break;
 
     case 'anularAplicado':
