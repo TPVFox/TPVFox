@@ -1390,7 +1390,8 @@ class ClaseHojasConteo extends TFModelo
         } else {
             $frases = array();
             foreach ($cambios as $idArticulo => $cambio) {
-                $cambios[$idArticulo]['frase'] = $cambio['nombre'] . ': de ' . self::cantidad($cambio['antes']) . ' a ' . self::cantidad($cambio['antes'] + $cambio['resto']) . '.';
+                $cambios[$idArticulo]['frase'] = $cambio['nombre'] . ': de ' . self::cantidad($cambio['antes']) . ' a ' . self::cantidad($cambio['antes'] + $cambio['resto']) . '.'
+                    . $this->conteoQueYaCuadraba($idArticulo, $aplicados, $apertura['ano'], $idTienda);
                 $frases[] = $cambios[$idArticulo]['frase'];
             }
             $pregunta = implode("\n", $frases);
@@ -1399,6 +1400,45 @@ class ClaseHojasConteo extends TFModelo
             } else {
                 $respuesta = $this->escribirApertura($cambios, $aplicados, $apertura, $idProveedor, $texto, $idUsuario, $idTienda);
             }
+        }
+        return $respuesta;
+    }
+
+    private function conteoQueYaCuadraba($idArticulo, $aplicados, $ano, $idTienda)
+    {
+        // @ Objetivo
+        // Lo que se añade a la pregunta si un conteo anterior del año dejó cuadrado el producto, porque coincidía o porque se
+        // ajustó: ese día no venía mal desde enero. Solo se dice, no impide corregir. Se mira el último; una diferencia que
+        // no se aplicó no cuenta.
+        // @ Parametros
+        //      $aplicados -> los que se documentan; el resto, los de corregirApertura().
+        // @ Devolvemos
+        //      (string) La frase, con un espacio delante, o vacío.
+        $hasta = '';
+        $suyos = array(0);
+        foreach ($aplicados as $aplicado) {
+            if ((int) $aplicado['idArticulo'] === (int) $idArticulo) {
+                $hasta = max($hasta, $aplicado['fechaRegularizacion']);
+                $suyos[] = (int) $aplicado['idConteo'];
+            }
+        }
+        $filas = $this->consulta(
+            'SELECT h.fechaFinal, r.stockActual, r.stockFinal FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+            . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ? AND h.fechaFinal >= ? AND h.fechaFinal <= ?'
+            . ' AND r.id NOT IN (' . implode(',', $suyos) . ')'
+            . ' AND (ABS(r.stockFinal - r.stockActual) < 0.0005 OR EXISTS (SELECT 1 FROM stocksRegularizacion a WHERE a.idConteo = r.id AND a.estado IN (?, ?)))'
+            . ' ORDER BY h.fechaFinal DESC, r.id DESC LIMIT 1',
+            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, $ano . '-01-01', $hasta,
+                K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO)
+        );
+        $respuesta = '';
+        if (!empty($filas['datos'])) {
+            $conteo = $filas['datos'][0];
+            $final = 'se ajustó.';
+            if (abs((float) $conteo['stockFinal'] - (float) $conteo['stockActual']) < 0.0005) {
+                $final = 'coincidía.';
+            }
+            $respuesta = ' El ' . date('d-m-Y', strtotime($conteo['fechaFinal'])) . ' se contaron ' . self::cantidad($conteo['stockFinal']) . ' y ' . $final;
         }
         return $respuesta;
     }
