@@ -168,7 +168,12 @@ if (isset($datosFactura)) {
     $idCliente = $datosFactura['idCliente'];
     $albaranes = json_decode($datosFactura['Albaranes'], true);
     $productos = json_decode($datosFactura['Productos']);
-    $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    if ($idTemporal > 0) {
+        $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    } else {
+        // Guardado y sin cambios: sus totales son los que se guardaron
+        $Datostotales = totalesGuardados($datosFactura['total'], $CFac->IvasFactura($idFactura), $productos);
+    }
     $productos = json_decode($datosFactura['Productos'], true); // Convertimos en array de arrays
     $fecha = date_format(date_create($datosFactura['Fecha']), 'd-m-Y');
 }

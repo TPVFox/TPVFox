@@ -157,7 +157,12 @@ if (isset($datosAlbaran)) {
     $idCliente = $datosAlbaran['idCliente'];
     $pedidos = json_decode($datosAlbaran['Pedidos'], true);
     $productos = json_decode($datosAlbaran['Productos']);
-    $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    if ($idTemporal > 0) {
+        $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    } else {
+        // Guardado y sin cambios: sus totales son los que se guardaron
+        $Datostotales = totalesGuardados($datosAlbaran['total'], $CalbAl->IvasAlbaran($idAlbaran), $productos);
+    }
     $productos = json_decode($datosAlbaran['Productos'], true); // Convertimos en array de arrays
     $fecha = date_format(date_create($datosAlbaran['Fecha']), 'd-m-Y');
 

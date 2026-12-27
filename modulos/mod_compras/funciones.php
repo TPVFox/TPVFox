@@ -317,7 +317,7 @@ function htmlLineaProducto($producto, $dedonde, $solo_lectura = '')
     $cant = number_format($producto['nunidades'], 3, '.', '');
     // El importe con IVA se calcula sobre el número: el texto lleva separador de miles
     $importeNumero = $producto['ultimoCoste'] * floatval($producto['nunidades']);
-    $importe = number_format($importeNumero, 2);
+    $importe = number_format(round($importeNumero, 8), 2);
     $importeIva = number_format($importeNumero + ($importeNumero * (floatval($producto['iva']) / 100)), 2);
     $classtr = '';
     $estadoInput = '';

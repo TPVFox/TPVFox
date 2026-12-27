@@ -150,7 +150,12 @@ if (isset($datosPedido)) {
     // Esto es lo comun cuando es temporal o cuando es pedido existente.
     $idCliente = $datosPedido['idCliente'];
     $productos = json_decode($datosPedido['Productos']);
-    $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    if ($idTemporal > 0) {
+        $Datostotales = recalculoTotales($productos); // Necesita un array de objetos.
+    } else {
+        // Guardado y sin cambios: sus totales son los que se guardaron
+        $Datostotales = totalesGuardados($datosPedido['total'], $Cpedido->IvasPedidos($idPedido), $productos);
+    }
     $productos = json_decode($datosPedido['Productos'], true); // Convertimos en array de arrays
     $fecha = date_format(date_create($datosPedido['Fecha']), 'd-m-Y');
 

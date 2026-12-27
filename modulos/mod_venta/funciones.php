@@ -350,7 +350,7 @@ function htmlLineaProductos($producto, $dedonde, $accion = 'ver')
 	// Una línea que quedó sin cantidad se enseña con 0
 	$unidades = floatval($producto['nunidades']);
 	$importe = $producto['pvpSiva'] * $unidades;
-	$importe = number_format($importe, 2);
+	$importe = number_format(round($importe, 8), 2);
 	$cant = number_format($unidades, 2, '.', '');
 	$btnELiminar_Retornar = '';
 	$estadoInput = 'disabled';
@@ -696,6 +696,7 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 		$textoCabecera = "Pedido de cliente";
 		$numero = $datos['Numpedcli'];
 		$productos = $Cpedido->ProductosPedido($id);
+		$ivas = $Cpedido->IvasPedidos($id);
 	}
 	if ($dedonde == 'albaran') {
 		$Calbaran = new AlbaranesVentas($BDTpv);
@@ -704,6 +705,7 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 		$textoCabecera = "Albarán de Cliente";
 		$numero = $datos['Numalbcli'];
 		$productos = $Calbaran->ProductosAlbaran($id);
+		$ivas = $Calbaran->IvasAlbaran($id);
 	}
 	if ($dedonde == 'factura') {
 		$Cfaccli = new FacturasVentas($BDTpv);
@@ -712,6 +714,7 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 		$textoCabecera = "Factura de Cliente";
 		$numero = $datos['Numfaccli'];
 		$productos = $Cfaccli->ProductosFactura($id);
+		$ivas = $Cfaccli->IvasFactura($id);
 		$albaranes = $Cfaccli->obtenerAlbaranesFactura($id);
 		$alb_html = [];
 		if (count($albaranes['Items']) > 0) {
@@ -735,7 +738,7 @@ function montarHTMLimprimir($id, $BDTpv, $dedonde, $datosTienda)
 	$idCliente = $datos['idCliente'];
 	$productosMod = modificarArrayProductos($productos);
 	$prod_paraTotales = json_decode(json_encode($productosMod));
-	$Datostotales = recalculoTotales($prod_paraTotales);
+	$Datostotales = totalesGuardados($datos['total'], $ivas, $prod_paraTotales);
 	$date = date_create($datos['Fecha']);
 
 	$fecha = "";
@@ -803,12 +806,17 @@ EOD;
 			}
 		}
 		$importe = $producto['pvpSiva'] * $producto['nunidades'];
-		$importe = number_format($importe, 2);
+		$importe = number_format(round($importe, 8), 2);
+		// La cantidad, con dos decimales, y el tercero cuando lo hay
+		$cantidad = number_format($producto['nunidades'], 3);
+		if (substr($cantidad, -1) === '0') {
+			$cantidad = substr($cantidad, 0, -1);
+		}
 		$imprimir['html']   .= '<tr>'
 			. '<td WIDTH="5%"><font size="8">' . $producto['nfila'] . '</font></td>'
 			. '<td WIDTH="10%"><font size="8">&nbsp;&nbsp;' . $producto['idArticulo'] . '</font></td>'
 			. '<td WIDTH="56%" ><font size="8">&nbsp;&nbsp;' . $producto['cdetalle'] . '</font></td>'
-			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . number_format($producto['nunidades'], 2) . ' &nbsp;&nbsp;</font></td>'
+			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . $cantidad . ' &nbsp;&nbsp;</font></td>'
 			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . number_format($producto['pvpSiva'], 2) . ' &nbsp;&nbsp;</font></td>'
 			. '<td ALIGN="right" WIDTH="8%"><font size="8">' . $importe . '</font></td>'
 			. '<td ALIGN="right" WIDTH="5%"><font size="8">' . number_format($producto['iva'], 0) . '% &nbsp;&nbsp;</font></td>'
@@ -928,7 +936,8 @@ function prepararAdjuntos($adjuntos, $dedonde, $accion = 'ver')
 
 function recalculoTotales($productos)
 {
-	// @ Objetivo recalcular los totales y desglose del ticket
+	// @ Objetivo recalcular los totales y desglose de los productos recibidos, igual que en compras:
+	// cada línea sin IVA a céntimos, base por tipo, IVA una vez por tipo y total, la suma del desglose.
 	// @ Parametro:
 	// 	$productos (array) de objetos.
 	$respuesta = array();
@@ -938,32 +947,52 @@ function recalculoTotales($productos)
 	foreach ($productos as $product) {
 		// Si la linea esta eliminada, no se pone.
 		if ($product->estadoLinea === 'Activo') {
-			$bandera = number_format(($product->iva / 100), 2, '.', '');
-			$importe = number_format($product->importe, 2, '.', '');
-			// Ahora calculmos bases por ivas
-			// Ahora calculamos base y iva
-			if (!isset($desglose[$product->iva])) {
-				$desglose[$product->iva]['base'] = $importe;
-				$desglose[$product->iva]['iva'] =  $importe * $bandera;
-			} else {
-				$desglose[$product->iva]['base'] = $desglose[$product->iva]['base'] + ($importe);
-				$desglose[$product->iva]['iva'] = $desglose[$product->iva]['iva'] + ($importe * $bandera);
-			}
-			$desglose[$product->iva]['BaseYiva'] = $desglose[$product->iva]['base'] + $desglose[$product->iva]['iva'];
+			// Primero a 8 decimales: la multiplicación puede dejar un medio céntimo un poco por debajo
+			$importe = round(round((float) $product->importe, 8), 2);
+			$desglose[$product->iva]['base'] = ($desglose[$product->iva]['base'] ?? 0) + $importe;
 		}
 	}
 
-	foreach ($desglose as $tipoIva => $basesYivas) {
-		$desglose[$tipoIva]['base']     = number_format(round($basesYivas['base'], 2), 2, '.', '');
-		$desglose[$tipoIva]['iva']      = number_format(round($basesYivas['iva'], 2), 2, '.', '');
-		$desglose[$tipoIva]['BaseYiva'] = number_format(round($basesYivas['BaseYiva'], 2), 2, '.', '');
-		$subivas += $desglose[$tipoIva]['iva'];
-		$subtotal += $basesYivas['BaseYiva'];
+	foreach ($desglose as $tipoIva => $des) {
+		$base  = round($des['base'], 2);
+		$cuota = round($base * (float) $tipoIva / 100, 2);
+		$desglose[$tipoIva]['base']     = number_format($base, 2, '.', '');
+		$desglose[$tipoIva]['iva']      = number_format($cuota, 2, '.', '');
+		$desglose[$tipoIva]['BaseYiva'] = number_format($base + $cuota, 2, '.', '');
+		$subivas  += $cuota;
+		$subtotal += $base + $cuota;
 	}
 
 	$respuesta['desglose'] = $desglose;
 	$respuesta['subivas'] = number_format($subivas, 2, '.', '');
 	$respuesta['total'] = number_format($subtotal, 2, '.', '');
+	return $respuesta;
+}
+
+function totalesGuardados($total, $ivas, $productos)
+{
+	// @ Objetivo:
+	// Los totales de un documento guardado, tal como se guardaron, sin recalcularlos.
+	// @ Parametros:
+	// 	$total -> El total de su cabecera.
+	// 	$ivas -> (array) Las filas de su tabla de IVA.
+	// 	$productos -> Sus líneas, como en recalculoTotales(): solo se usan si no tiene desglose.
+	// @ Devolvemos: lo mismo que recalculoTotales()
+	if (count($ivas) === 0 || isset($ivas['error'])) {
+		return recalculoTotales($productos);
+	}
+	$respuesta = array('desglose' => array());
+	$subivas = 0;
+	foreach ($ivas as $fila) {
+		$respuesta['desglose'][number_format($fila['iva'], 2, '.', '')] = array(
+			'base'     => $fila['totalbase'],
+			'iva'      => $fila['importeIva'],
+			'BaseYiva' => number_format($fila['totalbase'] + $fila['importeIva'], 2, '.', '')
+		);
+		$subivas += $fila['importeIva'];
+	}
+	$respuesta['subivas'] = number_format($subivas, 2, '.', '');
+	$respuesta['total'] = number_format($total, 2, '.', '');
 	return $respuesta;
 }
 
@@ -1350,7 +1379,7 @@ function productosParaRepetirPedido($lineas, $idCliente, $BDTpv)
 			'nunidades' => $linea['nunidades'],
 			'precioCiva' => number_format($precioCiva, 2, '.', ''),
 			'pvpSiva' => number_format($pvpSiva, 2, '.', ''),
-			'importe' => number_format($pvpSiva * floatval($linea['nunidades']), 2, '.', '')
+			'importe' => number_format(round($pvpSiva * floatval($linea['nunidades']), 8), 2, '.', '')
 		);
 	}
 	return $respuesta;

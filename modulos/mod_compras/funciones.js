@@ -1399,6 +1399,12 @@ function cambiarEstadoVariosAlbaranes(){
     });
 }
 
+function redondearImporte(importe){
+    // @ Objetivo: el importe a céntimos, para pintarlo, con el medio céntimo hacia arriba como en el servidor
+    // @ Devolvemos: (string) con dos decimales
+    return (Math.sign(importe) * Math.round((Math.abs(importe) * 100).toFixed(6)) / 100).toFixed(2);
+}
+
 function recalculoImporte(cantidad, num_item, dedonde=""){
     // @ Objetivo:
     // Recalcular el importe de la fila, si la cantidad cambia.
@@ -1412,7 +1418,7 @@ function recalculoImporte(cantidad, num_item, dedonde=""){
     productos[num_item].nunidades = cantidad;
     productos[num_item].importe =parseFloat(productos[num_item].ultimoCoste)*cantidad;
     var N_fila = '#N'+productos[num_item].nfila;
-    $(N_fila+'_Importe').html(productos[num_item].importe.toFixed(2));
+    $(N_fila+'_Importe').html(redondearImporte(productos[num_item].importe));
 
     var iva= productos[num_item].importe*(productos[num_item].iva/100);
     var importeIva=productos[num_item].importe+ parseFloat(iva);

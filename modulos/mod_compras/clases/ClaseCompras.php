@@ -111,7 +111,8 @@ class ClaseCompras
     public function recalculoTotales($productos, $campo_estado = 'estado')
     {
         // @ Objetivo
-        //  Recalcular los totales y desglose de los productos recibidos
+        //  Recalcular los totales y desglose de los productos recibidos, igual que en ventas:
+        //  cada línea sin IVA a céntimos, base por tipo, IVA una vez por tipo y total, la suma del desglose.
         // @ Parametro:
         // 	$productos (array) de objetos.
         //  $campo_estado -> (string) por compatibilidad de versiones anteriores
@@ -119,7 +120,7 @@ class ClaseCompras
         $desglose = array();
         $subivas = 0;
         $subtotal = 0;
-        // PASO A: acumular bases exactas sin redondear en cada iteración
+        // PASO A: acumular en su tipo cada línea, ya redondeada a céntimos
         foreach ($productos as $product) {
             // Comprobamos que producto es un objeto
             if (gettype($product) !== 'object') {
@@ -132,6 +133,8 @@ class ClaseCompras
                 $importe = isset($product->importe)
                     ? (float)$product->importe
                     : (float)$product->ncant * floatval($product->ultimoCoste);
+                // Primero a 8 decimales: la multiplicación puede dejar un medio céntimo un poco por debajo
+                $importe = round(round($importe, 8), 2);
                 $desglose[$iva]['base_raw'] = ($desglose[$iva]['base_raw'] ?? 0.0) + $importe;
             }
         }
@@ -139,8 +142,8 @@ class ClaseCompras
         // Se acumulan los valores YA redondeados para que base + IVA = TOTAL
         // sea exactamente lo que se muestra en pantalla (enfoque B).
         foreach ($desglose as $tipoIva => &$des) {
-            $base        = $des['base_raw'];
-            $iva_importe = $base * ($tipoIva / 100);
+            $base        = round($des['base_raw'], 2);
+            $iva_importe = round($base * $tipoIva / 100, 2);
             $des['base']     = number_format($base,                2, '.', '');
             $des['iva']      = number_format($iva_importe,         2, '.', '');
             $des['BaseYiva'] = number_format($base + $iva_importe, 2, '.', '');
@@ -151,6 +154,33 @@ class ClaseCompras
         $respuesta['desglose'] = $desglose;
         $respuesta['subivas'] = number_format($subivas, 2, '.', '');
         $respuesta['total']   = number_format($subtotal, 2, '.', '');
+        return $respuesta;
+    }
+
+    public function totalesGuardados($total, $ivas, $productos)
+    {
+        // @ Objetivo
+        //  Los totales de un documento guardado, tal como se guardaron, sin recalcularlos.
+        // @ Parametros:
+        //  $total -> El total de su cabecera.
+        //  $ivas -> (array) Las filas de su tabla de IVA.
+        //  $productos -> Sus líneas, como en recalculoTotales(): solo se usan si no tiene desglose.
+        // @ Devolvemos: lo mismo que recalculoTotales()
+        if (count($ivas) === 0 || isset($ivas['error'])) {
+            return $this->recalculoTotales($productos);
+        }
+        $respuesta = array('desglose' => array());
+        $subivas = 0;
+        foreach ($ivas as $fila) {
+            $respuesta['desglose'][number_format($fila['iva'], 2, '.', '')] = array(
+                'base'     => $fila['totalbase'],
+                'iva'      => $fila['importeIva'],
+                'BaseYiva' => number_format($fila['totalbase'] + $fila['importeIva'], 2, '.', '')
+            );
+            $subivas += $fila['importeIva'];
+        }
+        $respuesta['subivas'] = number_format($subivas, 2, '.', '');
+        $respuesta['total']   = number_format($total, 2, '.', '');
         return $respuesta;
     }
 

@@ -28,7 +28,7 @@ if (isset($datosDocumento['Productos'])) {
     // Obtenemos los datos totales ;
     // convertimos el objeto productos en array
     $p = (object) $productos;
-    $Datostotales = $CAlb->recalculoTotales($p);
+    $Datostotales = $CAlb->totalesGuardados($datosDocumento['total'], $CAlb->IvasAlbaran($id), $p);
     $datosDocumento['Datostotales'] = $Datostotales;
 }
 

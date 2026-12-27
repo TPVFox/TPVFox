@@ -15,16 +15,19 @@ $def_dedonde = array(
     'factura' => array(
         'numero' => 'Numfacpro',
         'texto' => 'Factura',
+        'ivas' => 'IvasFactura',
         'clase' => $CFac,
     ),
     'albaran' => array(
         'numero' => 'Numalbpro',
         'texto' => 'Albaran',
+        'ivas' => 'IvasAlbaran',
         'clase' => $CAlb,
     ),
     'pedido' => array(
         'numero' => 'Numpedpro',
         'texto' => 'Pedido',
+        'ivas' => 'IvasPedidos',
         'clase' => $CPed,
     ),
 );
@@ -38,6 +41,7 @@ foreach ($def_dedonde as $key => $def) {
         // Ahora obtenemos datos y productos con los metodos de la clase de donde venga (factura, albaran, pedido)
         $datos = $clase->$metodoDatos($id);
         $productosAdjuntos = $clase->$metodoProductos($id);
+        $ivas = $clase->{$def['ivas']}($id);
         $numero = $datos[$campo];
         $SuNumero = '';
         if (isset($datos['Su_numero'])) {
@@ -104,7 +108,7 @@ if ($dedonde == "albaran") {
 $date = date_create($datos['Fecha']);
 $datosProveedor = $CProveedores->buscarProveedorId($datos['idProveedor']);
 $productosDEF = modificarArrayProductos($productosAdjuntos);
-$Datostotales = $clase->recalculoTotales($productosDEF);
+$Datostotales = $clase->totalesGuardados($datos['total'], $ivas, $productosDEF);
 $fecha = "";
 if (isset($date)) {
     $fecha = date_format($date, 'd-m-Y');
@@ -172,13 +176,18 @@ foreach ($productosDEF as $producto) {
         if (strlen($producto['ref_prov']) > 0) {
             $refPro = $producto['ref_prov'];
         }
-        $importe = $producto['ncant'] * $producto['costeSiva'];
+        $importe = round($producto['ncant'] * $producto['costeSiva'], 8);
+        // La cantidad, con dos decimales, y el tercero cuando lo hay
+        $cantidad = number_format($producto['ncant'], 3);
+        if (substr($cantidad, -1) === '0') {
+            $cantidad = substr($cantidad, 0, -1);
+        }
 
         $html .= '<tr><td ALIGN="center" WIDTH="5%"><font size="8">' . $producto['nfila'] . '</font></td>'
             . '<td WIDTH="10%"><font size="8"> &nbsp;' . $producto['idArticulo'] . '</font></td>'
             . '<td WIDTH="17%"><font size="8"> &nbsp;' . $refPro . '</font></td>'
             . '<td WIDTH="50%"><font size="8"> &nbsp;' . $producto['cdetalle'] . '</font></td>'
-            . '<td ALIGN="right" WIDTH="7%"><font size="8">' . number_format($producto['ncant'], 2) . '  &nbsp;&nbsp;</font></td>'
+            . '<td ALIGN="right" WIDTH="7%"><font size="8">' . $cantidad . '  &nbsp;&nbsp;</font></td>'
             . '<td ALIGN="right" WIDTH="8%"><font size="8">' . number_format($producto['costeSiva'], 2) . '  &nbsp;&nbsp;</font></td>'
             . '<td ALIGN="right" WIDTH="8%"><font size="8">' . number_format($importe, 2) . '  &nbsp;&nbsp;</font></td>'
             . '<td ALIGN="right" WIDTH="5%"><font size="8">' . number_format($producto['iva'], 0) . '%  &nbsp;&nbsp;</font></td>'

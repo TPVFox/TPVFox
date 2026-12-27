@@ -261,7 +261,12 @@ if (count($errores) == 0) {
         // Obtenemos los datos totales ;
         // convertimos el objeto productos en array
         $p = (object) $productos;
-        $Datostotales = $CFac->recalculoTotales($p);
+        if ($idDocumentoTemporal > 0) {
+            $Datostotales = $CFac->recalculoTotales($p);
+        } else {
+            // Guardado y sin cambios: sus totales son los que se guardaron
+            $Datostotales = $CFac->totalesGuardados($datosDocumento['total'], $CFac->IvasFactura($idDocumento), $p);
+        }
     }
 }
 //  ---------  Control y procesos para guardar el documento. ------------------ //

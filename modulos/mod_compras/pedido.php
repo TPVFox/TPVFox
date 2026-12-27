@@ -184,7 +184,12 @@ if (isset($datosDocumento['Productos'])) {
     // Obtenemos los datos totales ;
     // convertimos el objeto productos en array
     $p = (object) $productos;
-    $Datostotales = $Cpedido->recalculoTotales($p);
+    if ($idDocumentoTemporal > 0) {
+        $Datostotales = $Cpedido->recalculoTotales($p);
+    } else {
+        // Guardado y sin cambios: sus totales son los que se guardaron
+        $Datostotales = $Cpedido->totalesGuardados($datosDocumento['total'], $Cpedido->IvasPedidos($idDocumento), $p);
+    }
 }
 
 //  ---------  Control y procesos para guardar el documento. ------------------ //

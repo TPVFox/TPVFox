@@ -277,7 +277,12 @@ if (count($errores) == 0) {
         // Obtenemos los datos totales ;
         // convertimos el objeto productos en array
         $p = (object) $productos;
-        $Datostotales = $CAlb->recalculoTotales($p);
+        if ($idDocumentoTemporal > 0) {
+            $Datostotales = $CAlb->recalculoTotales($p);
+        } else {
+            // Guardado y sin cambios: sus totales son los que se guardaron
+            $Datostotales = $CAlb->totalesGuardados($datosDocumento['total'], $CAlb->IvasAlbaran($idDocumento), $p);
+        }
     }
 }
 //  ---------  Control y procesos para guardar el documento. ------------------ //

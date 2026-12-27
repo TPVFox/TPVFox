@@ -938,6 +938,12 @@ function mostrarFila() {
   ponerFocus(ObtenerFocusDefectoEntradaLinea());
 }
 
+function redondearImporte(importe) {
+  // @ Objetivo: el importe a céntimos, para pintarlo, con el medio céntimo hacia arriba como en el servidor
+  // @ Devolvemos: (string) con dos decimales
+  return (Math.sign(importe) * Math.round((Math.abs(importe) * 100).toFixed(6)) / 100).toFixed(2);
+}
+
 function recalculoImporte(cantidad, num_item, dedonde = "") {
   // @ Objetivo:
   // Recalcular el importe de la fila, si la cantidad cambia.
@@ -954,9 +960,9 @@ function recalculoImporte(cantidad, num_item, dedonde = "") {
   productos[num_item].ncant = cantidad;
   var importe = cantidad * productos[num_item].pvpSiva;
   var id = "#N" + productos[num_item].nfila + "_Importe";
-  importe = importe.toFixed(2);
+  // Se graba sin redondear: lo redondea el servidor
   productos[num_item].importe = importe;
-  $(id).html(importe);
+  $(id).html(redondearImporte(importe));
   addTemporal(dedonde);
 }
 
