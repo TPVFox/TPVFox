@@ -112,3 +112,26 @@ function prepararVersionBase($estado)
 
     return $respuesta;
 }
+
+function prepararFichaCopia($instalada, $ficheros, $estado)
+{
+    // @ Objetivo:
+    // Reunir la versión de TPVFox y los parches de la base para la ficha de la copia.
+    // @ Parametros:
+    // $instalada -> (array) Lo que devuelve ClaseVersionTPVFox::leerInstalada().
+    // $ficheros -> (array) Lo que devuelve ClaseParchesBase::leerFicheros().
+    // $estado -> (array) Lo que devuelve ClaseParchesBase::leerEstado(), o null.
+    // @ Devolvemos:
+    // Array con version, commitsPosteriores, rama, commit y parches (los terminados). Lo que no se conoce, null.
+    $respuesta = array();
+    foreach (array('version', 'commitsPosteriores', 'rama', 'commit') as $dato) {
+        $respuesta[$dato] = $instalada['datos'][$dato];
+    }
+    $respuesta['parches'] = null;
+    if ($estado !== null) {
+        $aplicados = array_merge(array_diff($ficheros, $estado['faltan']), $estado['desconocidos']);
+        $respuesta['parches'] = array_values(array_diff($aplicados, $estado['sinTerminar']));
+    }
+
+    return $respuesta;
+}

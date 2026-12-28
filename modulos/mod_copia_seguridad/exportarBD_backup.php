@@ -1,72 +1,42 @@
-<!DOCTYPE html>
-<html>
+<?php
+// @ Objetivo:
+// Hacer la copia de seguridad de la base y descargarla. Si no se puede, sale la pantalla de copias con el aviso.
+include_once './../../inicial.php';
+require_once $URLCom . '/clases/exigirSesion.php';
+include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseVersionTPVFox.php';
+include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseParchesBase.php';
+include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseCopiaBase.php';
+include_once $URLCom . '/modulos/mod_copia_seguridad/funciones.php';
 
-<head>
-	<?php
-	include './../../head.php';
-	//~ include './funciones.php';
-	include("./../../controllers/Controladores.php");
+if (!sesionCorrecta() || $ClasePermisos->getAccion('nuevaCopia', array('modulo' => 'mod_copia_seguridad', 'vista' => 'CopiaSeguridad.php')) != 1) {
+	header('Location: ' . $HostNombre . '/index.php');
+	exit;
+}
+// Con la sesión abierta, el TPV de otra pestaña esperaría a que termine la copia
+session_write_close();
+set_time_limit(900);
+// La conexión del programa no se usa mientras se copia, y MySQL la cerraría
+$BDTpv->query('SET SESSION wait_timeout = 900');
 
+$CVersion = new ClaseVersionTPVFox($URLCom);
+$CParches = new ClaseParchesBase();
+$carpeta = $URLCom . '/BD/Update/';
+$ficha = prepararFichaCopia($CVersion->leerInstalada(), $CParches->leerFicheros($carpeta), $CParches->leerEstado($carpeta));
+$Conexion = new ClaseConexion();
+$CCopia = new ClaseCopiaBase($Conexion->getConexion());
+$copia = $CCopia->hacer($ficha);
 
-	//~ echo '<pre>';
-	//~ print_r($tickets);
-	//~ echo '</pre>';
-
-
-	?>
-
-	<script>
-		// Declaramos variables globales
-		var checkID = [];
-	</script>
-	<script src="<?php echo $HostNombre; ?>/modulos/mod_copia_seguridad/funciones.js"></script>
-	<script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
-
-
-</head>
-
-<body>
-	<?php
-	//~ include './../../header.php';
-	include_once $URLCom . '/modulos/mod_menu/menu.php';
-	include './ClaseBackup.php';
-	define("DB_USER", $usuarioMysql);
-	define("DB_PASSWORD", $passwordMysql);
-	define("DB_NAME", $nombrebdMysql);
-	define("DB_HOST", 'localhost');
-	//para identificar copia Parcial o Completa y modificar nombre de la copia backup
-	//seria.. BACKUP_DIR y TABLES , como tabla_parcial y tabla_completa con su nombre de copia correspondiente
-
-	define("BACKUP_DIR", '../../../datos/backup/backup-archivos'); // Comenta esta línea para usar el mismo directorio de scripts ('.')
-	//~ define("TABLES", '*'); // copia de seguridad completa
-	define("TABLES", 'indices,usuarios,tiendas,ticketslinea,ticketst,ticketstIva,ticketstemporales,cierres,cierres_ivas,cierres_usuariosFormasPago,cierres_usuarios_tickets'); // Copia de seguridad parcial
-	define("CHARSET", 'utf8');
-	define("GZIP_BACKUP_FILE", false);  // Establecer en falso si quieres archivos de copia de seguridad de SQL simple (no gzip)
-
-	/**
-	 * La clase Backup_Database
-	 */
-	/**
-	 * Crea una instancia de Backup_Database y realiza una copia de seguridad
-	 */
-	// Reportar todos los errores
-	error_reporting(E_ALL);
-	//Establecer el tiempo máximo de ejecución del script
-	set_time_limit(900); // 15 minutes
-	if (php_sapi_name() != "cli") {
-		echo '<div style="font-family: monospace;">';
+if ($copia['ok']) {
+	while (ob_get_level() > 0) {
+		ob_end_clean();
 	}
-	$backupDatabase = new Backup_Database(DB_HOST, DB_USER, DB_PASSWORD, DB_NAME);
-
-	$result = $backupDatabase->backupTables(TABLES, BACKUP_DIR) ? 'OK' : 'KO';
-	$backupDatabase->obfPrint('Backup result: ' . $result, 1);
-	if (php_sapi_name() != "cli") {
-		echo '</div>';
-	}
-	//php_sapi_name() --> Devuelve el tipo de interfaz que hay entre PHP y el servidor. como cadena de texto en minusculas
-	//https://github.com/daniloaz/myphp-backup/blob/master/myphp-backup.php
-	?>
-
-</body>
-
-</html>
+	header('Content-Type: application/sql');
+	header('Content-Disposition: attachment; filename="' . $copia['nombre'] . '"');
+	header('Content-Length: ' . $copia['bytes']);
+	header('Cache-Control: no-store');
+	rewind($copia['fichero']);
+	fpassthru($copia['fichero']);
+} else {
+	$avisoCopia = $CParches->montarAdvertencia('danger', htmlspecialchars($copia['motivo'], ENT_QUOTES), 'OK');
+	include $URLCom . '/modulos/mod_copia_seguridad/CopiaSeguridad.php';
+}

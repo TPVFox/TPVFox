@@ -13,6 +13,11 @@
 	$versionInstalada = prepararVersionInstalada($CVersion->leerInstalada());
 	$CParches = new ClaseParchesBase();
 	$versionBase = prepararVersionBase($CParches->leerEstado($URLCom . '/BD/Update/'));
+	$permisoCopia = $ClasePermisos->getAccion('nuevaCopia', array('modulo' => 'mod_copia_seguridad', 'vista' => 'CopiaSeguridad.php'));
+	// Lo trae exportarBD_backup.php cuando no se ha podido hacer la copia
+	if (!isset($avisoCopia)) {
+		$avisoCopia = '';
+	}
 
 
 	//~ echo '<pre>';
@@ -53,7 +58,9 @@
 				<div data-offset-top="505">
 					<h5> Opciones de copias de seguridad</h5>
 					<ul class="nav nav-pills nav-stacked">
-						<li><a href="./exportarBD_backup.php" ;>Hacer Copia Seguridad</a></li>
+						<?php if ($permisoCopia == 1) { ?>
+							<li><a href="./exportarBD_backup.php" ;>Hacer Copia Seguridad</a></li>
+						<?php } ?>
 						<li><a href="#section2" onclick="metodoClick('restaurar');" ;>Restaurar</a></li>
 					</ul>
 				</div>
@@ -66,6 +73,7 @@
 						echo $mensaje;
 						?>
 					</div>
+					<?php echo $avisoCopia; ?>
 					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_version.php'; ?>
 					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_versionBase.php'; ?>
 				</div>
