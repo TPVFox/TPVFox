@@ -5,6 +5,11 @@
 	<?php
 	include './../../head.php';
 	include("./../../controllers/Controladores.php");
+	include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseVersionTPVFox.php';
+	include_once $URLCom . '/modulos/mod_copia_seguridad/funciones.php';
+
+	$CVersion = new ClaseVersionTPVFox($URLCom);
+	$versionInstalada = prepararVersionInstalada($CVersion->leerInstalada());
 
 
 	//~ echo '<pre>';
@@ -58,6 +63,7 @@
 						echo $mensaje;
 						?>
 					</div>
+					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_version.php'; ?>
 				</div>
 			</div>
 		</div>
