@@ -712,7 +712,14 @@ function datosDeLaRecetaAplicacion(receta, datos) {
     + " · Merma, que queda en sus existencias: " + cantidadLegibleAplicacion(receta.escandallo.merma) + " " + receta.unidad);
   var deDonde = ", el de la ficha del producto";
   if (derivado !== null && derivado.aplicado > derivado.generado) {
-    deDonde = ", la media entre lo generado, a su coste del escandallo, y lo de más, al de la ficha del producto";
+    var deLoDeMas = "de la ficha del producto";
+    if (derivado.origenDelCoste === "despieces") {
+      deLoDeMas = "que le dieron los despieces guardados del periodo";
+    }
+    deDonde = ", el " + deLoDeMas;
+    if (derivado.generado > 0) {
+      deDonde = ", la media entre lo generado, a su coste del escandallo, y lo de más, al " + deLoDeMas;
+    }
   } else if (derivado !== null) {
     deDonde = ", el que le da el escandallo del que sale";
   }

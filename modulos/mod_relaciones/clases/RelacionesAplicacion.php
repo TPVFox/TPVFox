@@ -59,9 +59,11 @@ class RelacionesAplicacion extends RelacionesModelo
         if (isset($peticion['cantidades'])) {
             $cantidades = $peticion['cantidades'];
         }
-        $validar = isset($peticion['validar']) && $peticion['validar'] === '1' && $cita === '';
+        $pideValidar = isset($peticion['validar']) && $peticion['validar'] === '1';
+        $validar = $pideValidar && $cita === '';
         // Los despieces guardados del periodo, y si con ellos ya no queda nada del producto de partida.
         $guardados = array('despieces' => array(), 'sinRepartir' => array(), 'delProducto' => false, 'aMano' => false);
+        $costesDeLoGuardado = array();
         $agotado = false;
         $restoAMano = false;
         $recetas = array();
@@ -155,12 +157,16 @@ class RelacionesAplicacion extends RelacionesModelo
                 $respuesta['datos']['mermaAnterior'] = $lectura['datos']['mermaAnterior'];
                 $respuesta['datos']['enTemporales'] = $lectura['datos']['enTemporales'];
                 $respuesta['datos']['disponible'] = $lectura['datos']['disponible'];
-                if ($validar) {
+                if ($pideValidar) {
                     $leidos = $this->despiecesDelPeriodo((int) $peticion['idProveedor'], $entrada['idArticulo'], $version['numRelacion'], $periodo, $traspaso);
                     if (isset($leidos['error'])) {
                         $respuesta['avisos'][] = $leidos['error'];
                         return $respuesta;
                     }
+                    // También al preparar cada entrada: el mismo coste que se enseñó al calcular.
+                    $costesDeLoGuardado = $this->costesDeLasPiezas($leidos['datos']['despieces']);
+                }
+                if ($validar) {
                     $guardados = $leidos['datos'];
                     $agotado = $leidos['datos']['delProducto'] && $lectura['datos']['disponible'] <= self::RESTO_DE_REDONDEO;
                     $restoAMano = $leidos['datos']['aMano'] && !$agotado;
@@ -303,7 +309,7 @@ class RelacionesAplicacion extends RelacionesModelo
             $derivados = array();
             foreach ($arbol['derivados'] as $grupo) {
                 if (!isset($calculadas['error'])) {
-                    $delDerivado = $this->recetasDelDerivado($grupo, $hermanas, $calculadas['datos'], $periodo, $traspaso, $consultaDeExistencias);
+                    $delDerivado = $this->recetasDelDerivado($grupo, $hermanas, $calculadas['datos'], $costesDeLoGuardado, $periodo, $traspaso, $consultaDeExistencias);
                     if (isset($delDerivado['error'])) {
                         $calculadas = $delDerivado;
                     } else {
@@ -453,7 +459,7 @@ class RelacionesAplicacion extends RelacionesModelo
         //      entrada, cantidad (la que entró en la receta), despiezado, aMano y piezas—; sinRepartir, los
         //      números de los albaranes con varios a mano; delProducto, si alguno saca el producto de
         //      partida; y aMano, si alguno de esos se hizo a mano; o ['error'].
-        $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.idArticulo, a.articulo_name, l.cdetalle, l.nunidades FROM albprolinea l'
+        $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.idArticulo, a.articulo_name, l.cdetalle, l.nunidades, l.costeSiva FROM albprolinea l'
             . ' JOIN albprot c ON c.id = l.idalbpro'
             . ' JOIN articulos a ON a.idArticulo = l.idArticulo'
             . " WHERE c.idProveedor = ? AND l.estadoLinea = 'Activo' AND l.nunidades <> 0"
@@ -490,7 +496,8 @@ class RelacionesAplicacion extends RelacionesModelo
                 'idEntrada' => (int) $primera['idArticulo'], 'entrada' => $primera['articulo_name'], 'cantidad' => 0.0,
                 'despiezado' => -$this->sumaDeUnidades($grupo['salen']), 'aMano' => $grupo['etiqueta'] === '', 'piezas' => array());
             foreach ($grupo['piezas'] as $linea) {
-                $despiece['piezas'][] = array('idArticulo' => (int) $linea['idArticulo'], 'articulo' => $linea['articulo_name'], 'cantidad' => (float) $linea['nunidades']);
+                $despiece['piezas'][] = array('idArticulo' => (int) $linea['idArticulo'], 'articulo' => $linea['articulo_name'], 'cantidad' => (float) $linea['nunidades'],
+                    'coste' => (float) $linea['costeSiva']);
             }
             $lectura = $this->lecturaDeLaLinea($despiece['idEntrada'], (string) $primera['cdetalle']);
             if (isset($lectura['error'])) {
@@ -546,6 +553,35 @@ class RelacionesAplicacion extends RelacionesModelo
         $respuesta['sinRepartir'] = array_values($respuesta['sinRepartir']);
 
         return $this->conSuReceta($respuesta, $numRelacion);
+    }
+
+    private function costesDeLasPiezas($despieces)
+    {
+        // @ Objetivo
+        // El coste que unos despieces guardados dieron a cada pieza: la media por sus unidades. Una línea
+        // a 0 € no cuenta: es como no tener coste.
+        // @ Devolvemos
+        //      (array) el coste por unidad, a cuatro decimales, por idArticulo; sin las que no lo tienen.
+        $unidades = array();
+        $valor = array();
+        foreach ($despieces as $despiece) {
+            foreach ($despiece['piezas'] as $pieza) {
+                if ($pieza['coste'] > 0) {
+                    if (!isset($unidades[$pieza['idArticulo']])) {
+                        $unidades[$pieza['idArticulo']] = 0.0;
+                        $valor[$pieza['idArticulo']] = 0.0;
+                    }
+                    $unidades[$pieza['idArticulo']] += $pieza['cantidad'];
+                    $valor[$pieza['idArticulo']] += $pieza['cantidad'] * $pieza['coste'];
+                }
+            }
+        }
+        $costes = array();
+        foreach ($unidades as $idArticulo => $suma) {
+            $costes[$idArticulo] = round($valor[$idArticulo] / $suma, 4);
+        }
+
+        return $costes;
     }
 
     private function conSuReceta($guardados, $numRelacion)
@@ -2896,16 +2932,19 @@ class RelacionesAplicacion extends RelacionesModelo
         return false;
     }
 
-    private function recetasDelDerivado($grupo, $anadidas, $calculadas, $periodo, $traspaso, $consultaDeExistencias)
+    private function recetasDelDerivado($grupo, $anadidas, $calculadas, $costesDeLoGuardado, $periodo, $traspaso, $consultaDeExistencias)
     {
         // @ Objetivo
         // Las recetas de un derivado, calculadas: lo generado de él en las recetas ya calculadas, a
         // la media de sus costes; lo disponible, lo generado más lo del periodo; el reparto entre sus
         // recetas y su coste de partida.
+        // @ Parametros
+        //      $costesDeLoGuardado -> los de costesDeLasPiezas(): el coste de lo que entra por encima de
+        //                   lo generado; el de la ficha, si el derivado no está.
         // @ Devolvemos
         //      ['datos'] con recetas —las del derivado, calculadas— y derivado —idArticulo, articulo,
-        //      unidad, generado, delPeriodo, disponible, aplicado, costeDelEscandallo y
-        //      costeDePartida—, y ['avisos']; o ['error'].
+        //      unidad, generado, delPeriodo, disponible, aplicado, costeDelEscandallo, costeDePartida y
+        //      origenDelCoste: escandallo, despieces o ficha—, y ['avisos']; o ['error'].
         $idDerivado = $grupo['idArticulo'];
         $primera = $anadidas[$grupo['posiciones'][0]];
         $derivado = array('articulo' => $primera['entrada'], 'unidad' => $primera['unidad']);
@@ -2962,15 +3001,22 @@ class RelacionesAplicacion extends RelacionesModelo
         if ($generado > 0) {
             $costeDelEscandallo = $valor / $generado;
         }
-        $costeProveedor = null;
+        $costeDeLoDeMas = null;
+        $origenDelCoste = 'escandallo';
         if ($aplicado > $generado + 0.0000001) {
-            $coste = $this->costeDePartida($idDerivado);
-            if (isset($coste['error'])) {
-                return $coste;
+            if (isset($costesDeLoGuardado[$idDerivado])) {
+                $costeDeLoDeMas = $costesDeLoGuardado[$idDerivado];
+                $origenDelCoste = 'despieces';
+            } else {
+                $coste = $this->costeDePartida($idDerivado);
+                if (isset($coste['error'])) {
+                    return $coste;
+                }
+                $costeDeLoDeMas = $coste['datos']['coste'];
+                $origenDelCoste = 'ficha';
             }
-            $costeProveedor = $coste['datos']['coste'];
         }
-        $costeDePartida = $this->costeDelDerivado($generado, $costeDelEscandallo, $aplicado, $costeProveedor);
+        $costeDePartida = $this->costeDelDerivado($generado, $costeDelEscandallo, $aplicado, $costeDeLoDeMas);
         $recetas = array();
         foreach ($grupo['posiciones'] as $orden => $posicion) {
             $receta = $anadidas[$posicion];
@@ -2985,7 +3031,7 @@ class RelacionesAplicacion extends RelacionesModelo
 
         return array('datos' => array('recetas' => $calculo['datos'], 'derivado' => array('idArticulo' => $idDerivado, 'articulo' => $derivado['articulo'],
             'unidad' => $derivado['unidad'], 'generado' => $generado, 'delPeriodo' => round($delPeriodo, 3), 'disponible' => $disponible, 'aplicado' => $aplicado,
-            'costeDelEscandallo' => round($costeDelEscandallo, 4), 'costeDePartida' => $costeDePartida)), 'avisos' => $calculo['avisos']);
+            'costeDelEscandallo' => round($costeDelEscandallo, 4), 'costeDePartida' => $costeDePartida, 'origenDelCoste' => $origenDelCoste)), 'avisos' => $calculo['avisos']);
     }
 
     private function entradasConSuParte($idArticulo, $periodo, $traspaso, $cantidad, $unidad)
