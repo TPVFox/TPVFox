@@ -93,6 +93,9 @@
             <xs:enumeration value="21.00"/>
             <xs:enumeration value="10.00"/>
             <xs:enumeration value="4.00"/>
+            <xs:enumeration value="0.00"/>
+            <xs:enumeration value="2.00"/>
+            <xs:enumeration value="5.00"/>
         </xs:restriction>
     </xs:simpleType>
 </xs:schema>

@@ -30,17 +30,14 @@ try {
     $albaran = $albaranXML->simpleXMLToArrayCambioAno($xml);
 
     $albaran['idUsuario'] = $_SESSION['usuarioTpv']['id'];
+    $albaran['idTienda'] = $_SESSION['tiendaTpv']['idTienda'];
 
     global $BDTpv;
     include_once $URLCom . '/modulos/mod_compras/clases/albaranesCompras.php';
 
     $AlbaranesCompras = new AlbaranesCompras($BDTpv);
-    // Comprobar si el provedor ya tiene un albaran con SuNumero igual
-    if ($AlbaranesCompras->ExisteSuNumeroProveedor($albaran['suNumero'], $albaran['idProveedor'])) {
-        throw new Exception('Ya existe un albarán de apertura con el mismo número para este proveedor.');
-    }else {
-        $AlbaranesCompras->AddAlbaranGuardado($albaran, 0);
-    }
+    // Entra entero o no entra: si algo falla, lanza el motivo
+    $AlbaranesCompras->importarApertura($albaran);
 
     // El fichero subido ya no hace falta
     if ($ficheroSubido !== '' && is_file($ficheroSubido)) {
