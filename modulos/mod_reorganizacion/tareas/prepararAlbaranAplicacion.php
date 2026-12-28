@@ -34,8 +34,9 @@ if ($ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion'
         'hermanas' => array(),
         'porEntradas' => '',
         'cantidades' => '',
+        'validar' => '',
     );
-    foreach (array('idProveedor', 'numRelacion', 'tipoPeriodo', 'periodo', 'version', 'idProveedorTraspaso', 'ajustePeso', 'ajusteValor', 'cantidad', 'porEntradas') as $campo) {
+    foreach (array('idProveedor', 'numRelacion', 'tipoPeriodo', 'periodo', 'version', 'idProveedorTraspaso', 'ajustePeso', 'ajusteValor', 'cantidad', 'porEntradas', 'validar') as $campo) {
         if (isset($_POST[$campo])) {
             $peticion[$campo] = (string) $_POST[$campo];
         }

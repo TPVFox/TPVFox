@@ -71,6 +71,7 @@ function peticionDeAplicacion(pulsado) {
     cantidad: cantidadEscritaAplicacion,
     porEntradas: $("#porEntradasAplicacion").is(":checked") ? "1" : "",
     hermanas: JSON.stringify(hermanasParaLaPeticion()),
+    validar: "1",
     destino: $("#destinoAplicacion").val(),
   };
 }
@@ -467,10 +468,40 @@ function pintarTomasAplicacion() {
   });
 }
 
+function anadirLasDelPeriodoAplicacion(datos) {
+  // De un periodo ya aplicado, las recetas que ha puesto el cálculo pasan al reparto, para cubrir lo vendido.
+  var hayNuevas = false;
+  $.each(datos.recetas || [], function (indice, receta) {
+    $.each(hermanasOfrecidas, function (posicion, ofrecida) {
+      if (String(ofrecida.numRelacion) === String(receta.numRelacion) && buscarHermanaAplicacion(receta.numRelacion) === null) {
+        ponerHermanaAplicacion(ofrecida);
+        var puesta = buscarHermanaAplicacion(receta.numRelacion);
+        puesta.toma = "vendido";
+        puesta.delPeriodo = true;
+        hayNuevas = true;
+      }
+    });
+  });
+  if (hayNuevas) {
+    console.log("Aplicar relación: recetas de lo ya aplicado", datos.recetas);
+    pintarArbolAplicacion();
+    pintarHermanasAplicacion();
+  }
+}
+
 function olvidarCantidadesAplicacion() {
-  // Las cantidades escritas valen para el resultado en que se escribieron: cada receta vuelve a su forma de partida.
+  // Las cantidades escritas valen para el resultado en que se escribieron: cada receta vuelve a su forma de partida,
+  // y las que salieron de lo ya aplicado en un periodo se quitan.
   cantidadEscritaAplicacion = "";
   tomaElegidaAplicacion = "disponible";
+  var cuantas = hermanasDelArbol.length;
+  hermanasDelArbol = $.grep(hermanasDelArbol, function (hermana) {
+    return hermana.delPeriodo !== true;
+  });
+  if (hermanasDelArbol.length !== cuantas) {
+    pintarArbolAplicacion();
+    pintarHermanasAplicacion();
+  }
   $.each(hermanasDelArbol, function (indice, hermana) {
     hermana.cantidad = "";
     hermana.toma = tomaDePartidaAplicacion(hermana.origen);
@@ -504,8 +535,8 @@ function hermanasParaLaPeticion() {
 function pintarRecetasDelArbol(datos) {
   // En el reparto, el campo de la cantidad de cada receta, con lo que entra —si el cálculo no llegó a
   // las recetas, con lo escrito—; en la raíz, lo disponible y lo que queda sin aplicar, y en el producto
-  // de cada derivado, lo suyo. Sin nada disponible no hay nada que repartir.
-  if (recetaElegidaAplicacion === null || !(datos.disponible > 0)) {
+  // de cada derivado, lo suyo. Sin nada disponible ni recetas calculadas no hay nada que repartir.
+  if (recetaElegidaAplicacion === null || (!(datos.disponible > 0) && !datos.recetas)) {
     return;
   }
   var unidad = unidadDeLaEntradaAplicacion(datos);
@@ -546,9 +577,8 @@ function pintarRecetasDelArbol(datos) {
 }
 
 function pintarEscandallosDeLasRecetas(datos) {
-  // En la zona de los escandallos, después del de la elegida, el de cada receta que entra, en el orden
-  // del reparto: su título, sus datos de la operación, su ajuste si tiene dos piezas o más, y sus
-  // piezas con sus precios escritos. Una receta a la que le falta un precio de mercado sale igual,
+  // Después del panel de la elegida, el de cada receta que entra, en el orden del reparto: sus datos de
+  // la operación, su ajuste si tiene dos piezas o más, y sus piezas con sus precios escritos. Una receta a la que le falta un precio de mercado sale igual,
   // con sus piezas y el precio que falta vacío, para escribirlo.
   var zona = $("#escandallosDeLasRecetas");
   zona.empty();
@@ -566,8 +596,12 @@ function pintarEscandallosDeLasRecetas(datos) {
       return;
     }
     var suyo = $("<div>").addClass("escandalloReceta").attr("data-num", receta.numRelacion).appendTo(zona);
-    $("<h4>").css("font-weight", "bold").text("Escandallo de " + receta.nombre).appendTo(suyo);
-    var suyos = $("<div>").css("padding-left", "20px").appendTo(suyo);
+    if (faltaUnPrecioAplicacion(receta.escandallo.piezas)) {
+      hermana.ajustesAbiertos = true;
+    }
+    var panel = panelDeAjustesAplicacion(hermana).appendTo(suyo);
+    var cuerpoDelPanel = panel.find(".panel-body");
+    var suyos = $("<div>").appendTo(cuerpoDelPanel);
     $("<h5>").text("Datos de la operación").appendTo(suyos);
     var lineas = ["Falta el precio de mercado de alguna de sus piezas: escríbelo en su línea y pulsa «Calcular»."];
     if (!receta.sinPrecio) {
@@ -576,11 +610,6 @@ function pintarEscandallosDeLasRecetas(datos) {
     $.each(lineas, function (indice, linea) {
       $("<p>").css("margin", "0").text(linea).appendTo(suyos);
     });
-    if (faltaUnPrecioAplicacion(receta.escandallo.piezas)) {
-      hermana.ajustesAbiertos = true;
-    }
-    var panel = panelDeAjustesAplicacion(hermana).appendTo(suyo);
-    var cuerpoDelPanel = panel.find(".panel-body");
     if (receta.escandallo.piezas.length > 1) {
       var ajuste = $("<div>").addClass("form-group").appendTo(cuerpoDelPanel);
       $("<h5>").text("Peso y valor").appendTo(ajuste);
@@ -619,7 +648,7 @@ function pintarEscandallosDeLasRecetas(datos) {
 }
 
 function panelDeAjustesAplicacion(hermana) {
-  // El panel del ajuste y los precios de una receta añadida, como el de la elegida: cerrado, salvo que se haya
+  // El panel de los datos, el ajuste y los precios de una receta añadida, como el de la elegida: cerrado, salvo que se haya
   // abierto antes o le falte un precio.
   var id = "ajustesDeLaReceta" + hermana.numRelacion;
   var panel = $("<div>").addClass("panel panel-default");
@@ -632,6 +661,7 @@ function panelDeAjustesAplicacion(hermana) {
     })
     .appendTo(titulo);
   titulo.append(document.createTextNode(" "));
+  $("<span>").text("· " + hermana.nombre + " ").appendTo(titulo);
   $("<span>").addClass("ajustesCambiados").text("(cambiados)").appendTo(titulo);
   return panel.append(zona);
 }
@@ -831,6 +861,14 @@ function cambiarDatoAplicacion(campo) {
   limpiarResultadoAplicacion();
 }
 
+function marcarOpcionesCambiadasAplicacion() {
+  // El título de «Más opciones» dice si alguna no es la de partida, aunque el panel esté cerrado.
+  var destino = $("#destinoAplicacion").val();
+  var cambiadas = $("#tipoPeriodoAplicacion").val() !== "mes" || $("#versionAplicacion").val() !== "periodo"
+    || $("#porEntradasAplicacion").is(":checked") || (destino !== undefined && destino !== "nuevo");
+  $("#panelOpcionesAplicacion .opcionesCambiadas").toggle(cambiadas);
+}
+
 function limpiarResultadoAplicacion() {
   $("#arbolAplicacion .resultadoHermana").empty();
   $("#arbolAplicacion .resultadoPrincipal").empty();
@@ -847,7 +885,9 @@ function limpiarResultadoAplicacion() {
   $("#escandalloAplicacion tbody").empty();
   $("#escandalloAplicacion").hide();
   $("#escandallosDeLasRecetas").empty();
-  $("#btnPrepararAplicacion").prop("disabled", true);
+  $("#tablaResultadoAplicacion").hide().find("tbody").empty();
+  $("#btnPrepararAplicacion").prop("disabled", true).find(".texto").text("Preparar albarán");
+  marcarOpcionesCambiadasAplicacion();
 }
 
 function calcularAplicacion() {
@@ -858,7 +898,9 @@ function calcularAplicacion() {
     console.log("Aplicar relación: respuesta del cálculo", obj);
     pintarAvisosAplicacion(obj.avisos);
     pintarDatosAplicacion(obj.datos);
+    anadirLasDelPeriodoAplicacion(obj.datos);
     pintarRecetasDelArbol(obj.datos);
+    pintarResultadoAplicacion(obj);
     if (obj.ok) {
       pintarAjusteDeLaRecetaAplicacion(obj.datos.recetas[0].ajustePeso);
       if (obj.datos.escandallo) {
@@ -867,10 +909,36 @@ function calcularAplicacion() {
       pintarEscandallosDeLasRecetas(obj.datos);
       pintarDestinosAplicacion(obj.datos.destinos);
       pintarEntradasAplicacion(obj.datos);
+      if (obj.datos.recetas[0].cantidad === 0) {
+        $("#btnPrepararAplicacion .texto").text("Aplicar lo que falta");
+      }
       $("#btnPrepararAplicacion").prop("disabled", false);
     } else if (obj.datos.sinPrecio) {
       pintarEscandallosSinPrecioAplicacion(obj.datos);
     }
+  });
+}
+
+function pintarResultadoAplicacion(obj) {
+  // Una fila por pieza, con lo que salió, lo que hizo falta y lo que queda, en rojo si falta más que un redondeo. Solo se mira:
+  // los datos se cambian arriba. Si no se pudo calcular, sale lo ya aplicado; sin nada aplicado, no hay tabla.
+  var validacion = obj.datos.validacion;
+  if (!validacion || (!obj.datos.recetas && validacion.despieces.length === 0)) {
+    return;
+  }
+  var cuerpo = $("#tablaResultadoAplicacion").show().find("tbody");
+  cuerpo.empty();
+  $.each(validacion.filas, function (indice, fila) {
+    var queda = $("<td>").text(cantidadLegibleAplicacion(fila.queda) + " " + fila.unidad).toggleClass("text-danger", fila.queda < -0.01);
+    if (fila.yaHabia !== 0) {
+      $("<small>").addClass("text-muted").text(" (ya había " + cantidadLegibleAplicacion(fila.yaHabia) + ")").appendTo(queda);
+    }
+    $("<tr>")
+      .append($("<td>").text(fila.articulo))
+      .append($("<td>").text(cantidadLegibleAplicacion(fila.salio) + " " + fila.unidad))
+      .append($("<td>").text(cantidadLegibleAplicacion(fila.hizoFalta) + " " + fila.unidad))
+      .append(queda)
+      .appendTo(cuerpo);
   });
 }
 
@@ -880,7 +948,7 @@ function pintarEscandallosSinPrecioAplicacion(datos) {
   console.log("Aplicar relación: faltan precios de mercado", datos.sinPrecio);
   var deLaElegida = recetaElegidaAplicacion !== null ? datos.sinPrecio[recetaElegidaAplicacion.numRelacion] : undefined;
   if (deLaElegida) {
-    $("#tituloEscandalloAplicacion").text("Escandallo de " + deLaElegida.nombre);
+    $("#tituloEscandalloAplicacion").text("· " + deLaElegida.nombre);
     pintarEscandalloAplicacion({ escandallo: { piezas: deLaElegida.piezas } });
   }
   pintarEscandallosDeLasRecetas(datos);
@@ -906,7 +974,8 @@ function prepararAlbaranAplicacion() {
 }
 
 function pintarAvisosAplicacion(avisos) {
-  // Cada aviso con el color de su gravedad; el texto, como texto.
+  // Cada aviso con el color de su gravedad; el texto, como texto. El que trae un resumen enseña esa frase, y
+  // el mensaje entero al pulsar «Ver más».
   var gravedades = ["success", "info", "warning", "danger"];
   $("#avisosAplicacion").empty();
   $.each(avisos, function (indice, aviso) {
@@ -914,12 +983,24 @@ function pintarAvisosAplicacion(avisos) {
     if (gravedades.indexOf(aviso.tipo) !== -1) {
       tipo = aviso.tipo;
     }
-    $("<div>").addClass("alert alert-" + tipo).text(aviso.mensaje).appendTo("#avisosAplicacion");
+    var caja = $("<div>").addClass("alert alert-" + tipo).appendTo("#avisosAplicacion");
+    if (aviso.resumen) {
+      var detalle = $("<div>").addClass("detalleDelAviso").text(aviso.mensaje).hide();
+      caja.text(aviso.resumen + " ");
+      $("<button>").attr("type", "button").addClass("btn btn-default btn-xs").text("Ver más")
+        .on("click", function () {
+          detalle.toggle();
+        })
+        .appendTo(caja);
+      caja.append(detalle);
+    } else {
+      caja.text(aviso.mensaje);
+    }
   });
 }
 
 function pintarDatosAplicacion(datos) {
-  // Los datos de la operación de la receta elegida, en su escandallo, hasta donde se calcularon: fecha,
+  // Los datos de la operación de la receta elegida, en su panel, hasta donde se calcularon: fecha,
   // versión, los movimientos, lo disponible, lo que entra en la receta, el mínimo para cubrir las
   // salidas de sus piezas, lo despiezado y la merma, y el coste. Solo informan: la cantidad se cambia
   // en el reparto.
@@ -967,7 +1048,8 @@ function pintarDatosAplicacion(datos) {
   }
   $("#datosAplicacion").empty();
   if (lineas.length > 0) {
-    $("#tituloEscandalloAplicacion").text("Escandallo de " + (recetaElegidaAplicacion !== null ? recetaElegidaAplicacion.nombre : "la receta"));
+    $("#panelAjustesAplicacion").show();
+    $("#tituloEscandalloAplicacion").text("· " + (recetaElegidaAplicacion !== null ? recetaElegidaAplicacion.nombre : "la receta"));
     $("<h5>").text("Datos de la operación").appendTo("#datosAplicacion");
   }
   $.each(lineas, function (indice, texto) {
@@ -1009,7 +1091,7 @@ function pintarDestinosAplicacion(destinos) {
     return;
   }
   $("<label>").attr("for", "destinoAplicacion").text("Preparar en").appendTo("#zonaDestinoAplicacion");
-  var lista = $("<select>").attr("id", "destinoAplicacion").addClass("form-control").appendTo("#zonaDestinoAplicacion");
+  var lista = $("<select>").attr("id", "destinoAplicacion").addClass("form-control").on("change", marcarOpcionesCambiadasAplicacion).appendTo("#zonaDestinoAplicacion");
   $("<option>").val("nuevo").text("Albarán nuevo").appendTo(lista);
   $.each(destinos, function (indice, destino) {
     var estado = destino.destino.indexOf("albaran:") === 0 ? "ya guardado" : "abierto";
