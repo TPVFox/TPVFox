@@ -63,7 +63,18 @@ switch ($pulsado) {
                 $datos[$campo] = $_POST[$campo];
             }
         }
-        $respuesta = htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones, $ClasePermisos);
+        // Los precios de prueba solo sirven para este cálculo: guardar y activar no los leen.
+        $prueba = null;
+        if (isset($_POST['prueba']) && is_array($_POST['prueba'])) {
+            $prueba = array('precios' => array(), 'coste' => '');
+            if (isset($_POST['prueba']['precios']) && is_array($_POST['prueba']['precios'])) {
+                $prueba['precios'] = $_POST['prueba']['precios'];
+            }
+            if (isset($_POST['prueba']['coste']) && !is_array($_POST['prueba']['coste'])) {
+                $prueba['coste'] = $_POST['prueba']['coste'];
+            }
+        }
+        $respuesta = htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones, $ClasePermisos, $prueba);
         break;
 
     case 'guardarTemporal':

@@ -389,6 +389,52 @@ function pintarAjuste() {
   $("#textoAjusteValor").text((2 - peso).toFixed(2).replace(".", ","));
 }
 
+// Los precios y el coste que se están probando, por artículo, como se escriben; null, los de hoy. No se guardan.
+var preciosDePrueba = null;
+
+function probarPrecios() {
+  // @ Objetivo
+  // Poder escribir otros precios y otro coste, solo para ver cómo quedan las piezas.
+  console.log("Prueba de precios: empieza");
+  preciosDePrueba = { precios: {}, coste: "" };
+  componerLineas();
+}
+
+function recogerPrueba(casilla) {
+  // @ Objetivo
+  // Recoger, mientras se escribe, el precio o el coste de prueba. No es un cambio de la relación.
+  if ($(casilla).data("de") === "coste") {
+    preciosDePrueba.coste = $(casilla).val();
+  } else {
+    preciosDePrueba.precios[$(casilla).data("id")] = $(casilla).val();
+  }
+}
+
+function volverALosPreciosReales() {
+  console.log("Prueba de precios: termina");
+  preciosDePrueba = null;
+  componerLineas();
+}
+
+function pintarEscandallo(html) {
+  // @ Objetivo
+  // Cambiar la tabla del ajuste. Si se está escribiendo en una casilla, conserva el foco y lo escrito,
+  // y se calcula al salir de ella.
+  var activa = $("#escandalloReceta input:focus");
+  var id = activa.data("id");
+  var escrito = activa.val();
+  $("#escandalloReceta").html(html);
+  if (id !== undefined) {
+    var casilla = $('#escandalloReceta input[data-id="' + id + '"]');
+    if (casilla.val() !== escrito) {
+      casilla.val(escrito).one("blur", function () {
+        componerLineas();
+      });
+    }
+    casilla.focus();
+  }
+}
+
 function marcarCambio() {
   cambiosSinGuardar = true;
 }
@@ -429,6 +475,7 @@ function componerLineas(despues) {
       descripcion: datos.descripcion,
       diasViabilidad: datos.diasViabilidad,
       ajustePeso: datos.ajustePeso,
+      prueba: preciosDePrueba,
     },
     url: "tareas.php",
     type: "post",
@@ -445,7 +492,7 @@ function componerLineas(despues) {
       ultimasLineas = resultado.datos.lineas;
       $("#tablaEntrada tbody").html(resultado.datos.entrada);
       $("#tablaSalida tbody").html(resultado.datos.salida);
-      $("#escandalloReceta").html(resultado.datos.escandallo);
+      pintarEscandallo(resultado.datos.escandallo);
       reponerValores();
       $("#tipoCambio").text(textosTipoCambio[resultado.datos.tipoCambio]);
       actualizarLado();
@@ -521,6 +568,9 @@ function preguntarYActivar() {
   // @ Objetivo
   // Preguntar, con el tipo de cambio recién calculado, y activar lo guardado.
   var pregunta = "¿Poner a regir " + nombreDeLaRelacion() + "?\nConstará como " + $("#tipoCambio").text() + ".";
+  if (preciosDePrueba !== null) {
+    pregunta += "\nSe guarda el ajuste, no los precios de prueba.";
+  }
   if (!confirm(pregunta)) {
     console.log("Activación cancelada");
     return;

@@ -169,7 +169,7 @@ function buscarProductosRelacion($caja, $texto, $CRelaciones, $ClasePermisos)
     return $respuesta;
 }
 
-function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones, $ClasePermisos)
+function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones, $ClasePermisos, $prueba = null)
 {
     // @ Objetivo
     // Componer las tablas de Entrada y de Salida de lo que se prepara, con cada línea marcada
@@ -181,6 +181,7 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
     //      $datos -> (array) nombre, descripcion, diasViabilidad y ajustePeso, si la pantalla los manda.
     //      $CRelaciones -> (Relaciones) la clase del módulo.
     //      $ClasePermisos -> (ClasePermisos) los permisos de la sesión.
+    //      $prueba -> (array) precios y coste de prueba, si se están probando; null, no.
     // @ Devolvemos
     //      ['datos'] con 'lineas' marcadas, el html de 'entrada' y de 'salida', 'tipoCambio' y el html
     //      de 'escandallo', vacío si el tipo no tiene ajuste; o ['error'].
@@ -258,7 +259,7 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
             if (is_array($datos) && isset($datos['ajustePeso'])) {
                 $ajustePeso = $datos['ajustePeso'];
             }
-            $escandallo = htmlEscandalloReceta($nuevas, $ajustePeso);
+            $escandallo = htmlEscandalloReceta($nuevas, $ajustePeso, true, $prueba);
         }
     }
 
@@ -271,21 +272,30 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
     ));
 }
 
-function htmlEscandalloReceta($lineas, $ajustePeso)
+function htmlEscandalloReceta($lineas, $ajustePeso, $sePuedeProbar = false, $prueba = null)
 {
     // @ Objetivo
     // Lo que da el ajuste de peso y valor con los precios de hoy: por pieza, su precio de mercado, su
     // coste y su margen por unidad, en rojo si cuesta más de lo que vale. Si no se puede calcular, el
-    // motivo.
+    // motivo. Al modificar se pueden probar otros precios y otro coste del que entra, que no se guardan.
     // @ Parametros
     //      $lineas -> (array) las líneas de la relación, con el nombre de cada artículo.
     //      $ajustePeso -> el ajuste de peso, entre 0 y 2; vacío, 1.
+    //      $sePuedeProbar -> (bool) si sale el botón para probar otros precios.
+    //      $prueba -> (array) precios y coste de prueba, si se están probando; null, no.
     // @ Devolvemos
     //      (string) el html.
     $CAplicacion = new RelacionesAplicacion();
-    $calculado = $CAplicacion->escandalloDeLaReceta($lineas, $ajustePeso);
+    $calculado = $CAplicacion->escandalloDeLaReceta($lineas, $ajustePeso, $prueba);
+    $boton = '';
+    if ($sePuedeProbar && isset($calculado['reales'])) {
+        if ($prueba !== null) {
+            return htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion);
+        }
+        $boton = '<button type="button" class="btn btn-default btn-sm" onclick="probarPrecios()">Probar otros precios</button>';
+    }
     if (isset($calculado['error'])) {
-        return '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>';
+        return '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>' . $boton;
     }
     $entrada = $calculado['datos']['entrada'];
     $html = '<p class="help-block">Con los precios de hoy: ' . htmlspecialchars($entrada['articulo']) . ', a '
@@ -313,7 +323,65 @@ function htmlEscandalloReceta($lineas, $ajustePeso)
             . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
     }
 
-    return $html . '</tbody></table>';
+    return $html . '</tbody></table>' . $boton;
+}
+
+function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
+{
+    // @ Objetivo
+    // La tabla del ajuste con casillas para probar otros precios de mercado y otro coste del producto que
+    // entra, y el aviso de que no se guardan. Cada casilla lleva lo escrito o, vacía, el de hoy.
+    // @ Parametros
+    //      $lineas -> (array) las líneas de la relación, con el nombre de cada artículo.
+    //      $calculado -> lo que devuelve escandalloDeLaReceta() con esos precios.
+    //      $prueba -> (array) precios y coste, como se escribieron.
+    //      $CAplicacion -> (RelacionesAplicacion) para montar el aviso.
+    // @ Devolvemos
+    //      (string) el html.
+    $piezas = array();
+    if (isset($calculado['datos'])) {
+        $piezas = array_column($calculado['datos']['piezas'], null, 'idArticulo');
+    }
+    $filas = array('entrada' => '', 'salida' => '');
+    foreach ($lineas as $linea) {
+        $id = (int) $linea['idArticulo'];
+        $entra = $linea['sentido'] === 'entrada';
+        $real = $entra ? $calculado['reales']['coste'] : $calculado['reales']['precios'][$id];
+        $valor = $real === null ? '' : number_format($real, 2, ',', '');
+        $escrito = $entra ? $prueba['coste'] : (isset($prueba['precios'][$id]) ? $prueba['precios'][$id] : '');
+        if (trim((string) $escrito) !== '') {
+            $valor = $escrito;
+        }
+        $unidad = ' €/' . htmlspecialchars((string) $linea['unidad']);
+        $casilla = '<input type="text" size="7" data-id="' . $id . '" data-de="' . ($entra ? 'coste' : 'precio') . '" value="' . htmlspecialchars((string) $valor, ENT_QUOTES)
+            . '" oninput="recogerPrueba(this)" onchange="componerLineas()">' . $unidad;
+        $nombre = '<a href="../mod_producto/producto.php?id=' . $id . '" target="_blank" tabindex="-1">' . htmlspecialchars($linea['articulo']) . '</a>';
+        $coste = '—';
+        $margen = '—';
+        $rojo = '';
+        if (isset($piezas[$id])) {
+            $coste = number_format($piezas[$id]['costeUnidad'], 2, ',', '') . $unidad;
+            if ($piezas[$id]['precio'] > 0) {
+                $margen = number_format($piezas[$id]['precio'] - $piezas[$id]['costeUnidad'], 2, ',', '');
+                if ($piezas[$id]['costeUnidad'] > $piezas[$id]['precio']) {
+                    $rojo = ' class="text-danger"';
+                }
+            }
+        }
+        if ($entra) {
+            $filas['entrada'] .= '<tr class="entrada"><td>Entra: ' . $nombre . '</td><td>—</td><td>' . $casilla . '</td><td>—</td></tr>';
+        } else {
+            $filas['salida'] .= '<tr class="pieza"><td>' . $nombre . '</td><td>' . $casilla . '</td><td>' . $coste . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
+        }
+    }
+    $html = $CAplicacion->montarAdvertencia('warning', 'Precios de prueba: no se guardan. Para aplicarlos, cámbialos en el proveedor, desde la ficha de cada producto.', 'OK');
+    if (isset($calculado['error'])) {
+        $html .= '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>';
+    }
+
+    return $html . '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>'
+        . $filas['entrada'] . $filas['salida'] . '</tbody></table>'
+        . '<button type="button" class="btn btn-default btn-sm" onclick="volverALosPreciosReales()">Volver a los precios reales</button>';
 }
 
 function guardarTemporalRelacion($temporal, $CTemporales, $ClasePermisos, $Usuario)

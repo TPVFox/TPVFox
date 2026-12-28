@@ -22,11 +22,16 @@ var preciosDeHermanas = {};
 // La receta elegida, con los productos que salen de ella, con la que empieza el árbol.
 var recetaElegidaAplicacion = null;
 
-// La cantidad escrita en el resultado para la receta elegida; vacía, el cálculo aplica lo disponible
-// o, con más recetas, lo que sobra. Se olvida al cambiar un dato de la elección.
+// La cantidad escrita para la receta elegida; vacía, el cálculo aplica lo disponible o, con más recetas, lo
+// que sobra. Se olvida al cambiar un dato de la elección.
 var cantidadEscritaAplicacion = "";
 
-// Si se ha añadido toda la cadena. Con ella, las recetas sin cantidad escrita toman la que cubre lo vendido.
+// Lo que toma cada receta, con el texto de su desplegable. La elegida solo toma lo disponible o lo escrito;
+// otra del mismo producto, lo vendido o lo escrito.
+var tomasAplicacion = { generado: "Lo generado", disponible: "Todo lo disponible", vendido: "Lo vendido", escrita: "Escribir cantidad" };
+var tomaElegidaAplicacion = "disponible";
+
+// Si se ha añadido toda la cadena. Con ella, las recetas empiezan en «Lo vendido».
 var cadenaPedidaAplicacion = false;
 
 // Si se ha movido el ajuste de la receta elegida; si no, se aplica el de la receta.
@@ -64,7 +69,6 @@ function peticionDeAplicacion(pulsado) {
     ajustePeso: ajusteMovidoAplicacion ? $("#ajustePesoAplicacion").val() : "",
     ajusteValor: ajusteMovidoAplicacion ? ajusteDeValorAplicacion() : "",
     cantidad: cantidadEscritaAplicacion,
-    cantidades: cadenaPedidaAplicacion ? "vendido" : "",
     porEntradas: $("#porEntradasAplicacion").is(":checked") ? "1" : "",
     hermanas: JSON.stringify(hermanasParaLaPeticion()),
     destino: $("#destinoAplicacion").val(),
@@ -98,6 +102,7 @@ function cambiarRelacionAplicacion() {
     recetaElegidaAplicacion = null;
     cadenaPedidaAplicacion = false;
     ajusteMovidoAplicacion = false;
+    $("#ajustesAdicionalesAplicacion").removeClass("in");
     olvidarCantidadesAplicacion();
     pintarArbolAplicacion();
     cargarHermanasAplicacion();
@@ -153,9 +158,15 @@ function recetasDeLaCadenaAplicacion() {
 }
 
 function anadirCadenaAplicacion() {
-  // Pone en el árbol toda la cadena. Desde ahora, y hasta elegir otra relación, cada receta toma lo que cubre lo vendido.
+  // Pone en el árbol toda la cadena. Las recetas sin cantidad escrita, también las que se añadan después, pasan
+  // a «Lo vendido»; cada una se puede cambiar.
   console.log("Aplicar relación: añade toda la cadena");
   cadenaPedidaAplicacion = true;
+  $.each(hermanasDelArbol, function (indice, hermana) {
+    if (hermana.cantidad === "") {
+      hermana.toma = "vendido";
+    }
+  });
   $.each(recetasDeLaCadenaAplicacion(), function (indice, receta) {
     ponerHermanaAplicacion(receta);
   });
@@ -231,7 +242,7 @@ function ponerHermanaAplicacion(hermana) {
   // Una receta más en el árbol, sin cantidad escrita y con su ajuste, que se puede mover para esta vez.
   if (buscarHermanaAplicacion(hermana.numRelacion) === null) {
     hermanasDelArbol.push({ numRelacion: hermana.numRelacion, nombre: hermana.nombre, entrada: hermana.entrada, idEntrada: hermana.idEntrada,
-      salidas: hermana.salidas, piezas: hermana.piezas, origen: hermana.origen, cantidad: "", ajustePeso: "", ajusteDeLaReceta: hermana.ajustePeso });
+      salidas: hermana.salidas, piezas: hermana.piezas, origen: hermana.origen, toma: tomaDePartidaAplicacion(hermana.origen), cantidad: "", ajustePeso: "", ajusteDeLaReceta: hermana.ajustePeso });
   }
 }
 
@@ -264,14 +275,14 @@ function pintarArbolAplicacion() {
     return;
   }
   $("<h4>").text("Reparto entre las recetas").appendTo(arbol);
-  var tabla = $("<table>").addClass("table table-bordered table-hover table-striped").appendTo(arbol);
+  var tabla = $("<table>").addClass("table table-bordered table-hover").appendTo(arbol);
   var cabecera = $("<tr>").appendTo($("<thead>").appendTo(tabla));
   $.each(["Producto o receta", "Cantidad", ""], function (indice, titulo) {
     $("<th>").text(titulo).appendTo(cabecera);
   });
   var cuerpo = $("<tbody>").appendTo(tabla);
   pintarProductoDelArbolAplicacion(cuerpo, recetaElegidaAplicacion.idEntrada, recetaElegidaAplicacion.entrada, 0, {});
-  actualizarCantidadesPreviasAplicacion();
+  pintarTomasAplicacion();
 }
 
 function filaDelArbolAplicacion(cuerpo, nivel) {
@@ -290,6 +301,8 @@ function pintarProductoDelArbolAplicacion(cuerpo, idArticulo, nombre, nivel, con
   if (nivel === 0) {
     fila.addClass("raiz");
     celdas.eq(0).append(document.createTextNode("Producto de partida: "));
+  } else {
+    celdas.eq(0).append(document.createTextNode("Sale: "));
   }
   $("<span>").addClass("nombre").text(nombre).appendTo(celdas.eq(0));
   $("<span>").addClass("resumen").appendTo(celdas.eq(1));
@@ -322,13 +335,26 @@ function pintarProductoDelArbolAplicacion(cuerpo, idArticulo, nombre, nivel, con
 }
 
 function pintarRecetaDelArbolAplicacion(cuerpo, receta, nivel, conRecetas) {
-  // Una fila de receta —la elegida; una añadida, con «Quitar»— y, debajo, los productos que salen de
-  // ella. La cantidad se escribe al calcular; el ajuste de cada receta va en su escandallo.
-  var fila = filaDelArbolAplicacion(cuerpo, nivel);
+  // Una fila de receta, con su color y su etiqueta —la elegida; una añadida, con «Quitar»—, lo que toma y,
+  // debajo, los productos que salen de ella. El ajuste de cada receta va en su escandallo.
+  var fila = filaDelArbolAplicacion(cuerpo, nivel).addClass("info");
   var celdas = fila.children("td");
-  $("<span>").addClass("glyphicon glyphicon-share-alt").css("margin-right", "4px").appendTo(celdas.eq(0));
+  $("<span>").addClass("label label-primary").css("margin-right", "6px").text("Receta").appendTo(celdas.eq(0));
   $("<strong>").addClass("nombre").text(receta.nombre).appendTo(celdas.eq(0));
-  $("<span>").addClass("cantidadPrevia").appendTo(celdas.eq(1));
+  var formas = ["generado", "disponible", "vendido", "escrita"];
+  if (receta === recetaElegidaAplicacion) {
+    formas = ["disponible", "escrita"];
+  } else if (receta.origen === "hermana") {
+    formas = ["vendido", "escrita"];
+  }
+  var lista = $("<select>").addClass("tomaReceta").css("margin-right", "8px")
+    .on("change", function () {
+      cambiarTomaAplicacion(receta, $(this).val());
+    })
+    .appendTo(celdas.eq(1));
+  $.each(formas, function (indice, forma) {
+    $("<option>").val(forma).text(tomasAplicacion[forma]).appendTo(lista);
+  });
   if (receta === recetaElegidaAplicacion) {
     fila.addClass("principal");
     $("<span>").addClass("resultadoPrincipal").appendTo(celdas.eq(1));
@@ -363,50 +389,93 @@ function plegarProductoAplicacion(fila, boton) {
   }
 }
 
-function tomaLoGeneradoAplicacion(hermana) {
-  // De las recetas vacías de un derivado, la primera de la lista toma lo generado; las demás no entran.
-  // Con toda la cadena no: cada una toma lo que cubre lo vendido.
-  if (cadenaPedidaAplicacion || hermana.origen === "hermana" || hermana.cantidad !== "") {
-    return false;
+function tomaDePartidaAplicacion(origen) {
+  // Lo que toma una receta añadida mientras no se elija otra cosa. Otra receta del producto de partida no toma
+  // nada hasta que se escribe su cantidad.
+  if (cadenaPedidaAplicacion) {
+    return "vendido";
   }
-  var primera = null;
-  $.each(hermanasDelArbol, function (indice, otra) {
-    if (primera === null && otra.origen !== "hermana" && otra.cantidad === "" && String(otra.idEntrada) === String(hermana.idEntrada)) {
-      primera = otra;
-    }
-  });
-  return primera === hermana;
+  return origen === "hermana" ? "" : "generado";
 }
 
-function actualizarCantidadesPreviasAplicacion() {
-  // Antes de calcular, cada receta dice la cantidad escrita o lo que toma vacía.
-  var texto = "Todo lo disponible";
-  if (cantidadEscritaAplicacion !== "") {
-    texto = "Escrita: " + cantidadEscritaAplicacion;
-  } else if ($.grep(hermanasDelArbol, function (hermana) { return hermana.origen === "hermana"; }).length > 0) {
-    texto = "Lo que sobra";
+function cambiarTomaAplicacion(receta, toma) {
+  // Otra forma olvida lo escrito. Con «Escribir cantidad» sale el campo, sin esperar a calcular.
+  if (receta === recetaElegidaAplicacion) {
+    tomaElegidaAplicacion = toma;
+    cantidadEscritaAplicacion = "";
+  } else {
+    receta.toma = toma;
+    receta.cantidad = "";
   }
-  $("#arbolAplicacion .principal .cantidadPrevia").text(texto);
+  cambiarDatoDelResultadoAplicacion("lo que toma " + receta.nombre + ": " + toma);
+  var campo = filaDeLaRecetaAplicacion(receta).find("input");
+  if (campo.length > 0) {
+    campo.val("");
+  } else if (toma === "escrita") {
+    pintarCantidadAplicacion(receta, "", "");
+  }
+}
+
+function filaDeLaRecetaAplicacion(receta) {
+  if (receta === recetaElegidaAplicacion) {
+    return $("#arbolAplicacion .principal");
+  }
+  return $('#arbolAplicacion .rama[data-num="' + receta.numRelacion + '"]');
+}
+
+function pintarCantidadAplicacion(receta, valor, unidad) {
+  // El campo con lo que entra en una receta. Al escribir en él, la receta pasa a «Escribir cantidad».
+  var elegida = receta === recetaElegidaAplicacion;
+  var fila = filaDeLaRecetaAplicacion(receta);
+  var campo = $("<input>").attr({ type: "text", placeholder: elegida ? "Todo lo disponible" : "No entra" }).val(valor)
+    .on("input", function () {
+      if (elegida) {
+        tomaElegidaAplicacion = "escrita";
+        cantidadEscritaAplicacion = $(this).val();
+      } else {
+        receta.toma = "escrita";
+        receta.cantidad = $(this).val();
+      }
+      fila.find(".tomaReceta").val("escrita");
+      cambiarDatoDelResultadoAplicacion("la cantidad de " + receta.nombre);
+    });
+  if (elegida) {
+    campo.attr("id", "cantidadAplicacion");
+  } else {
+    campo.addClass("cantidadHermana");
+  }
+  fila.find(".resultadoPrincipal, .resultadoHermana").empty().text("Entran ").append(campo).append(document.createTextNode(" " + unidad));
+}
+
+function pintarTomasAplicacion() {
+  // Antes de calcular, lo que toma cada receta y, si se ha elegido escribirla, el campo de su cantidad.
+  if (recetaElegidaAplicacion === null) {
+    return;
+  }
+  filaDeLaRecetaAplicacion(recetaElegidaAplicacion).find(".tomaReceta").val(tomaElegidaAplicacion);
+  if (tomaElegidaAplicacion === "escrita") {
+    pintarCantidadAplicacion(recetaElegidaAplicacion, cantidadEscritaAplicacion, "");
+  }
   $.each(hermanasDelArbol, function (indice, hermana) {
-    var suyo = "Escrita: " + hermana.cantidad;
-    if (cadenaPedidaAplicacion && hermana.cantidad === "") {
-      suyo = "Lo vendido";
-    } else if (tomaLoGeneradoAplicacion(hermana)) {
-      suyo = "Lo generado";
-    } else if (hermana.cantidad === "") {
-      suyo = "No entra hasta que le escribas una cantidad, al calcular";
+    var fila = filaDeLaRecetaAplicacion(hermana);
+    fila.find(".tomaReceta").val(hermana.toma === "" ? "escrita" : hermana.toma);
+    if (hermana.toma === "escrita") {
+      pintarCantidadAplicacion(hermana, hermana.cantidad, "");
+    } else if (hermana.toma === "") {
+      fila.find(".resultadoHermana").text("Se escribe al calcular");
     }
-    $('#arbolAplicacion .rama[data-num="' + hermana.numRelacion + '"] .cantidadPrevia').text(suyo);
   });
 }
 
 function olvidarCantidadesAplicacion() {
-  // Las cantidades escritas valen para el resultado en que se escribieron.
+  // Las cantidades escritas valen para el resultado en que se escribieron: cada receta vuelve a su forma de partida.
   cantidadEscritaAplicacion = "";
+  tomaElegidaAplicacion = "disponible";
   $.each(hermanasDelArbol, function (indice, hermana) {
     hermana.cantidad = "";
+    hermana.toma = tomaDePartidaAplicacion(hermana.origen);
   });
-  actualizarCantidadesPreviasAplicacion();
+  pintarTomasAplicacion();
 }
 
 function cambiarDatoDelResultadoAplicacion(que) {
@@ -422,6 +491,7 @@ function hermanasParaLaPeticion() {
   $.each(hermanasDelArbol, function (indice, hermana) {
     lista.push({
       numRelacion: hermana.numRelacion,
+      toma: hermana.toma,
       cantidad: hermana.cantidad,
       precios: preciosDeHermanas[hermana.numRelacion] || {},
       ajustePeso: hermana.ajustePeso,
@@ -447,35 +517,18 @@ function pintarRecetasDelArbol(datos) {
       aplicado += receta.cantidad;
     }
   });
-  $("#arbolAplicacion .cantidadPrevia").empty();
   var valor = cantidadEscritaAplicacion;
   if (datos.cantidad !== undefined) {
     valor = cantidadLegibleAplicacion(datos.cantidad);
   }
-  var campo = $("<input>").attr({ type: "text", id: "cantidadAplicacion" }).val(valor)
-    .on("input", function () {
-      cantidadEscritaAplicacion = $(this).val();
-      cambiarDatoDelResultadoAplicacion("la cantidad de la receta elegida");
-    });
-  $("#arbolAplicacion .principal .resultadoPrincipal").empty().text("Entran ").append(campo).append(document.createTextNode(" " + unidad));
+  pintarCantidadAplicacion(recetaElegidaAplicacion, valor, unidad);
   $.each(hermanasDelArbol, function (indice, hermana) {
     var receta = calculadas[hermana.numRelacion] || null;
     var suyo = hermana.cantidad;
     if (receta !== null) {
       suyo = receta.cantidad > 0 ? cantidadLegibleAplicacion(receta.cantidad) : "";
     }
-    var vacia = tomaLoGeneradoAplicacion(hermana) ? "Lo generado" : "No entra";
-    if (receta === null && cadenaPedidaAplicacion) {
-      vacia = "Lo vendido";
-    }
-    var campoDeLaRama = $("<input>").attr("type", "text").addClass("cantidadHermana").val(suyo)
-      .attr("placeholder", vacia)
-      .on("input", function () {
-        hermana.cantidad = $(this).val();
-        cambiarDatoDelResultadoAplicacion("la cantidad de " + hermana.nombre);
-      });
-    $('#arbolAplicacion .rama[data-num="' + hermana.numRelacion + '"] .resultadoHermana').empty().text("Entran ").append(campoDeLaRama)
-      .append(document.createTextNode(" " + (receta !== null ? receta.unidad : unidad)));
+    pintarCantidadAplicacion(hermana, suyo, receta !== null ? receta.unidad : unidad);
   });
   if (!datos.recetas) {
     return;
@@ -523,9 +576,15 @@ function pintarEscandallosDeLasRecetas(datos) {
     $.each(lineas, function (indice, linea) {
       $("<p>").css("margin", "0").text(linea).appendTo(suyos);
     });
+    if (faltaUnPrecioAplicacion(receta.escandallo.piezas)) {
+      hermana.ajustesAbiertos = true;
+    }
+    var panel = panelDeAjustesAplicacion(hermana).appendTo(suyo);
+    var cuerpoDelPanel = panel.find(".panel-body");
     if (receta.escandallo.piezas.length > 1) {
-      var ajuste = $("<div>").addClass("form-group").appendTo(suyo);
+      var ajuste = $("<div>").addClass("form-group").appendTo(cuerpoDelPanel);
       $("<h5>").text("Peso y valor").appendTo(ajuste);
+      $("<p>").addClass("text-danger avisoDelAjuste").text(avisoDelAjusteAplicacion(receta.escandallo.piezas)).insertBefore(panel);
       var deslizador = $("<div>").text("Por valor de mercado ").appendTo(ajuste);
       if (receta.ajustePeso !== undefined && hermana.ajustePeso === "") {
         hermana.ajusteDeLaReceta = receta.ajustePeso;
@@ -538,12 +597,12 @@ function pintarEscandallosDeLasRecetas(datos) {
           hermana.ajustePeso = $(this).val();
           texto.text(textoDelAjusteAplicacion(hermana.ajustePeso));
           cambiarDatoDelResultadoAplicacion("el ajuste de " + hermana.nombre);
+          marcarAjustesCambiadosAplicacion();
         })
         .appendTo(deslizador);
       deslizador.append(document.createTextNode(" Por kilos"));
-      $("<p>").addClass("text-danger avisoDelAjuste").text(avisoDelAjusteAplicacion(receta.escandallo.piezas)).appendTo(ajuste);
     }
-    var tabla = $("<table>").addClass("table table-bordered table-hover").appendTo(suyo);
+    var tabla = $("<table>").addClass("table table-bordered table-hover").appendTo(cuerpoDelPanel);
     var cabecera = $("<tr>").appendTo($("<thead>").appendTo(tabla));
     $.each(["Pieza", "Cantidad", "Unidad", "Precio de mercado", "De dónde sale el precio", "Coste por unidad", "Coste", "Margen por unidad"], function (posicion, titulo) {
       $("<th>").text(titulo).appendTo(cabecera);
@@ -553,7 +612,47 @@ function pintarEscandallosDeLasRecetas(datos) {
         preciosDeHermanas[receta.numRelacion] = {};
       }
       preciosDeHermanas[receta.numRelacion][idArticulo] = precio;
+      marcarAjustesCambiadosAplicacion();
     });
+  });
+  marcarAjustesCambiadosAplicacion();
+}
+
+function panelDeAjustesAplicacion(hermana) {
+  // El panel del ajuste y los precios de una receta añadida, como el de la elegida: cerrado, salvo que se haya
+  // abierto antes o le falte un precio.
+  var id = "ajustesDeLaReceta" + hermana.numRelacion;
+  var panel = $("<div>").addClass("panel panel-default");
+  var titulo = $("<h2>").addClass("panel-title").appendTo($("<div>").addClass("panel-heading").appendTo(panel));
+  var zona = $("<div>").attr("id", id).addClass("panel-collapse collapse").toggleClass("in", hermana.ajustesAbiertos === true)
+    .append($("<div>").addClass("panel-body"));
+  $("<a>").attr({ "data-toggle": "collapse", href: "#" + id }).text("Ajustes adicionales")
+    .on("click", function () {
+      hermana.ajustesAbiertos = !zona.hasClass("in");
+    })
+    .appendTo(titulo);
+  titulo.append(document.createTextNode(" "));
+  $("<span>").addClass("ajustesCambiados").text("(cambiados)").appendTo(titulo);
+  return panel.append(zona);
+}
+
+function faltaUnPrecioAplicacion(piezas) {
+  return $.grep(piezas, function (pieza) {
+    return pieza.precio === null;
+  }).length > 0;
+}
+
+function marcarAjustesCambiadosAplicacion() {
+  // El título de cada panel dice si en esa receta se ha movido el ajuste o hay algún precio escrito.
+  function hayEscritos(precios) {
+    return $.map(precios || {}, function (precio) {
+      return precio.trim() !== "" ? precio : null;
+    }).length > 0;
+  }
+  $("#panelAjustesAplicacion .ajustesCambiados").toggle(ajusteMovidoAplicacion || hayEscritos(preciosEscritosAplicacion));
+  $.each(hermanasDelArbol, function (indice, hermana) {
+    $('#escandallosDeLasRecetas .escandalloReceta[data-num="' + hermana.numRelacion + '"] .ajustesCambiados')
+      .toggle(hermana.ajustePeso !== "" || hayEscritos(preciosDeHermanas[hermana.numRelacion]));
   });
 }
 
@@ -709,6 +808,7 @@ function cambiarAjusteAplicacion() {
   console.log("Aplicar relación: ajuste, peso " + peso + " y valor " + valor);
   ajusteMovidoAplicacion = true;
   cambiarDatoDelResultadoAplicacion("el ajuste de la receta elegida");
+  marcarAjustesCambiadosAplicacion();
   $("#ajustePesoTexto").text(peso.toFixed(2).replace(".", ","));
   $("#ajusteValorTexto").text(valor.toFixed(2).replace(".", ","));
 }
@@ -735,12 +835,13 @@ function limpiarResultadoAplicacion() {
   $("#arbolAplicacion .resultadoHermana").empty();
   $("#arbolAplicacion .resultadoPrincipal").empty();
   $("#arbolAplicacion .resumen").empty();
-  actualizarCantidadesPreviasAplicacion();
+  pintarTomasAplicacion();
   $("#entradasAplicacion").empty();
   $("#avisosAplicacion").empty();
   $("#datosAplicacion").empty();
   $("#zonaDestinoAplicacion").empty();
   $("#tituloEscandalloAplicacion").empty();
+  $("#panelAjustesAplicacion").hide();
   $("#ajusteAplicacion").hide();
   $("#avisoDelAjusteAplicacion").empty();
   $("#escandalloAplicacion tbody").empty();
@@ -920,15 +1021,21 @@ function pintarDestinosAplicacion(destinos) {
 
 function pintarEscandalloAplicacion(datos) {
   // Las piezas de la receta elegida, el primer escandallo de su zona, y su ajuste si tiene dos piezas
-  // o más, con la pieza que cuesta más que su precio.
+  // o más, en su panel, que se abre si falta un precio; la pieza que cuesta más que su precio, fuera.
+  $("#panelAjustesAplicacion").show();
   $("#escandalloAplicacion").show();
   $("#ajusteAplicacion").toggle(datos.escandallo.piezas.length > 1);
-  $("#avisoDelAjusteAplicacion").text(avisoDelAjusteAplicacion(datos.escandallo.piezas));
+  $("#avisoDelAjusteAplicacion").text(datos.escandallo.piezas.length > 1 ? avisoDelAjusteAplicacion(datos.escandallo.piezas) : "");
+  if (faltaUnPrecioAplicacion(datos.escandallo.piezas)) {
+    $("#ajustesAdicionalesAplicacion").addClass("in");
+  }
   var cuerpo = $("#escandalloAplicacion tbody");
   cuerpo.empty();
   pintarPiezasAplicacion(cuerpo, datos.escandallo.piezas, function (idArticulo, precio) {
     preciosEscritosAplicacion[idArticulo] = precio;
+    marcarAjustesCambiadosAplicacion();
   });
+  marcarAjustesCambiadosAplicacion();
 }
 
 function pintarPiezasAplicacion(cuerpo, piezas, alEscribirPrecio) {
