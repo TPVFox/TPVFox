@@ -66,6 +66,7 @@ class RelacionesAplicacion extends RelacionesModelo
         $costesDeLoGuardado = array();
         $agotado = false;
         $restoAMano = false;
+        $hayQueRevisar = false;
         $recetas = array();
 
         if ($porEntradas && $peticion['tipoPeriodo'] !== 'mes') {
@@ -170,7 +171,9 @@ class RelacionesAplicacion extends RelacionesModelo
                     $guardados = $leidos['datos'];
                     $agotado = $leidos['datos']['delProducto'] && $lectura['datos']['disponible'] <= self::RESTO_DE_REDONDEO;
                     $restoAMano = $leidos['datos']['aMano'] && !$agotado;
-                    foreach ($this->avisosDeLoDespiezado($guardados, $entrada, $lectura['datos']['disponible'], $periodo, $traspaso, $consultaDeExistencias) as $avisoDeLoGuardado) {
+                    $deLoDespiezado = $this->avisosDeLoDespiezado($guardados, $entrada, $lectura['datos']['disponible'], $periodo, $traspaso, $consultaDeExistencias);
+                    $hayQueRevisar = $deLoDespiezado['deMas'];
+                    foreach ($deLoDespiezado['avisos'] as $avisoDeLoGuardado) {
                         $respuesta['avisos'][] = $avisoDeLoGuardado;
                     }
                 }
@@ -436,9 +439,24 @@ class RelacionesAplicacion extends RelacionesModelo
 
         if ($validar && isset($respuesta['datos']['disponible'])) {
             $respuesta['datos']['validacion'] = $this->validacion($recetas, $version, $guardados, $periodo, $traspaso, $consultaDeExistencias);
+            $respuesta['datos']['validacion']['porEntrada'] = array();
+            $porEntrada = $this->entradasDeLosDespieces($guardados, $entrada, $periodo, $traspaso);
+            if (isset($porEntrada['error'])) {
+                $respuesta['avisos'][] = $porEntrada['error'];
+            } else {
+                $respuesta['datos']['validacion']['porEntrada'] = $porEntrada['datos'];
+                $sinDespiezar = $this->avisoDeLasEntradasSinDespiezar($porEntrada['datos'], $respuesta['datos']['disponible']);
+                if ($sinDespiezar !== null) {
+                    $respuesta['avisos'][] = $sinDespiezar;
+                    $hayQueRevisar = true;
+                }
+            }
             // Solo con el cálculo hecho se sabe si lo que falta se puede aplicar.
             if (count($guardados['despieces']) > 0 && isset($respuesta['datos']['recetas'])) {
-                $respuesta['avisos'][] = $this->avisoDeLaValidacion($respuesta['datos']['validacion']['filas'], count($respuesta['datos']['lineas']) > 0);
+                $avisoDeLaValidacion = $this->avisoDeLaValidacion($respuesta['datos']['validacion']['filas'], count($respuesta['datos']['lineas']) > 0, $hayQueRevisar);
+                if ($avisoDeLaValidacion !== null) {
+                    $respuesta['avisos'][] = $avisoDeLaValidacion;
+                }
             }
         }
 
@@ -647,15 +665,16 @@ class RelacionesAplicacion extends RelacionesModelo
         // lo despiezado de más. El que cita su entrada se compara con lo que esa trae hoy; los demás, en total,
         // con lo que entró en el periodo y lo que había al empezarlo.
         // @ Devolvemos
-        //      (array) los avisos.
+        //      (array) avisos, y deMas, si se despiezó más de lo que entró.
         $avisos = array();
+        $hayDeMas = false;
         if (count($guardados['sinRepartir']) > 0) {
             $avisos[] = $this->montarAdvertencia('warning', 'Con varios despieces a mano en un albarán no se sabe de cuál sale cada pieza: '
                 . implode(', ', $guardados['sinRepartir']) . '. Sus piezas cuentan como «ya había».');
         }
         $entradas = $this->entradasDelPeriodo($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso);
         if (isset($entradas['error'])) {
-            return array_merge($avisos, array($entradas['error']));
+            return array('avisos' => array_merge($avisos, array($entradas['error'])), 'deMas' => false);
         }
         $trajo = array_column($entradas['datos'], 'trajo', 'numero');
         $citadas = array();
@@ -677,6 +696,7 @@ class RelacionesAplicacion extends RelacionesModelo
                 $deLaEntrada = $trajo[$numero];
             }
             if ($consumido > $deLaEntrada + self::RESTO_DE_REDONDEO) {
+                $hayDeMas = true;
                 $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: el albarán ' . implode(', ', array_unique($citada['numeros'])) . ' sacó '
                     . $this->numeroLegible($consumido) . ' ' . $entrada['unidad'] . ' de la entrada ' . $numero . ', que trae ' . $this->numeroLegible($deLaEntrada)
                     . '. Revísalos en compras.');
@@ -686,13 +706,99 @@ class RelacionesAplicacion extends RelacionesModelo
             $movimientos = $this->movimientosDeLaPieza($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
             $deMas = -$disponible - max(0.0, $movimientos['saldoInicial']);
             if ($deMas > self::RESTO_DE_REDONDEO) {
+                $hayDeMas = true;
                 $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: ' . $this->numeroLegible($deMas) . ' ' . $entrada['unidad'] . ' de «' . $entrada['articulo']
                     . '» que no entraron. Revisa en compras los despieces ' . implode(', ', array_unique($sinCita)) . ' y las entradas '
                     . implode(', ', array_diff(array_keys($trajo), array_keys($citadas))) . '.');
             }
         }
 
-        return $avisos;
+        return array('avisos' => $avisos, 'deMas' => $hayDeMas);
+    }
+
+    private function entradasDeLosDespieces($guardados, $entrada, $periodo, $traspaso)
+    {
+        // @ Objetivo
+        // Si algún despiece guardado del producto de partida cita su entrada, las entradas del periodo con lo que
+        // trajo cada una, lo que se despiezó de ella —con su merma— y en qué quedó. La citada que ya no está
+        // sale también, con la fecha de su despiece.
+        // @ Devolvemos
+        //      ['datos'] con numero, fecha, unidad, trajo, despiezado, despieces y estado, vacío si ninguno cita la
+        //      suya; o ['error'].
+        $deLasCitadas = array();
+        // Un despiece sin cita, o que no se puede repartir, no dice de qué entradas salió.
+        $hayDelMes = count($guardados['sinRepartir']) > 0;
+        foreach ($guardados['despieces'] as $despiece) {
+            if ($despiece['idEntrada'] === (int) $entrada['idArticulo']) {
+                if ($despiece['entradaCitada'] === null) {
+                    $hayDelMes = true;
+                } else {
+                    $deLasCitadas[$despiece['entradaCitada']][] = $despiece;
+                }
+            }
+        }
+        if (count($deLasCitadas) === 0) {
+            return array('datos' => array());
+        }
+        $entradas = $this->entradasDelPeriodo($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso);
+        if (isset($entradas['error'])) {
+            return $entradas;
+        }
+        // También las que cita un temporal, que aún no es un despiece guardado.
+        $citadas = $this->entradasCitadas($entrada['idArticulo'], $periodo['desde'], $periodo['hasta']);
+        if (isset($citadas['error'])) {
+            return $citadas;
+        }
+        $lasQueEstan = array_column($entradas['datos'], 'numero');
+        foreach ($deLasCitadas as $numero => $despieces) {
+            if (!in_array($numero, $lasQueEstan, true)) {
+                $entradas['datos'][] = array('numero' => $numero, 'fecha' => $despieces[0]['fecha'], 'trajo' => 0.0);
+            }
+        }
+        $filas = array();
+        foreach ($entradas['datos'] as $una) {
+            $despieces = array();
+            if (isset($deLasCitadas[$una['numero']])) {
+                $despieces = $deLasCitadas[$una['numero']];
+            }
+            $despiezado = round(array_sum(array_column($despieces, 'cantidad')), 3);
+            $estado = 'Sin despiezar';
+            if (count($despieces) > 0) {
+                $estado = 'Despiezada';
+                if (!in_array($una['numero'], $lasQueEstan, true)) {
+                    $estado = 'Ya no está';
+                } elseif ($despiezado > $una['trajo'] + self::RESTO_DE_REDONDEO) {
+                    $estado = 'De más';
+                }
+            } elseif (isset($citadas['datos'][$una['numero']])) {
+                $estado = 'Preparada';
+            } elseif ($hayDelMes) {
+                $estado = 'En un despiece del mes';
+            }
+            $filas[] = array('numero' => $una['numero'], 'fecha' => $una['fecha'], 'unidad' => $entrada['unidad'], 'trajo' => $una['trajo'],
+                'despiezado' => $despiezado, 'despieces' => array_values(array_unique(array_column($despieces, 'numero'))), 'estado' => $estado);
+        }
+
+        return array('datos' => $filas);
+    }
+
+    private function avisoDeLasEntradasSinDespiezar($filas, $disponible)
+    {
+        // @ Objetivo
+        // Nombrar las entradas sin despiezar, si queda producto: vendidas enteras no falta nada.
+        // @ Devolvemos
+        //      la advertencia; o null.
+        $pendientes = array();
+        foreach ($filas as $fila) {
+            if ($fila['estado'] === 'Sin despiezar') {
+                $pendientes[] = $fila['numero'] . ' del ' . $this->fechaLegible($fila['fecha']) . ' (' . $this->numeroLegible($fila['trajo']) . ' ' . $fila['unidad'] . ')';
+            }
+        }
+        if (count($pendientes) === 0 || $disponible <= self::RESTO_DE_REDONDEO) {
+            return null;
+        }
+
+        return $this->montarAdvertencia('warning', 'Hay entradas sin despiezar: ' . implode(', ', $pendientes) . '.');
     }
 
     private function avisoDeLoQueEstaSinGuardar($idProveedor, $idArticulos, $periodo)
@@ -787,10 +893,14 @@ class RelacionesAplicacion extends RelacionesModelo
         return array('despieces' => $guardados['despieces'], 'filas' => $filas);
     }
 
-    private function avisoDeLaValidacion($filas, $hayLineas)
+    private function avisoDeLaValidacion($filas, $hayLineas, $hayQueRevisar)
     {
         // @ Objetivo
-        // Decir en una frase si un periodo ya aplicado cuadra, o de qué falta.
+        // Decir en una frase si un periodo ya aplicado cuadra, o de qué falta. Con algo despiezado de más o
+        // una entrada sin despiezar no se dice que cuadra: ya hay un aviso.
+        // @ Devolvemos
+        //      la advertencia; o null si no falta nada y hay algo que revisar.
+        $aviso = null;
         $faltan = array();
         foreach ($filas as $fila) {
             if ($fila['queda'] < -self::RESTO_DE_REDONDEO) {
@@ -801,7 +911,7 @@ class RelacionesAplicacion extends RelacionesModelo
             $aviso = $this->montarAdvertencia('warning', 'Faltan ' . implode(', ', $faltan) . ', y no queda de dónde sacarlos con las recetas del reparto.');
         } elseif ($hayLineas) {
             $aviso = $this->montarAdvertencia('info', 'El periodo ya tiene despieces guardados: se aplica solo lo que falta.');
-        } else {
+        } elseif (!$hayQueRevisar) {
             $aviso = $this->montarAdvertencia('success', 'Todo cuadra: lo que salió cubre lo que hizo falta.');
         }
 

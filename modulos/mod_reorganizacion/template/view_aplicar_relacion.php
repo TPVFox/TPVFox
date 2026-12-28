@@ -178,6 +178,26 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+                <div id="panelEntradasAplicacion" class="panel panel-default" style="display: none;">
+                    <div class="panel-heading">
+                        <h2 class="panel-title"><a data-toggle="collapse" href="#entradasDelDespieceAplicacion">Por albarán de entrada</a></h2>
+                    </div>
+                    <div id="entradasDelDespieceAplicacion" class="panel-collapse collapse">
+                        <table class="table table-bordered table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Entrada</th>
+                                    <th>Fecha</th>
+                                    <th>Trajo</th>
+                                    <th>Despiezado</th>
+                                    <th>Su despiece</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
                 <?php if ($puedePreparar) { ?>
                     <button id="btnPrepararAplicacion" type="button" class="btn btn-primary" onclick="prepararAlbaranAplicacion()" disabled>
                         <span class="glyphicon glyphicon-save"></span> <span class="texto">Preparar albarán</span>

@@ -893,6 +893,7 @@ function limpiarResultadoAplicacion() {
   $("#escandalloAplicacion").hide();
   $("#escandallosDeLasRecetas").empty();
   $("#tablaResultadoAplicacion").hide().find("tbody").empty();
+  $("#panelEntradasAplicacion").hide().find("tbody").empty();
   $("#btnPrepararAplicacion").prop("disabled", true).find(".texto").text("Preparar albarán");
   marcarOpcionesCambiadasAplicacion();
 }
@@ -908,6 +909,7 @@ function calcularAplicacion() {
     anadirLasDelPeriodoAplicacion(obj.datos);
     pintarRecetasDelArbol(obj.datos);
     pintarResultadoAplicacion(obj);
+    pintarEntradasDelDespieceAplicacion(obj.datos.validacion);
     if (obj.ok) {
       pintarAjusteDeLaRecetaAplicacion(obj.datos.recetas[0].ajustePeso);
       if (obj.datos.escandallo) {
@@ -945,6 +947,29 @@ function pintarResultadoAplicacion(obj) {
       .append($("<td>").text(cantidadLegibleAplicacion(fila.salio) + " " + fila.unidad))
       .append($("<td>").text(cantidadLegibleAplicacion(fila.hizoFalta) + " " + fila.unidad))
       .append(queda)
+      .appendTo(cuerpo);
+  });
+}
+
+function pintarEntradasDelDespieceAplicacion(validacion) {
+  // De un mes aplicado por entradas, una fila por albarán de entrada: lo que trajo, lo que se despiezó y en qué
+  // quedó. Sin ninguno hecho así, no hay panel.
+  if (!validacion || validacion.porEntrada.length === 0) {
+    return;
+  }
+  var cuerpo = $("#panelEntradasAplicacion").show().find("tbody");
+  $.each(validacion.porEntrada, function (indice, entrada) {
+    var estado = entrada.estado;
+    if (estado === "De más") {
+      estado += ": " + cantidadLegibleAplicacion(entrada.despiezado - entrada.trajo) + " " + entrada.unidad;
+    }
+    $("<tr>")
+      .append($("<td>").text(entrada.numero))
+      .append($("<td>").text(fechaLegibleAplicacion(entrada.fecha)))
+      .append($("<td>").text(cantidadLegibleAplicacion(entrada.trajo) + " " + entrada.unidad))
+      .append($("<td>").text(cantidadLegibleAplicacion(entrada.despiezado) + " " + entrada.unidad))
+      .append($("<td>").text(entrada.despieces.join(", ")))
+      .append($("<td>").text(estado))
       .appendTo(cuerpo);
   });
 }
