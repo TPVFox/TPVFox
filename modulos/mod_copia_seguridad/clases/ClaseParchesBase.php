@@ -21,9 +21,13 @@ class ClaseParchesBase extends TFModelo
         // @ Devolvemos:
         // Lo que devuelve comparar(), con aviso (html) si alguno no terminó, o null si la base no tiene apuntes.
         $apuntados = array();
-        $consulta = $this->consulta('SELECT migration_name, end_time FROM migraciones ORDER BY version');
-        if (is_array($consulta['datos'])) {
-            $apuntados = $consulta['datos'];
+        // Una base muy antigua no tiene la tabla
+        $tabla = $this->consulta("SHOW TABLES LIKE 'migraciones'");
+        if (is_array($tabla['datos']) && count($tabla['datos']) > 0) {
+            $consulta = $this->consulta('SELECT migration_name, end_time FROM migraciones ORDER BY version');
+            if (is_array($consulta['datos'])) {
+                $apuntados = $consulta['datos'];
+            }
         }
         $respuesta = $this->comparar($this->leerFicheros($carpeta), $apuntados);
         if ($respuesta !== null && count($respuesta['sinTerminar']) > 0) {
