@@ -25,7 +25,7 @@ function prepararVersionInstalada($instalada)
     if (isset($instalada['error'])) {
         $respuesta['avisos'][] = $instalada['error'];
     } elseif ($datos['version'] === null) {
-        $respuesta['version'] = 'Versión anterior a la ' . ClaseVersionTPVFox::PRIMERA_VERSION;
+        $respuesta['version'] = 'Anterior a la ' . ClaseVersionTPVFox::PRIMERA_VERSION;
     } else {
         $respuesta['version'] = $datos['version'];
         if ($datos['commitsPosteriores'] === null) {
