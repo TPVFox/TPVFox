@@ -6,10 +6,13 @@
 	include './../../head.php';
 	include("./../../controllers/Controladores.php");
 	include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseVersionTPVFox.php';
+	include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseParchesBase.php';
 	include_once $URLCom . '/modulos/mod_copia_seguridad/funciones.php';
 
 	$CVersion = new ClaseVersionTPVFox($URLCom);
 	$versionInstalada = prepararVersionInstalada($CVersion->leerInstalada());
+	$CParches = new ClaseParchesBase();
+	$versionBase = prepararVersionBase($CParches->leerEstado($URLCom . '/BD/Update/'));
 
 
 	//~ echo '<pre>';
@@ -64,6 +67,7 @@
 						?>
 					</div>
 					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_version.php'; ?>
+					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_versionBase.php'; ?>
 				</div>
 			</div>
 		</div>

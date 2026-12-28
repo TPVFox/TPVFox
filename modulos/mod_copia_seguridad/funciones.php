@@ -67,3 +67,48 @@ function prepararVersionInstalada($instalada)
 
     return $respuesta;
 }
+
+function prepararVersionBase($estado)
+{
+    // @ Objetivo:
+    // Preparar los textos del bloque «Versión de la base».
+    // @ Parametros:
+    // $estado -> (array) Lo que devuelve ClaseParchesBase::leerEstado(), o null.
+    // @ Devolvemos:
+    // Array con aviso (html), version, ultimo, y listas: cada una con su titulo y sus parches.
+    $respuesta = array('aviso' => '', 'version' => 'Al día', 'ultimo' => '', 'listas' => array());
+
+    if ($estado === null) {
+        $respuesta['version'] = 'No se conoce: los parches no están apuntados en esta base.';
+    } else {
+        $faltan = count($estado['faltan']);
+        $desconocidos = count($estado['desconocidos']);
+        if ($faltan > 0 || count($estado['sinTerminar']) > 0) {
+            $respuesta['version'] = 'No está al día';
+        } elseif ($desconocidos > 0) {
+            $respuesta['version'] = 'Por delante de este programa';
+        }
+        if (isset($estado['aviso'])) {
+            $respuesta['aviso'] = $estado['aviso'];
+        }
+        if ($estado['ultimo'] !== null) {
+            $respuesta['ultimo'] = $estado['ultimo']['nombre'] . ', ' . date('d-m-Y', strtotime($estado['ultimo']['fecha']));
+        }
+        if ($faltan > 0) {
+            $titulo = 'Falta 1 parche:';
+            if ($faltan > 1) {
+                $titulo = 'Faltan ' . $faltan . ' parches:';
+            }
+            $respuesta['listas'][] = array('titulo' => $titulo, 'parches' => $estado['faltan']);
+        }
+        if ($desconocidos > 0) {
+            $titulo = 'Tiene 1 parche que este programa no conoce:';
+            if ($desconocidos > 1) {
+                $titulo = 'Tiene ' . $desconocidos . ' parches que este programa no conoce:';
+            }
+            $respuesta['listas'][] = array('titulo' => $titulo, 'parches' => $estado['desconocidos']);
+        }
+    }
+
+    return $respuesta;
+}

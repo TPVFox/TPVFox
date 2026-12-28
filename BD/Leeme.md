@@ -118,9 +118,34 @@ Registra qué se ha aplicado en cada base.
 | `start_time` | Inicio |
 | `end_time` | Fin. Si está vacío, la migración no terminó |
 | `breakpoint` | Marca de parada manual |
+| `estructura` | Cómo quedaron las tablas al terminar: una línea por tabla, columna, índice, clave y vista |
 
-Una base sin filas en esta tabla **no está sin migrar: está sin registrar**. Para esas hay que
-determinar el estado comparando su estructura contra el esquema base.
+**Cada parche se apunta a sí mismo**, con dos bloques: uno al empezar y otro al terminar. El cliente de MySQL se para en el
+primer error, así que un parche que falla queda sin `end_time`. `NUMERO` es la versión, a 3 dígitos por segmento, y es la
+misma en los dos bloques:
+
+```sql
+-- Qué hace el parche, y si se puede repetir.
+
+INSERT INTO `migraciones` (`version`, `migration_name`, `start_time`)
+VALUES (NUMERO, 'install_update_vA.B.C.N.sql', NOW())
+ON DUPLICATE KEY UPDATE `migration_name` = VALUES(`migration_name`), `start_time` = NOW(), `end_time` = NULL;
+
+-- Aquí, los cambios del parche.
+
+SET SESSION group_concat_max_len = 16777216;
+UPDATE `migraciones`
+SET `end_time` = NOW(), `estructura` = (SELECT `estructura` FROM `vw_estado_tablas`)
+WHERE `version` = NUMERO;
+```
+
+**Los parches anteriores no llevan esos bloques.** `install_update_migraciones.sql` mira cuáles tiene la base y los apunta, sin
+`start_time`. Si después se aplica uno de los que faltaban, se repite ese parche para apuntarlo.
+
+Una base sin filas en esta tabla **no está sin migrar: está sin registrar**. Hay que aplicarle
+`install_update_migraciones.sql`.
+
+La pantalla de copias de seguridad compara esta tabla con los ficheros de `BD/Update` y dice qué parches faltan.
 
 Esta tabla resuelve la limitación que el manual técnico deja anotada al final del artículo de
 versionado: saber en qué versión está una copia sin depender de un repositorio activo. El dato
