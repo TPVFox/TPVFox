@@ -427,30 +427,15 @@ function importarAlbaranCierreAno() {
         },
         success: function (resultado) {
 
-            if (resultado.ok) {
-                $('#areaAlbaranCierreSeleccionado').html(
-                    '<div class="alert alert-success">' + resultado.message + '</div>'
-                );
-
-                // Si quieres refrescar, hazlo con intención
-                setTimeout(() => location.reload(), 1500);
-
+            if (resultado.error) {
+                $('#areaAlbaranCierreSeleccionado').html(resultado.error);
             } else {
-                $('#areaAlbaranCierreSeleccionado').html(
-                    '<div class="alert alert-danger">' + resultado.message + '</div>'
-                );
+                $('#areaAlbaranCierreSeleccionado').html(resultado.html);
+                setTimeout(() => location.reload(), 1500);
             }
         },
-        error: function (xhr) {
-            let msg = 'Error inesperado al importar el albarán';
-
-            if (xhr.responseJSON && xhr.responseJSON.message) {
-                msg = xhr.responseJSON.message;
-            }
-
-            $('#areaAlbaranCierreSeleccionado').html(
-                '<div class="alert alert-danger">' + msg + '</div>'
-            );
+        error: function () {
+            $('#areaAlbaranCierreSeleccionado').text('Error inesperado al importar el albarán');
         }
     });
 }

@@ -350,60 +350,51 @@ class AlbaranesCompras extends ClaseCompras
         // @ Objetivo:
         // Guardar el cierre del año anterior como la apertura del actual: entra entero, con sus existencias, o no entra nada.
         // @ Parametros:
-        //  $albaran -> (array) El que devuelve ClaseAlbaranCompraXML::simpleXMLToArrayCambioAno(), con su usuario y su tienda.
+        //  $albaran -> (array) El de ClaseAlbaranCompraXML::simpleXMLToArrayCambioAno(), con su usuario y su tienda.
         // @ Devolvemos:
-        //  (array) Lo que devuelve AddAlbaranGuardado(). Si no se puede importar, lanza una excepción con el motivo.
-        // Las existencias se mueven por la conexión del albarán: si no, no se desharían con él
-        $anterior = ModeloP::usarConexion($this->db);
-        try {
-            // Si la conexión ya está dentro de una transacción, con un punto de guardado, para no confirmar la de quien llama
-            $fila = $this->db->query('SELECT @@in_transaction AS dentro')->fetch_assoc();
-            $dentro = (int) $fila['dentro'] === 1;
-            if ($dentro) {
-                $this->db->savepoint('albaran_apertura');
-            } else {
-                $this->db->begin_transaction();
-            }
-            try {
-                // El proveedor queda bloqueado hasta terminar: dos importaciones a la vez van una detrás de otra
-                $consulta = $this->db->prepare('SELECT idProveedor FROM proveedores WHERE idProveedor = ? FOR UPDATE');
-                $consulta->bind_param('i', $albaran['idProveedor']);
-                $consulta->execute();
-                if ($consulta->get_result()->num_rows === 0) {
-                    throw new Exception('El proveedor del cierre no existe en esta base. No se ha importado nada.');
-                }
-                // El guardado compone la sentencia con los textos tal cual: se escapan aquí
-                $albaran['suNumero'] = $this->db->real_escape_string($albaran['suNumero']);
-                $productos = json_decode($albaran['productos'], true);
-                foreach ($productos as $i => $producto) {
-                    foreach (array('cdetalle', 'ccodbar', 'cref') as $campo) {
-                        $productos[$i][$campo] = $this->db->real_escape_string($producto[$campo]);
-                    }
-                }
-                $albaran['productos'] = json_encode($productos);
-                if ($this->ExisteSuNumeroProveedor($albaran['suNumero'], $albaran['idProveedor'])) {
-                    throw new Exception('Ya existe un albarán de apertura con el mismo número para este proveedor.');
-                }
-                $respuesta = $this->AddAlbaranGuardado($albaran, 0);
-                if (isset($respuesta['error'])) {
-                    throw new Exception($respuesta['error']);
-                }
-                if ($dentro) {
-                    $this->db->release_savepoint('albaran_apertura');
-                } else {
-                    $this->db->commit();
-                }
-            } catch (\Throwable $e) {
-                if ($dentro) {
-                    $this->db->query('ROLLBACK TO SAVEPOINT albaran_apertura');
-                } else {
-                    $this->db->rollback();
-                }
-                throw $e;
-            }
-        } finally {
-            ModeloP::usarConexion($anterior);
+        //  (array) 'ok' => true y el 'id' del albarán. Si no se importa, 'ok' => false y su 'motivo', o 'error', el aviso montado, si falla la base.
+        $respuesta = array('ok' => false);
+        // AddAlbaranGuardado() pega los textos a la sentencia tal como llegan
+        $albaran['suNumero'] = $this->db->real_escape_string($albaran['suNumero']);
+        $productos = json_decode($albaran['productos'], true);
+        foreach ($productos as $i => $producto) {
+            $productos[$i]['cdetalle'] = $this->db->real_escape_string($producto['cdetalle']);
+            $productos[$i]['ccodbar'] = $this->db->real_escape_string($producto['ccodbar']);
+            $productos[$i]['cref'] = $this->db->real_escape_string($producto['cref']);
         }
+        $albaran['productos'] = json_encode($productos);
+
+        // Las existencias, por esta conexión: por otra no se desharían
+        $anterior = ModeloP::usarConexion($this->db);
+        $this->db->begin_transaction();
+        try {
+            // El proveedor queda bloqueado: dos importaciones a la vez van una detrás de otra
+            $proveedor = parent::consulta('SELECT idProveedor FROM proveedores WHERE idProveedor = ? FOR UPDATE', array($albaran['idProveedor']));
+            if ($proveedor->num_rows === 0) {
+                $respuesta['motivo'] = 'El proveedor del cierre no existe en esta base. No se ha importado nada.';
+            } elseif ($this->ExisteSuNumeroProveedor($albaran['suNumero'], $albaran['idProveedor'])) {
+                $respuesta['motivo'] = 'Ya existe un albarán de apertura con el mismo número para este proveedor.';
+            } else {
+                $guardado = $this->AddAlbaranGuardado($albaran, 0);
+                if (isset($guardado['error'])) {
+                    throw new Exception(json_encode($guardado));
+                }
+                $respuesta = array('ok' => true, 'id' => $guardado['id']);
+            }
+            if ($respuesta['ok']) {
+                $this->db->commit();
+            } else {
+                $this->db->rollback();
+            }
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            error_log('Importación de la apertura deshecha: ' . $e);
+            $respuesta = array(
+                'ok' => false,
+                'error' => $this->montarAdvertencia('danger', 'No se ha podido importar el albarán. No se ha guardado nada.<br/>Comprueba que todos sus productos existen en este año.', 'OK')
+            );
+        }
+        ModeloP::usarConexion($anterior);
         return $respuesta;
     }
 

@@ -221,7 +221,7 @@ switch ($pulsado) {
     case 'importarAlbaranCierreAno':
         // Importar un albarán pide su permiso, el mismo con el que el listado ofrece importar
         if ($ClasePermisos->getAccion('Importar', array('modulo' => 'mod_compras', 'vista' => 'albaranesListado.php')) != 1) {
-            $respuesta = array('ok' => false, 'message' => 'No tiene permiso para importar albaranes.', 'error' => 'No tiene permiso para importar albaranes.');
+            $respuesta['error'] = $CAlb->montarAdvertencia('danger', 'No tiene permiso para importar albaranes.', 'OK');
             break;
         }
         include_once  $URLCom . '/modulos/mod_compras/tareas/importarAlbaranCierreAno.php';
