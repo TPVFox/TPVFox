@@ -96,6 +96,9 @@ Los que modifican datos (`UPDATE`, `INSERT`, `DELETE`) **no son repetibles por n
 condicionarse o marcarse como no repetibles, y en ese caso la protección es el registro en la
 tabla `migraciones`.
 
+**Un parche que crea una tabla** la añade a una de las dos listas de `modulos/mod_copia_seguridad/clases/ClaseCopiaBase.php`:
+`SE_CONSERVAN`, si pasa al año siguiente, o `VAN_VACIAS`, si es de documentos. Sin eso, la copia de cambio de año no se hace.
+
 ## Vistas
 
 Se crean siempre con `SQL SECURITY INVOKER`:

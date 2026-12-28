@@ -7,6 +7,27 @@ class ClaseCopiaBase
     // Lo que ocupa como mucho cada INSERT, salvo que una sola fila ocupe más
     const TAMANO_INSERT = 1048576;
 
+    // En la copia de cambio de año, cada tabla está en una de estas dos listas. Una que no esté en ninguna la impide
+    const SE_CONSERVAN = array(
+        'acumulado_compras', 'articulos', 'articulosClientes', 'articulosCodigoBarras', 'articulosFamilias',
+        'articulosPrecios', 'articulosProveedores', 'articulosTiendas', 'clientes', 'dispositivos', 'familias',
+        'familiasTienda', 'formasPago', 'indices', 'iva', 'migraciones', 'modulo_balanza', 'modulo_balanza_plus',
+        'modulo_importar_registro', 'modulos_configuracion', 'permisos', 'proveedores', 'relaciones',
+        'relacionesLineas', 'relacionesTemporales', 'relacionesTipos', 'tareas_cron', 'temperaturas', 'tiendas',
+        'tiposVencimiento', 'usuarios',
+    );
+    const VAN_VACIAS = array(
+        'albclifac', 'albcliIva', 'albclilinea', 'albcliltemporales', 'albclit', 'albprofac', 'albproIva',
+        'albprolinea', 'albproltemporales', 'albprot', 'articulosStocks', 'cierres', 'cierres_ivas',
+        'cierres_usuariosFormasPago', 'cierres_usuarios_tickets', 'descuentos_tickets', 'diario_cron', 'faccliIva',
+        'facclilinea', 'faccliltemporales', 'facclit', 'fac_cobros', 'facProCobros', 'facproIva', 'facprolinea',
+        'facproltemporales', 'facprot', 'historico_precios', 'importar_virtuemart_tickets', 'modulo_etiquetado',
+        'modulo_etiquetado_temporal', 'modulo_incidencia', 'modulo_incidenciat', 'pedcliAlb', 'pedcliIva',
+        'pedclilinea', 'pedcliltemporales', 'pedclit', 'pedproAlb', 'pedproIva', 'pedprolinea', 'pedprot',
+        'pedprotemporales', 'stocksRegularizacion', 'stocksRegularizaciont', 'ticketslinea', 'ticketst',
+        'ticketstemporales', 'ticketstIva',
+    );
+
     private $db;
     private $fichero;
     private $huella;
@@ -18,40 +39,62 @@ class ClaseCopiaBase
         $this->db = $conexion;
     }
 
-    public function hacer($ficha)
+    public function hacer($ficha, $tipo = 'seguridad')
     {
         // @ Objetivo:
         // Hacer la copia en un fichero temporal, que el sistema borra al cerrarlo.
         // @ Parametros:
         // $ficha -> (array) Lo que devuelve prepararFichaCopia().
+        // $tipo -> (string) seguridad: la base tal como está. cambioDeAno: la base con la que empieza el año siguiente.
         // @ Devolvemos:
         // Array con ok. Si es true, con fichero (abierto), bytes y nombre para la descarga. Si es false, con motivo.
         $respuesta = array('ok' => false, 'motivo' => 'No se ha podido hacer la copia.');
         try {
             $this->fijarMomento();
             $tablas = $this->leerTablas();
+            $ano = $this->leerAno($tablas);
             $motivo = $this->comprobar($tablas);
+            if ($motivo === '' && $tipo === 'cambioDeAno') {
+                $motivo = $this->comprobarCambioDeAno($tablas, $ano);
+            }
             if ($motivo !== '') {
                 $respuesta['motivo'] = $motivo;
             } else {
-                $ficha = $this->completarFicha($ficha, $tablas);
+                $vacias = array();
+                $nombre = 'tpvfox-';
+                if ($tipo === 'cambioDeAno') {
+                    $vacias = self::VAN_VACIAS;
+                    $nombre = 'tpvfox-cambio-de-ano-';
+                    $ano = (string) ($ano + 1);
+                }
+                $ficha = array('formato' => 1, 'tipo' => $tipo, 'fecha' => date('c'), 'ejercicio' => $ano) + $ficha;
+                $ficha = $this->completarFicha($ficha, $tablas, $vacias);
                 $this->fichero = tmpfile();
                 $this->huella = hash_init('sha256');
                 $this->escribir('-- TPVFox copia: ' . json_encode($ficha, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n");
                 $this->escribir("SET NAMES utf8mb4;\nSET time_zone = '+00:00';\n"
                     . "SET sql_mode = 'NO_AUTO_VALUE_ON_ZERO,NO_ENGINE_SUBSTITUTION';\nSET FOREIGN_KEY_CHECKS = 0;\n");
                 foreach ($tablas as $tabla) {
-                    $this->escribir("\n" . $this->leerCreacion('TABLE', $tabla['TABLE_NAME']) . ";\n");
-                    $this->escribirFilas($tabla['TABLE_NAME']);
+                    $creacion = $this->leerCreacion('TABLE', $tabla['TABLE_NAME']);
+                    if (in_array($tabla['TABLE_NAME'], $vacias, true)) {
+                        // Sin el contador, su numeración empieza en 1
+                        $this->escribir("\n" . preg_replace('/ AUTO_INCREMENT=\d+/', '', $creacion) . ";\n");
+                    } else {
+                        $this->escribir("\n" . $creacion . ";\n");
+                        $this->escribirFilas($tabla['TABLE_NAME']);
+                    }
                 }
                 $this->escribirVistas();
+                if ($tipo === 'cambioDeAno') {
+                    $this->escribirAnoSiguiente($ficha);
+                }
                 $this->escribir("\nSET FOREIGN_KEY_CHECKS = 1;\n");
                 $this->escribir('-- TPVFox fin: ' . hash_final(hash_copy($this->huella)) . "\n");
                 $respuesta = array(
                     'ok' => true,
                     'fichero' => $this->fichero,
                     'bytes' => ftell($this->fichero),
-                    'nombre' => 'tpvfox-' . (int) $ficha['ejercicio'] . '-' . date('Ymd-Hi') . '.sql',
+                    'nombre' => $nombre . (int) $ano . '-' . date('Ymd-Hi') . '.sql',
                 );
             }
         } catch (Throwable $error) {
@@ -104,19 +147,49 @@ class ClaseCopiaBase
         return $respuesta;
     }
 
-    private function completarFicha($ficha, $tablas)
+    private function comprobarCambioDeAno($tablas, $ano)
+    {
+        // @ Devolvemos:
+        // (string) Por qué no se puede hacer la copia de cambio de año, o vacío.
+        $respuesta = '';
+        if (!preg_match('/^\d{4}$/', (string) $ano)) {
+            $respuesta = 'No se ha podido hacer la copia: la tienda no tiene año.';
+        }
+        foreach ($tablas as $tabla) {
+            $nombre = $tabla['TABLE_NAME'];
+            if (!in_array($nombre, self::SE_CONSERVAN, true) && !in_array($nombre, self::VAN_VACIAS, true)) {
+                $respuesta = 'No se ha podido hacer la copia: falta decidir si la tabla ' . $nombre . ' se conserva.';
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function leerAno($tablas)
+    {
+        // @ Devolvemos:
+        // El año de la tienda principal, o null si no se conoce.
+        $respuesta = null;
+        if (in_array('tiendas', array_column($tablas, 'TABLE_NAME'), true)) {
+            $respuesta = $this->leerValor("SELECT ano FROM tiendas WHERE tipoTienda = 'principal' LIMIT 1");
+        }
+
+        return $respuesta;
+    }
+
+    private function completarFicha($ficha, $tablas, $vacias)
     {
         // @ Objetivo:
-        // Añadir a la ficha lo que se lee de la base. Lo que no se conoce va a null.
-        $respuesta = array('formato' => 1, 'fecha' => date('c'), 'ejercicio' => null) + $ficha;
+        // Añadir a la ficha las filas que lleva cada tabla y el estado de la base. Si no se conoce, null.
+        $respuesta = $ficha;
         $respuesta['estado'] = null;
         $respuesta['filas'] = array();
         foreach ($tablas as $tabla) {
             $nombre = $tabla['TABLE_NAME'];
-            $respuesta['filas'][$nombre] = (int) $this->leerValor('SELECT COUNT(*) FROM `' . $nombre . '`');
-        }
-        if (isset($respuesta['filas']['tiendas'])) {
-            $respuesta['ejercicio'] = $this->leerValor("SELECT ano FROM tiendas WHERE tipoTienda = 'principal' LIMIT 1");
+            $respuesta['filas'][$nombre] = 0;
+            if (!in_array($nombre, $vacias, true)) {
+                $respuesta['filas'][$nombre] = (int) $this->leerValor('SELECT COUNT(*) FROM `' . $nombre . '`');
+            }
         }
         if ($this->leerValor("SHOW TABLES LIKE 'vw_estado_tablas'") !== null) {
             $respuesta['estado'] = $this->leerValor('SELECT MD5(estructura) FROM vw_estado_tablas');
@@ -244,6 +317,17 @@ class ClaseCopiaBase
                 throw new Exception('No se sabe en qué orden van las vistas ' . implode(', ', array_keys($pendientes)));
             }
         }
+    }
+
+    private function escribirAnoSiguiente($ficha)
+    {
+        // @ Objetivo:
+        // Poner a cero los contadores de tickets y el año que empieza, en la base que se cargue.
+        $this->escribir("\n");
+        if (isset($ficha['filas']['indices'])) {
+            $this->escribir("UPDATE `indices` SET `numticket` = 0, `tempticket` = 0;\n");
+        }
+        $this->escribir("UPDATE `tiendas` SET `ano` = '" . $ficha['ejercicio'] . "' WHERE `tipoTienda` = 'principal';\n");
     }
 
     private function escribir($texto)

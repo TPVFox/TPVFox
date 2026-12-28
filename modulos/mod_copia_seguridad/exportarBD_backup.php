@@ -1,6 +1,8 @@
 <?php
 // @ Objetivo:
-// Hacer la copia de seguridad de la base y descargarla. Si no se puede, sale la pantalla de copias con el aviso.
+// Hacer la copia de la base y descargarla. Si no se puede, sale la pantalla de copias con el aviso.
+// @ Parametros:
+// tipo -> (GET) cambioDeAno, para la base del año siguiente. Sin él, la copia de seguridad.
 include_once './../../inicial.php';
 require_once $URLCom . '/clases/exigirSesion.php';
 include_once $URLCom . '/modulos/mod_copia_seguridad/clases/ClaseVersionTPVFox.php';
@@ -24,7 +26,11 @@ $carpeta = $URLCom . '/BD/Update/';
 $ficha = prepararFichaCopia($CVersion->leerInstalada(), $CParches->leerFicheros($carpeta), $CParches->leerEstado($carpeta));
 $Conexion = new ClaseConexion();
 $CCopia = new ClaseCopiaBase($Conexion->getConexion());
-$copia = $CCopia->hacer($ficha);
+$tipo = 'seguridad';
+if (isset($_GET['tipo']) && $_GET['tipo'] === 'cambioDeAno') {
+	$tipo = 'cambioDeAno';
+}
+$copia = $CCopia->hacer($ficha, $tipo);
 
 if ($copia['ok']) {
 	while (ob_get_level() > 0) {

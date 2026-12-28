@@ -135,3 +135,19 @@ function prepararFichaCopia($instalada, $ficheros, $estado)
 
     return $respuesta;
 }
+
+function prepararTextoCambioDeAno($tienda)
+{
+    // @ Objetivo:
+    // El texto de la opción que hace la copia de cambio de año.
+    // @ Parametros:
+    // $tienda -> (array) La tienda de la sesión.
+    // @ Devolvemos:
+    // (string) Con el año siguiente al de la tienda, si lo tiene.
+    $respuesta = 'Copia para el año siguiente';
+    if (isset($tienda['ano']) && (int) $tienda['ano'] > 0) {
+        $respuesta = 'Copia para el año ' . ((int) $tienda['ano'] + 1);
+    }
+
+    return $respuesta;
+}
