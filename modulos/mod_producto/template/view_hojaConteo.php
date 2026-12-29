@@ -245,6 +245,7 @@
                             <tr>
                                 <th>L</th>
                                 <th>Id Articulo</th>
+                                <th></th>
                                 <th>Descripcion</th>
                                 <th>Por qué se cuenta</th>
                                 <th>Stock en el programa</th>
@@ -262,6 +263,7 @@
                                 <tr<?php echo $producto['anulado'] ? ' class="tachado"' : ''; ?>>
                                     <td><?php echo $numero + 1; ?></td>
                                     <td><?php echo (int) $producto['idArticulo']; ?></td>
+                                    <td><a class="glyphicon glyphicon-list-alt" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a></td>
                                     <td><?php echo htmlspecialchars($producto['articulo_name']); ?></td>
                                     <td><?php echo htmlspecialchars((string) $producto['porQue']); ?></td>
                                     <td><?php echo $producto['textoStock']; ?></td>
@@ -291,7 +293,6 @@
                                         </td>
                                     <?php } ?>
                                     <td>
-                                        <a class="glyphicon glyphicon-list" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a>
                                         <?php if ($anadir) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Quitar de la hoja"
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
