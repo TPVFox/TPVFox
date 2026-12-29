@@ -1,8 +1,8 @@
 <?php
 // @ Objetivo
 // La lista de hojas de conteo, como la lista de albaranes de compras: a la izquierda las opciones generales y
-// las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. A la izquierda también, el
-// menú de sus tres vistas. Con ?desajustes=1, la derecha enseña los conteos con diferencia, para consultarlos. Con ?ajustes=1, la
+// las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. A la izquierda, detrás de las
+// opciones, los enlaces a sus tres vistas. Con ?desajustes=1, la derecha enseña los conteos con diferencia, para consultarlos. Con ?ajustes=1, la
 // derecha enseña los aplicados abiertos, con su incidencia y su hoja, paginados; ?hoja=N, los de esa hoja; ?id=N, ese
 // aplicado, que es el enlace del documento «Aplicado» de su incidencia. Lo que se lee, se lee antes del HTML.
 include_once './../../inicial.php';
@@ -226,45 +226,44 @@ if ($verAjustes) {
             <h2> Hojas de conteo </h2>
         </div>
         <div class="col-sm-3">
-            <!-- El menú, como el de clientes y proveedores: las tres vistas, las acciones y la configuración -->
-            <ul class="nav nav-pills nav-stacked">
-                <li<?php echo !$verAjustes && !$verDesajustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php">Hojas de conteo</a></li>
-                <li<?php echo $verDesajustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php?desajustes=1">Desajustes</a></li>
-                <li<?php echo $verAjustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a></li>
-            </ul>
             <?php
             // Las opciones que obran sobre una hoja marcada, solo donde se marcan hojas: no en las otras vistas
             if (!$verAjustes && !$verDesajustes) {
-                echo '<h5> Opciones generales</h5>';
+                echo '<h4> Opciones para una selección</h4>';
+                if ($puedeCrearHoja) {
+                    echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
+                }
+                echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'ver'" . ')">Ver</button>';
+                if ($puedeCrearHoja || $puedeContarHoja) {
+                    echo '<button class="btn btn-default" onclick="verHojaConteoMarcada(' . "'editar'" . ')">Modificar</button>';
+                }
+                if ($puedeAnularHoja) {
+                    echo '<button class="btn btn-default" onclick="anularHojasConteoMarcadas()">Anular</button>';
+                }
                 // Reconteo: sin hojas marcadas, las diferencias de los últimos días; con hojas, sus
                 // diferencias o las hojas enteras. La ventana sale con los días y productos de la configuración
                 if ($puedeCrearHoja) {
                     echo '<script>var reconteoHojaConteo = {dias: ' . (int) $configuracionReconteo['reconteo_dias']
                         . ', productos: ' . (int) $configuracionReconteo['reconteo_productos'] . '};</script>';
-                }
-                echo '<ul class="nav nav-pills nav-stacked">';
-                if ($puedeCrearHoja) {
-                    echo '<li><a href="#" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</a></li>';
-                }
-                echo '<li><a href="#" onclick="verHojaConteoMarcada(' . "'ver'" . ')">Ver</a></li>';
-                if ($puedeCrearHoja || $puedeContarHoja) {
-                    echo '<li><a href="#" onclick="verHojaConteoMarcada(' . "'editar'" . ')">Modificar</a></li>';
-                }
-                if ($puedeAnularHoja) {
-                    echo '<li><a href="#" onclick="anularHojasConteoMarcadas()">Anular</a></li>';
-                }
-                if ($puedeCrearHoja) {
-                    echo '<li><a href="#" onclick="reconteoHojasConteo()">Reconteo</a></li>';
+                    echo '<button class="btn btn-default" onclick="reconteoHojasConteo()">Reconteo</button>';
                 }
                 if ($puedeCrearHoja && $seleccionados > 0) {
-                    echo '<li><a href="#" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</a></li>';
+                    echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
                 }
-                echo '</ul>';
-            }
-            if ($puedeConfigurar) {
-                echo '<br><ul class="nav nav-pills nav-stacked"><li><a href="ConfiguracionConteo.php"><i class="glyphicon glyphicon-cog"></i> Configuración</a></li></ul>';
             }
             ?>
+            <h4> Opciones generales</h4>
+            <ul class="nav nav-pills nav-stacked">
+                <li><a href="ListaArticulosRegularizacion.php">Hojas de conteo</a></li>
+                <li><a href="ListaArticulosRegularizacion.php?desajustes=1">Desajustes</a></li>
+                <li><a href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a></li>
+            </ul>
+            <?php if ($puedeConfigurar) { ?>
+                <br>
+                <ul class="nav nav-pills nav-stacked">
+                    <li><a href="ConfiguracionConteo.php">Configuración</a></li>
+                </ul>
+            <?php } ?>
             <div class="col-md-12">
                 <h4 class="text-center"> Hojas abiertas</h4>
                 <table class="table table-striped table-hover">
@@ -420,6 +419,7 @@ if ($verAjustes) {
             <?php } elseif ($verDesajustes) { ?>
                 <!-- LOS DESAJUSTES: los conteos con diferencia de todos los productos, aplicados o no. Solo se consultan:
                      se aplican desde su hoja -->
+                <h3> Desajustes </h3>
                 <p>-Desajustes encontrados: <?php echo (int) $CantidadRegistros; ?></p>
                 <?php echo $htmlPG; ?>
                 <div class="row">
