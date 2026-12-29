@@ -229,7 +229,7 @@ if ($verAjustes) {
             <?php
             // Las opciones que obran sobre una hoja marcada, solo donde se marcan hojas: no en las otras vistas
             if (!$verAjustes && !$verDesajustes) {
-                echo '<h4> Opciones para una selección</h4>';
+                echo '<h4> Opciones generales</h4>';
                 if ($puedeCrearHoja) {
                     echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
                 }
@@ -252,7 +252,7 @@ if ($verAjustes) {
                 }
             }
             ?>
-            <h4> Opciones generales</h4>
+            <h4> Navegación</h4>
             <ul class="nav nav-pills nav-stacked">
                 <li><a href="ListaArticulosRegularizacion.php">Hojas de conteo</a></li>
                 <li><a href="ListaArticulosRegularizacion.php?desajustes=1">Desajustes</a></li>
