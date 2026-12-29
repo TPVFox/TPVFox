@@ -212,6 +212,15 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
     $htmltabla[] = array (  'titulo' => 'Pedidos de Compra',
                                     'html' => htmlTablaPedidos($Producto['pedidos'])
                                 );
+    $conteosFicha = array();
+    if (!empty($Producto['idArticulo'])) {
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        $CHojasFicha = new ClaseHojasConteo();
+        $conteosFicha = $CHojasFicha->ultimosConteos($Producto['idArticulo'], $Tienda['idTienda']);
+    }
+    $htmltabla[] = array (  'titulo' => 'Conteos',
+                                    'html' => htmlTablaConteos($conteosFicha)
+                                );
     $htmltabla[] = array (  'titulo' => 'Familias',
                                     'html' => htmlTablaFamilias($Producto['familias'], $id)
                                 );
@@ -424,8 +433,6 @@ if ($CTArticulos->SetPlugin('ClaseVirtuemart') !== false ){
 // Los aplicados abiertos del producto, para el aviso bajo el stock: corrigieron el stock y falta resolver su causa.
 $htmlAplicados = '';
 if (!empty($Producto['idArticulo'])) {
-    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
-    $CHojasFicha = new ClaseHojasConteo();
     $aplicadosFicha = $CHojasFicha->aplicadosAbiertos($Producto['idArticulo'], $Tienda['idTienda']);
     $htmlAplicados = htmlAplicadosAbiertos($aplicadosFicha);
 }

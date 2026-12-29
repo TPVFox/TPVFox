@@ -304,6 +304,53 @@ function htmlTablaPedidos($pedidos)
     return $html;
 }
 
+function htmlTablaConteos($conteos)
+{
+    // @ Objetivo
+    // La tabla del panel «Conteos» de la ficha: cada conteo con su fecha, su hoja, lo contado, la diferencia, qué se
+    // hizo con ella y el enlace a la hoja.
+    // @ Parametros
+    // $conteos: los de ClaseHojasConteo::ultimosConteos().
+    // @ Devolvemos
+    // El html de la tabla, o el aviso si no se pudieron leer.
+    if (isset($conteos['error'])) {
+        $html = $conteos['error'];
+    } else {
+        $html =  '<table class="table table-striped">'
+            . '      <thead>'
+            . '          <tr>'
+            . '              <th>Fecha</th>'
+            . '              <th>Nº hoja</th>'
+            . '              <th>Contado</th>'
+            . '              <th>Diferencia</th>'
+            . '              <th>Estado</th>'
+            . '              <th></th>'
+            . '          </tr>'
+            . '      </thead>';
+        foreach ($conteos as $conteo) {
+            $diferencia = textoDiferenciaHojaConteo($conteo['diferencia']);
+            $estado = '';
+            if ($conteo['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO) {
+                $estado = 'Aplicado';
+            } elseif ($conteo['estadoAplicado'] === K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO) {
+                $estado = 'Documentado';
+            } elseif ($diferencia !== 'Coincide') {
+                $estado = 'Sin aplicar';
+            }
+            $html .= '<tr>'
+                . '<td>' . date_format(date_create($conteo['fecha']), 'd-m-Y') . '</td>'
+                . '<td>' . $conteo['idHoja'] . '</td>'
+                . '<td>' . cantidadHojaConteo($conteo['contado']) . '</td>'
+                . '<td>' . $diferencia . '</td>'
+                . '<td>' . $estado . '</td>'
+                . '<td><a class="glyphicon glyphicon-new-window" href="../../modulos/mod_producto/hojaConteo.php?id=' . $conteo['idHoja'] . '"></a></td>'
+                . '</tr>';
+        }
+        $html .= '</table>  ';
+    }
+    return $html;
+}
+
 function  htmlTablaRefTiendas($crefTiendas, $link, $permiso_borrar = 0)
 {
     // @ Objetivo
@@ -1473,7 +1520,7 @@ function htmlRespuestaRegularizacion($respuesta)
 function htmlAplicadosAbiertos($aplicados)
 {
     // @ Objetivo
-    // El aviso de la ficha bajo el stock: cada aplicado abierto del producto, con su diferencia, su fecha y su
+    // El aviso de la ficha bajo el stock: cada aplicado abierto del producto, con su diferencia, la fecha de su conteo y su
     // motivo. Sin ninguno, nada.
     // @ Parametros
     // $aplicados: los de ClaseHojasConteo::aplicadosAbiertos().
@@ -1488,7 +1535,7 @@ function htmlAplicadosAbiertos($aplicados)
                 $motivo = 'ajuste antiguo';
             }
             $diferencia = textoDiferenciaHojaConteo($aplicado['stockModif']);
-            $fecha = date('d/m/Y', strtotime($aplicado['fechaRegularizacion']));
+            $fecha = date('d/m/Y', strtotime($aplicado['fecha']));
             $html .= '<div><b>Aplicado abierto:</b> ' . htmlspecialchars($diferencia) . ', del ' . $fecha . ' (' . htmlspecialchars($motivo) . ')</div>';
         }
         $CHojas = new ClaseHojasConteo();

@@ -167,6 +167,12 @@ $htmltabla[] = ['titulo' => 'Códigos de Barras',      'html' => htmlTablaCodBar
 $htmltabla[] = ['titulo' => 'Proveedores - Costes',   'html' => htmlTablaProveedoresCostes($proveedores_costes['proveedores'], $borrar_ref_prov)];
 $htmltabla[] = ['titulo' => 'Albaranes de Compra',    'html' => htmlTablaAlbaranes($Producto['albaranes'])];
 $htmltabla[] = ['titulo' => 'Pedidos de Compra',      'html' => htmlTablaPedidos($Producto['pedidos'])];
+$conteosFicha = [];
+if (!empty($Producto['idArticulo'])) {
+    include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+    $conteosFicha = (new ClaseHojasConteo())->ultimosConteos($Producto['idArticulo'], $Tienda['idTienda']);
+}
+$htmltabla[] = ['titulo' => 'Conteos',                'html' => htmlTablaConteos($conteosFicha)];
 $htmltabla[] = ['titulo' => 'Familias',               'html' => htmlTablaFamilias($Producto['familias'], $id)];
 
 $linkVirtuemart = 'Error al obtener datos';

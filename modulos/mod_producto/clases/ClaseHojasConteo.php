@@ -2514,13 +2514,15 @@ class ClaseHojasConteo extends TFModelo
         // @ Parametros
         //      $idArticulo y $idTienda -> el producto y la tienda; $bloquear -> si se bloquean las filas.
         // @ Devolvemos
-        //      (array) las filas, la más antigua primero.
+        //      (array) las filas, la más antigua primero; fecha, la del conteo o, sin él, la del aplicado.
         $bloqueo = '';
         if ($bloquear) {
             $bloqueo = ' FOR UPDATE';
         }
         $filas = $this->consulta(
-            'SELECT id, fechaRegularizacion, stockModif - anulado AS stockModif, origen, idConteo FROM stocksRegularizacion'
+            'SELECT id, fechaRegularizacion, stockModif - anulado AS stockModif, origen, idConteo, IFNULL((SELECT h.fechaFinal FROM stocksRegularizacion c'
+            . ' JOIN stocksRegularizaciont h ON h.id = c.idstocksRegularizaciont WHERE c.id = stocksRegularizacion.idConteo), fechaRegularizacion) AS fecha'
+            . ' FROM stocksRegularizacion'
             . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL ORDER BY fechaRegularizacion' . $bloqueo,
             array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
         );
@@ -3990,6 +3992,35 @@ class ClaseHojasConteo extends TFModelo
                 . ' ORDER BY h.fechaFinal, r.id',
                 array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, K_STOCKREGULARIZACION_ESTADO_ANULADO,
                     (string) $fechaInicial, (string) $fechaFinal)
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    public function ultimosConteos($idArticulo, $idTienda)
+    {
+        // @ Objetivo
+        // Los 15 últimos conteos de un producto para su ficha, el más reciente primero: los de conteosDelProducto(),
+        // sin los anulados.
+        // @ Parametros
+        //      $idArticulo y $idTienda -> el producto y la tienda.
+        // @ Devolvemos
+        //      array de filas: idHoja, fecha, contado, diferencia y estadoAplicado, el de su último aplicado o null.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $filas = $this->consulta(
+                'SELECT h.id AS idHoja, h.fechaFinal AS fecha, r.stockFinal AS contado, r.stockFinal - r.stockActual AS diferencia,'
+                . ' (SELECT ap.estado FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1) AS estadoAplicado'
+                . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+                . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ?'
+                . ' ORDER BY h.fechaFinal DESC, r.id DESC LIMIT 15',
+                array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO)
             );
             $respuesta = array();
             if (!empty($filas['datos'])) {
