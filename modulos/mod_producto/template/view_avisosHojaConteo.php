@@ -14,11 +14,11 @@
 <template id="avisoUnaHoja"><?php echo $CHojas->montarAdvertencia('warning', 'Marca una sola hoja para verla o modificarla.', 'OK'); ?></template>
 <template id="avisoMarcaHojas"><?php echo $CHojas->montarAdvertencia('warning', 'Marca las hojas que quieres anular.', 'OK'); ?></template>
 <template id="avisoEscribeQuePaso"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe qué pasó.', 'OK'); ?></template>
-<template id="avisoUnidadesAnular"><?php echo $CHojas->montarAdvertencia('warning', 'Las unidades tienen que ser un número mayor que 0 y no más de las que quedan.', 'OK'); ?></template>
+<template id="avisoUnidadesAnular"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe un número mayor que 0, sin pasar de las que quedan.', 'OK'); ?></template>
 <template id="avisoEscribeRazon"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe la razón para deshacer la anulación.', 'OK'); ?></template>
-<template id="avisoAnotaContado"><?php echo $CHojas->montarAdvertencia('warning', 'Anota lo contado antes de guardar. Si no queda nada, pulsa «No queda» y después «Guardar y siguiente».', 'OK'); ?></template>
+<template id="avisoAnotaContado"><?php echo $CHojas->montarAdvertencia('warning', 'Anota lo contado. Si no queda nada, pulsa «No queda».', 'OK'); ?></template>
 <template id="avisoProductoBaja"><?php echo $CHojas->montarAdvertencia('warning', 'Este producto no se puede añadir: está de baja.', 'OK'); ?></template>
-<template id="avisoNoQuedanMovil"><?php echo $CHojas->montarAdvertencia('success', 'No quedan productos por contar. Puedes dar la hoja por terminada desde el ordenador.', 'OK'); ?></template>
+<template id="avisoNoQuedanMovil"><?php echo $CHojas->montarAdvertencia('success', 'No quedan productos por contar. Termina la hoja desde el ordenador.', 'OK'); ?></template>
 
 <!-- Las preguntas: «Volver» cierra la ventana sin hacer nada -->
 <template id="preguntaAplicarProducto">
@@ -27,7 +27,7 @@
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
 <template id="preguntaAplicarHoja">
-    <p>¿Aplicar al stock la diferencia de cada producto de la hoja (<span class="origenPregunta"></span>)? Cada uno queda como un aplicado propio.</p>
+    <p>¿Aplicar al stock las diferencias de toda la hoja (<span class="origenPregunta"></span>)?</p>
     <button type="button" class="btn btn-primary" onclick="aplicarHojaConteoConfirmado()">Aplicar</button>
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
@@ -47,26 +47,23 @@
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
 <template id="preguntaIniciarConteo">
-    <p>Al iniciar el conteo se guardan la hora y el stock de cada producto, y ya no se pueden añadir ni quitar productos.</p>
-    <p>Imprime la hoja o usa tarjetas para contar: si cuentas sin ellas, se compara con el stock de este momento.</p>
-    <p>¿Iniciar el conteo?</p>
+    <p>Después no se pueden añadir ni quitar productos. ¿Iniciar el conteo?</p>
     <button type="button" class="btn btn-primary" onclick="iniciarConteoHojaConteoConfirmado()">Iniciar el conteo</button>
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
 <template id="preguntaImprimirEnCreacion">
-    <p>Solo imprime si vas a contar ahora. Al imprimir, la hoja pasa a En conteo y ya no se pueden añadir ni quitar productos.</p>
-    <p>¿Vas a hacer el conteo?</p>
+    <p>Solo imprime si vas a contar ahora: después no se pueden añadir ni quitar productos.</p>
     <button type="button" class="btn btn-primary" onclick="imprimirHojaConteoConfirmado()">Imprimir y contar</button>
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
 <template id="preguntaTerminarHoja">
-    <p>¿Terminar el conteo de la hoja? Se guarda lo contado y ya no se puede cambiar.</p>
+    <p>¿Terminar el conteo? Después no se puede cambiar.</p>
     <button type="button" class="btn btn-success" onclick="darPorTerminadaHojaConteoConfirmada()">Terminar el conteo</button>
     <button type="button" class="btn btn-default" onclick="cerrarPopUp()">Volver</button>
 </template>
 <template id="preguntaDeshacerAnulacion">
     <div class="form-group">
-        <label for="razonDeshacer">¿Por qué se deshace la anulación? La razón queda en la incidencia de la hoja.</label>
+        <label for="razonDeshacer">¿Por qué se deshace la anulación?</label>
         <textarea class="form-control" id="razonDeshacer" rows="2"></textarea>
     </div>
     <div id="avisoVentanaHojaConteo"></div>
@@ -103,9 +100,7 @@
 <template id="formReconteoDiferencias">
     <p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control numeroEnLinea" min="1" max="90" value=""> días,
         hasta <input type="number" id="productosReconteo" class="form-control numeroEnLinea" min="1" max="200" value=""> productos.</p>
-    <p>De cada producto vale su último conteo: si coincide, no entra. Entran primero los menos contados.
-        Lo contado hoy no entra: para recontarlo, marca su hoja.</p>
-    <p>Se crea una hoja de conteo nueva con esos productos.</p>
+    <p>Entran primero los menos contados. Lo contado hoy no entra: para recontarlo, marca su hoja.</p>
     <button type="button" class="btn btn-primary" onclick="enviarReconteoHojasConteo()">Crear la hoja de reconteo</button>
 </template>
 <template id="formReconteoHojas">
