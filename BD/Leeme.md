@@ -122,28 +122,19 @@ Registra qué se ha aplicado en cada base.
 | `end_time` | Fin. Si está vacío, la migración no terminó |
 | `breakpoint` | Marca de parada manual |
 | `estructura` | Cómo quedaron las tablas al terminar: una línea por tabla, columna, índice, clave y vista |
+| `idUsuario` | Quién lo aplicó desde el programa |
 
-**Cada parche se apunta a sí mismo**, con dos bloques: uno al empezar y otro al terminar. El cliente de MySQL se para en el
-primer error, así que un parche que falla queda sin `end_time`. `NUMERO` es la versión, a 3 dígitos por segmento, y es la
-misma en los dos bloques:
+**Un parche lleva solo su cambio.** Se aplica desde la pantalla de copias de seguridad, con «Aplicar los parches que faltan», y el
+programa lo apunta: al empezar, el nombre, la versión, la hora y quién; al terminar, el fin y cómo quedan las tablas. Si uno
+falla queda sin `end_time`, los siguientes no se aplican, y al volver a pulsar se repite ese. Por eso tiene que poder ejecutarse
+dos veces, y no puede usar `DELIMITER`, que es del cliente de MySQL.
 
-```sql
--- Qué hace el parche, y si se puede repetir.
+Sin número en el nombre, un parche no se aplica desde la pantalla. El usuario de MySQL tiene que poder crear y cambiar tablas y
+vistas.
 
-INSERT INTO `migraciones` (`version`, `migration_name`, `start_time`)
-VALUES (NUMERO, 'install_update_vA.B.C.N.sql', NOW())
-ON DUPLICATE KEY UPDATE `migration_name` = VALUES(`migration_name`), `start_time` = NOW(), `end_time` = NULL;
-
--- Aquí, los cambios del parche.
-
-SET SESSION group_concat_max_len = 16777216;
-UPDATE `migraciones`
-SET `end_time` = NOW(), `estructura` = (SELECT `estructura` FROM `vw_estado_tablas`)
-WHERE `version` = NUMERO;
-```
-
-**Los parches anteriores no llevan esos bloques.** `install_update_migraciones.sql` mira cuáles tiene la base y los apunta, sin
-`start_time`. Si después se aplica uno de los que faltaban, se repite ese parche para apuntarlo.
+**El único que se apunta a sí mismo es `install_update_migraciones.sql`:** crea lo que usan los apuntes, mira qué parches anteriores
+tiene la base y los apunta, sin `start_time`. El programa lo aplica el primero. Su nombre está en `PARCHE_APUNTES`, en
+`modulos/mod_copia_seguridad/clases/ClaseParchesBase.php`: al darle número, se cambia también ahí.
 
 Una base sin filas en esta tabla **no está sin migrar: está sin registrar**. Hay que aplicarle
 `install_update_migraciones.sql`.
