@@ -2,6 +2,8 @@
 // La copia de seguridad de la base de datos, entera, en un fichero SQL que se carga en una base vacía.
 // No hereda TFModelo: necesita una conexión solo para ella, que lee todas las tablas en el mismo momento.
 
+include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
+
 class ClaseCopiaBase
 {
     // Lo que ocupa como mucho cada INSERT, salvo que una sola fila ocupe más
@@ -84,7 +86,7 @@ class ClaseCopiaBase
                         $this->escribirFilas($tabla['TABLE_NAME']);
                     }
                 }
-                $this->escribirVistas();
+                $this->escribirVistas($ano);
                 if ($tipo === 'cambioDeAno') {
                     $this->escribirAnoSiguiente($ficha);
                 }
@@ -289,14 +291,22 @@ class ClaseCopiaBase
         return '(' . implode(',', $valores) . ')';
     }
 
-    private function escribirVistas()
+    private function escribirVistas($ano)
     {
         // @ Objetivo:
         // Escribir las vistas, sin el usuario que las creó. Una que usa otra va detrás de ella.
+        // @ Parametros:
+        // $ano -> El ejercicio de la copia.
         $pendientes = array();
         foreach ($this->db->query("SHOW FULL TABLES WHERE Table_type = 'VIEW'")->fetch_all() as $vista) {
-            $creacion = $this->leerCreacion('VIEW', $vista[0]);
-            $pendientes[$vista[0]] = preg_replace('/ DEFINER=`[^`]*`@`[^`]*`/', '', $creacion, 1);
+            if ($vista[0] === ClaseVistaStock::NOMBRE) {
+                // Lee otras bases: se compone para aquella en la que se importe
+                $CVistaStock = new ClaseVistaStock($this->db);
+                $this->escribir("\n" . $CVistaStock->componerParaCopia($ano) . ";\n");
+            } else {
+                $creacion = $this->leerCreacion('VIEW', $vista[0]);
+                $pendientes[$vista[0]] = preg_replace('/ DEFINER=`[^`]*`@`[^`]*`/', '', $creacion, 1);
+            }
         }
         while (count($pendientes) > 0) {
             $escritas = 0;

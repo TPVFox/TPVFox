@@ -8,6 +8,7 @@
         <accion nombre="ComprobarExistencias" descripcion="Comprobar las existencias del ejercicio vigente" permiso="0"></accion>
         <accion nombre="AdmitirComprobacion" descripcion="Admitir en el ejercicio anterior el fichero del vigente" permiso="0"></accion>
         <accion nombre="ExportarComprobacion" descripcion="Descargar el fichero de intercambio y el informe final" permiso="0"></accion>
+        <accion nombre="ActualizarVistaStock" descripcion="Añadir los años anteriores a la vista de stock" permiso="0"></accion>
     </vista>
     <vista nombre="AplicarRelacion.php" descripcion="Aplicar una relación a un periodo" permiso="0">
         <accion nombre="ver" descripcion="Calcular la aplicación de una relación" permiso="0"></accion>

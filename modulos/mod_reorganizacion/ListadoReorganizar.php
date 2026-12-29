@@ -130,6 +130,17 @@
                                 <td></td>
                             </tr>
                         <?php } ?>
+                        <?php
+                        $puedeActualizarVista = isset($ClasePermisos) && $ClasePermisos->getAccion('ActualizarVistaStock') == 1;
+                        if ($puedeActualizarVista) { ?>
+                            <!-- La vista con los movimientos de stock de tres años -->
+                            <tr>
+                                <td><button class="btn" onclick="modalVistaStock()">
+                                        <span class="glyphicon glyphicon-list-alt"> </span>Actualizar vista de stock</button></td>
+                                <td>Añadir a la vista de los movimientos de stock los dos años anteriores</td>
+                                <td></td>
+                            </tr>
+                        <?php } ?>
 
                         <?php if (count($CReorganizar->SetPlugin('ClaseVirtuemart')->TiendaWeb) > 0) {;
                             // Solo mostramos si hay web conectada a tienda principal.
@@ -248,6 +259,20 @@
                         </form>
                     <?php } ?>
                     <button type="button" class="btn btn-primary" id="btnComprobacionStockIniciar" onclick="iniciarComprobacionStockDesdeModal()">Comprobar</button>
+                </script>
+            <?php } ?>
+            <?php if ($puedeActualizarVista) {
+                include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
+                $basesVista = (new ClaseVistaStock($BDTpv))->proponerBases(); ?>
+                <!-- Contenido del modal: las bases de los años anteriores -->
+                <script type="text/template" id="plantillaModalVistaStock">
+                    <p>Las bases de los dos años anteriores. Si falta alguna, deja su caja vacía.</p>
+                    <div class="form-group"><label for="vistaStockAnterior">Año anterior</label>
+                        <input type="text" class="form-control" id="vistaStockAnterior" value="<?php echo htmlspecialchars($basesVista['anterior'], ENT_QUOTES); ?>"></div>
+                    <div class="form-group"><label for="vistaStockAntes">Dos años antes</label>
+                        <input type="text" class="form-control" id="vistaStockAntes" value="<?php echo htmlspecialchars($basesVista['antes'], ENT_QUOTES); ?>"></div>
+                    <div id="resultadoVistaStock"></div>
+                    <button type="button" class="btn btn-primary" id="btnActualizarVistaStock" onclick="actualizarVistaStock()">Actualizar</button>
                 </script>
             <?php } ?>
         </div>

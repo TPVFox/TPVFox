@@ -902,3 +902,23 @@ function validarDatosFormulario(datos, seccion) {
     },
   });
 }
+
+// La vista de stock
+
+function modalVistaStock() {
+  abrirModalConTitulo("Actualizar vista de stock", $("#plantillaModalVistaStock").html());
+}
+
+function actualizarVistaStock() {
+  var parametros = {
+    pulsado: "actualizarVistaStock",
+    anterior: $("#vistaStockAnterior").val(),
+    antes: $("#vistaStockAntes").val(),
+  };
+  $("#btnActualizarVistaStock").prop("disabled", true);
+  ajaxStock(parametros, function (response) {
+    var obj = JSON.parse(response);
+    $("#resultadoVistaStock").html(obj.ok ? obj.html : obj.error);
+    $("#btnActualizarVistaStock").prop("disabled", false);
+  });
+}

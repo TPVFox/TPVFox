@@ -459,4 +459,21 @@ switch ($pulsado) {
         }
         echo json_encode($respuesta);
         return $respuesta;
+
+    // La vista de stock: añadirle los movimientos de los dos años anteriores.
+    case 'actualizarVistaStock':
+        include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
+        $CVistaStock = new ClaseVistaStock($BDTpv);
+        if ($ClasePermisos->getAccion('ActualizarVistaStock', array('modulo' => 'mod_reorganizacion', 'vista' => 'ListadoReorganizar.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tienes permiso para actualizar la vista de stock: pídeselo al administrador.');
+        } else {
+            $respuesta = $CVistaStock->actualizar(trim($_POST['anterior']), trim($_POST['antes']));
+        }
+        if ($respuesta['ok']) {
+            $respuesta['html'] = $CVistaStock->montarAdvertencia('success', $respuesta['texto'], 'OK');
+        } else {
+            $respuesta['error'] = $CVistaStock->montarAdvertencia('warning', htmlspecialchars($respuesta['motivo'], ENT_QUOTES), 'OK');
+        }
+        echo json_encode($respuesta);
+        return $respuesta;
 }
