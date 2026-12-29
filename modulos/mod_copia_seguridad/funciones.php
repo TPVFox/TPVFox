@@ -68,14 +68,16 @@ function prepararVersionInstalada($instalada)
     return $respuesta;
 }
 
-function prepararVersionBase($estado)
+function prepararVersionBase($estado, $permisoParches = 0, $permisoCopia = 0)
 {
     // @ Objetivo:
     // Preparar los textos del bloque «Versión de la base».
     // @ Parametros:
     // $estado -> (array) Lo que devuelve ClaseParchesBase::leerEstado(), o null.
+    // $permisoParches, $permisoCopia -> Los del usuario para aplicar los parches y para hacer la copia.
     // @ Devolvemos:
-    // Array con aviso (html), version, ultimo, y listas: cada una con su titulo y sus parches.
+    // Array con aviso (html), version, ultimo, listas (cada una con su titulo y sus parches), sePuedeAplicar y
+    // sePuedeCopiar.
     $respuesta = array('aviso' => '', 'version' => 'Al día', 'ultimo' => '', 'listas' => array());
 
     if ($estado === null) {
@@ -109,6 +111,10 @@ function prepararVersionBase($estado)
             $respuesta['listas'][] = array('titulo' => $titulo, 'parches' => $estado['desconocidos']);
         }
     }
+
+    $pendientes = $estado === null || count($estado['faltan']) > 0 || count($estado['sinTerminar']) > 0;
+    $respuesta['sePuedeAplicar'] = $pendientes && $permisoParches == 1;
+    $respuesta['sePuedeCopiar'] = $permisoCopia == 1;
 
     return $respuesta;
 }

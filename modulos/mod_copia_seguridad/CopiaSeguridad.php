@@ -12,8 +12,9 @@
 	$CVersion = new ClaseVersionTPVFox($URLCom);
 	$versionInstalada = prepararVersionInstalada($CVersion->leerInstalada());
 	$CParches = new ClaseParchesBase();
-	$versionBase = prepararVersionBase($CParches->leerEstado($URLCom . '/BD/Update/'));
 	$permisoCopia = $ClasePermisos->getAccion('nuevaCopia', array('modulo' => 'mod_copia_seguridad', 'vista' => 'CopiaSeguridad.php'));
+	$permisoParches = $ClasePermisos->getAccion('AplicarParches', array('modulo' => 'mod_copia_seguridad', 'vista' => 'CopiaSeguridad.php'));
+	$versionBase = prepararVersionBase($CParches->leerEstado($URLCom . '/BD/Update/'), $permisoParches, $permisoCopia);
 	$textoCambioDeAno = prepararTextoCambioDeAno($Tienda);
 	// Lo trae exportarBD_backup.php cuando no se ha podido hacer la copia
 	if (!isset($avisoCopia)) {
@@ -32,7 +33,7 @@
 		// Declaramos variables globales
 		var checkID = [];
 	</script>
-	<script src="<?php echo $HostNombre; ?>/modulos/mod_copia_seguridad/funciones.js"></script>
+	<script src="<?php echo $HostNombre; ?>/modulos/mod_copia_seguridad/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
 	<script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
 
 
@@ -82,6 +83,10 @@
 			</div>
 		</div>
 	</div>
+	<?php // Incluimos paginas modales
+	echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js"></script>';
+	include $RutaServidor . '/' . $HostNombre . '/plugins/modal/ventanaModal.php';
+	?>
 </body>
 
 </html>

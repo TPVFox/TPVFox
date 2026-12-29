@@ -8,6 +8,8 @@ VALUES (4005036, 'install_update_migraciones.sql', NOW())
 ON DUPLICATE KEY UPDATE `migration_name` = VALUES(`migration_name`), `start_time` = NOW(), `end_time` = NULL;
 
 ALTER TABLE `migraciones` ADD COLUMN IF NOT EXISTS `estructura` longtext DEFAULT NULL;
+-- Quién aplicó el parche desde el programa
+ALTER TABLE `migraciones` ADD COLUMN IF NOT EXISTS `idUsuario` int(11) DEFAULT NULL;
 
 -- Cómo están las tablas de la base en uso, en una sola fila: una línea por tabla, columna, índice, clave y vista. De las
 -- vistas se quita el nombre de la base y la codificación con que se cargaron, que cambian sin que la vista sea otra.

@@ -2,6 +2,7 @@
 <modulo nombre="mod_copia_seguridad" descripcion="Copia Seguridad" permiso="0">
     <vista nombre="CopiaSeguridad.php" descripcion="Copia Seguridad" permiso="0">
         <accion nombre="nuevaCopia" descripcion="Hacer Copia Seguridad" permiso="0"></accion>
+        <accion nombre="AplicarParches" descripcion="Aplicar los parches de la base" permiso="0"></accion>
         <accion nombre="restaurar" descripcion="Restaurar" permiso="0"></accion>
     </vista>
 </modulo>

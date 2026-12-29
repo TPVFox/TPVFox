@@ -19,4 +19,16 @@
             <?php } ?>
         </ul>
     <?php } ?>
+    <?php if ($versionBase['sePuedeAplicar']) { ?>
+        <button type="button" class="btn btn-primary" onclick="modalAplicarParches()">Aplicar los parches que faltan</button>
+        <script type="text/template" id="plantillaModalParches">
+            <p>Aplícalos con la tienda cerrada.</p>
+            <?php if ($versionBase['sePuedeCopiar']) { ?>
+                <p><a href="./exportarBD_backup.php">Hacer Copia Seguridad</a></p>
+            <?php } ?>
+            <div class="checkbox"><label><input type="checkbox" id="copiaDeHoy"> Ya tengo la copia de hoy</label></div>
+            <div id="resultadoAplicarParches"></div>
+            <button type="button" class="btn btn-primary" id="btnAplicarParches" onclick="aplicarParches()">Aplicar</button>
+        </script>
+    <?php } ?>
 </div>
