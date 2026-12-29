@@ -291,6 +291,7 @@
                                         </td>
                                     <?php } ?>
                                     <td>
+                                        <a class="glyphicon glyphicon-list" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a>
                                         <?php if ($anadir) { ?>
                                             <a class="glyphicon glyphicon-trash" title="Quitar de la hoja"
                                                 onclick="quitarProductoHojaConteo(<?php echo (int) $hoja['id']; ?>, <?php echo (int) $producto['id']; ?>)"></a>
