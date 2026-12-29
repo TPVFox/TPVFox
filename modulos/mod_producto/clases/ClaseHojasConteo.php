@@ -3770,8 +3770,8 @@ class ClaseHojasConteo extends TFModelo
     {
         // @ Objetivo
         // Crear una hoja de reconteo, en creación, con cada producto una vez:
-        //  - sin hojas, los productos cuyo último conteo de los últimos $dias días no coincide, los más recientes
-        //    primero, hasta $productos;
+        //  - sin hojas, los productos cuyo último conteo de los últimos $dias días no coincide, sin los contados hoy:
+        //    primero los menos contados y, a igualdad, los que llevan más tiempo sin contarse, hasta $productos;
         //  - con hojas, todas contadas: en modo 'diferencias', sus productos cuyo último conteo en ellas no coincide;
         //    en modo 'completo', todos sus productos. Sin límite: las hojas las ha elegido quien cuenta.
         // El porqué de cada producto dice su diferencia y su hoja, o que es un reconteo completo de su hoja. Las
@@ -3812,13 +3812,18 @@ class ClaseHojasConteo extends TFModelo
         $filas = array('datos' => array());
         if ($motivo === '' && count($ids) === 0) {
             $limite = (int) $productos;
-            // Los conteos de las hojas contadas de esos días, del más reciente al más antiguo
+            // Los conteos de las hojas contadas de esos días, sin los productos contados hoy: primero los menos contados y,
+            // a igualdad, los que llevan más tiempo sin contarse. Los de cada producto, del más reciente al más antiguo
+            $conteos = ' FROM stocksRegularizacion r JOIN stocksRegularizaciont t ON t.id = r.idstocksRegularizaciont'
+                . ' WHERE r.idTienda = ? AND r.estado = ? AND t.estado = ? AND r.fechaRegularizacion >= NOW() - INTERVAL ? DAY';
+            $parametros = array((int) $idTienda, K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA, (int) $dias);
             $filas = $this->consulta(
-                'SELECT r.idArticulo, r.stockModif, r.idstocksRegularizaciont AS idHoja FROM stocksRegularizacion r'
-                . ' JOIN stocksRegularizaciont t ON t.id = r.idstocksRegularizaciont'
-                . ' WHERE r.idTienda = ? AND r.estado = ? AND t.estado = ? AND r.fechaRegularizacion >= NOW() - INTERVAL ? DAY'
-                . ' ORDER BY r.fechaRegularizacion DESC, r.id DESC',
-                array((int) $idTienda, K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA, (int) $dias)
+                'SELECT c.idArticulo, c.stockModif, c.idHoja FROM'
+                . ' (SELECT r.id, r.idArticulo, r.stockModif, r.fechaRegularizacion, r.idstocksRegularizaciont AS idHoja' . $conteos . ') c'
+                . ' JOIN (SELECT r.idArticulo, COUNT(*) AS veces, MAX(r.fechaRegularizacion) AS ultimo' . $conteos
+                . ' GROUP BY r.idArticulo HAVING MAX(r.fechaRegularizacion) < CURDATE()) p ON p.idArticulo = c.idArticulo'
+                . ' ORDER BY p.veces, p.ultimo, c.idArticulo, c.fechaRegularizacion DESC, c.id DESC',
+                array_merge($parametros, $parametros)
             );
         } elseif ($motivo === '' && $modo === 'diferencias') {
             // Los conteos de las hojas marcadas, del más reciente al más antiguo
@@ -3867,9 +3872,9 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         if ($motivo === '' && count($elegidos) === 0) {
-            $motivo = 'No hay nada que recontar: ' . (count($ids) === 0
-                ? 'ningún producto tiene diferencia en su último conteo de esos días.'
-                : 'ningún producto de las hojas marcadas tiene diferencia.');
+            $motivo = count($ids) === 0
+                ? 'No hay nada que recontar. Lo contado hoy no entra: para recontarlo, marca su hoja.'
+                : 'No hay nada que recontar: ningún producto de las hojas marcadas tiene diferencia.';
         }
         if ($motivo !== '') {
             $respuesta = $this->rechazo($motivo);

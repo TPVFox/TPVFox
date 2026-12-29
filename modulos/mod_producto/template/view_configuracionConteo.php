@@ -74,7 +74,7 @@
                     <div class="col-md-6 form-group">
                         <label for="reconteo_productos">Productos del reconteo:</label>
                         <input type="number" class="form-control" name="reconteo_productos" id="reconteo_productos" min="1" max="200" value="<?php echo (int) $configuracion['reconteo_productos']; ?>" />
-                        <small>De 1 a 200. Los productos que entran como mucho en ese reconteo, los más recientes; se puede cambiar en la ventana.</small>
+                        <small>De 1 a 200. Los productos que entran como mucho en ese reconteo; se puede cambiar en la ventana.</small>
                     </div>
                     <div class="col-md-12 form-group">
                         <label>«Qué pasó» predefinidos al documentar aplicados:</label>
