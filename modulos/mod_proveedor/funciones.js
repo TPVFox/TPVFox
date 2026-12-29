@@ -86,6 +86,20 @@ function abrirResumen(idProveedor, tipoDoc = "") {
     "./OtrasVistas/resumenAlbaranes.php?id=" + idProveedor + parametros;
 }
 
+function conservarFechasResumen(formulario) {
+  // @ Objetivo
+  // Al cambiar de proveedor en el resumen de albaranes, llevar las fechas de la pantalla aunque no se haya
+  // pulsado «Resumen fechas». Sin cambiarlas, van las del formulario: así «Todo» sigue en todo.
+  var inicial = document.getElementById("fechaInicial");
+  var final = document.getElementById("fechaFinal");
+  var cambiadas =
+    inicial.value !== inicial.defaultValue || final.value !== final.defaultValue;
+  if (cambiadas && inicial.value !== "" && final.value !== "") {
+    formulario.elements.fechaIni.value = inicial.value;
+    formulario.elements.fechaFin.value = final.value;
+  }
+}
+
 function imprimirResumen(dedonde, id, fechaInicial, fechaFinal) {
   var parametros = {
     pulsado: "imprimirResumenAlbaran",

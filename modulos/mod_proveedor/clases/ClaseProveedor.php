@@ -58,6 +58,34 @@ class ClaseProveedor extends TFModelo
         return $this->consulta($sql, array(intval($id)));
     }
 
+    public function buscarPorNumeroONombre($texto)
+    {
+        // @ Objetivo:
+        // Los proveedores que se piden con un texto: el de ese número o, si no lo hay, los que tienen todas sus
+        // palabras en el nombre comercial o en la razón social, por nombre.
+        // @ Parametros:
+        //      $texto -> (string) el número o el nombre.
+        // @ Devolvemos:
+        //      (array) las filas de los proveedores; vacío, si no hay ninguno.
+        $proveedores = array();
+        if (ctype_digit($texto)) {
+            $proveedores = $this->obtenerProveedores('WHERE idProveedor = ?', array(intval($texto)));
+        }
+        if (count($proveedores) === 0 && $texto !== '') {
+            $condiciones = array();
+            $params = array();
+            foreach (preg_split('/\s+/', $texto) as $palabra) {
+                // Los comodines de LIKE se buscan como texto
+                $buscada = '%' . addcslashes($palabra, '%_\\') . '%';
+                $condiciones[] = '(nombrecomercial LIKE ? OR razonsocial LIKE ?)';
+                $params[] = $buscada;
+                $params[] = $buscada;
+            }
+            $proveedores = $this->obtenerProveedores('WHERE ' . implode(' AND ', $condiciones) . ' ORDER BY nombrecomercial, idProveedor', $params);
+        }
+        return $proveedores;
+    }
+
     public function documentosDelEjercicio($idProveedor)
     {
         // @ Objetivo:

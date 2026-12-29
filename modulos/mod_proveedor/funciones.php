@@ -136,6 +136,49 @@ function comprobarFechas($fechaIni, $fechaFin)
     return $resultado;
 }
 
+function nombreDelProveedor($proveedor)
+{
+    // @ Objetivo:
+    // El nombre de un proveedor para elegirlo: el comercial o, si no lo tiene, la razón social.
+    // @ Parametros:
+    // $proveedor -> (array) La fila del proveedor.
+    // @ Devolvemos:
+    // (string) El nombre, escapado.
+    $nombre = (string) $proveedor['nombrecomercial'];
+    if (trim($nombre) === '') {
+        $nombre = (string) $proveedor['razonsocial'];
+    }
+    return htmlspecialchars($nombre, ENT_QUOTES);
+}
+
+function htmlProveedoresEncontrados($texto, $proveedores, $parametros)
+{
+    // @ Objetivo:
+    // El mensaje del resumen de albaranes cuando lo escrito no es de un solo proveedor: que no existe, o la lista
+    // de los que coinciden para elegir uno, con 20 como mucho.
+    // @ Parametros:
+    // $texto -> (string) Lo que se escribió.
+    // $proveedores -> (array) Los que coinciden: vacío, o más de uno.
+    // $parametros -> (array) Lo que lleva cada enlace además del número: las fechas y el orden.
+    // @ Devolvemos:
+    // (string) El html del mensaje.
+    $escrito = htmlspecialchars($texto, ENT_QUOTES);
+    if (count($proveedores) === 0) {
+        $html = 'No existe el proveedor ' . $escrito . '.';
+    } else {
+        $html = 'Varios proveedores coinciden con «' . $escrito . '». Elige uno:<ul class="proveedoresEncontrados">';
+        foreach (array_slice($proveedores, 0, 20) as $proveedor) {
+            $direccion = 'resumenAlbaranes.php?' . http_build_query(array('id' => $proveedor['idProveedor']) + $parametros);
+            $html .= '<li><a href="' . htmlspecialchars($direccion, ENT_QUOTES) . '">' . $proveedor['idProveedor'] . ' · ' . nombreDelProveedor($proveedor) . '</a></li>';
+        }
+        $html .= '</ul>';
+        if (count($proveedores) > 20) {
+            $html .= 'Hay ' . count($proveedores) . '. Escribe algo más del nombre.';
+        }
+    }
+    return $html;
+}
+
 function validarCortesAbc($corteA, $corteB)
 {
     // @ Objetivo:
