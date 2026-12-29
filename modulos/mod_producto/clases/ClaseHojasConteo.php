@@ -4007,6 +4007,7 @@ class ClaseHojasConteo extends TFModelo
         // Los aplicados abiertos de un producto para su mayor, entre las dos fechas y por su fecha: los mismos que
         // suma la regeneración del stock (sumaAplicadosAbiertos), con lo que queda de cada uno. Un ajuste antiguo de
         // la ficha también lo es, sin motivo. El documentado ya está en su albarán y el anulado del todo no mueve nada.
+        // La fecha es la del conteo, la de fin de su hoja, y no la de aplicarlo; sin conteo, la del aplicado.
         // @ Parametros
         //      $idArticulo y $idTienda -> el producto y la tienda; $fechaInicial y $fechaFinal -> el periodo del mayor.
         // @ Devolvemos
@@ -4014,10 +4015,12 @@ class ClaseHojasConteo extends TFModelo
         //      O el aviso fijo en ['error'], si la base falla.
         try {
             $filas = $this->consulta(
-                'SELECT id, fechaRegularizacion AS fecha, stockModif - anulado AS cantidad, origen FROM stocksRegularizacion'
-                . ' WHERE idArticulo = ? AND idTienda = ? AND estado = ? AND idstocksRegularizaciont IS NULL'
-                . ' AND DATE(fechaRegularizacion) >= ? AND DATE(fechaRegularizacion) <= ?'
-                . ' ORDER BY fechaRegularizacion, id',
+                'SELECT ap.id, IFNULL(h.fechaFinal, ap.fechaRegularizacion) AS fecha, ap.stockModif - ap.anulado AS cantidad, ap.origen'
+                . ' FROM stocksRegularizacion ap LEFT JOIN stocksRegularizacion c ON c.id = ap.idConteo'
+                . ' LEFT JOIN stocksRegularizaciont h ON h.id = c.idstocksRegularizaciont'
+                . ' WHERE ap.idArticulo = ? AND ap.idTienda = ? AND ap.estado = ? AND ap.idstocksRegularizaciont IS NULL'
+                . ' AND DATE(IFNULL(h.fechaFinal, ap.fechaRegularizacion)) >= ? AND DATE(IFNULL(h.fechaFinal, ap.fechaRegularizacion)) <= ?'
+                . ' ORDER BY fecha, ap.id',
                 array((int) $idArticulo, (int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, (string) $fechaInicial, (string) $fechaFinal)
             );
             $respuesta = array();

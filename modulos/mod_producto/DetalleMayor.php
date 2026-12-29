@@ -247,8 +247,14 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
 
                                 $dia = Date("w", strtotime($movimiento['fecha'])); // Obtengo un numero de la semana (0-6)
 
+                                $hastaConteo = $movimiento['fecha'];
+                                if ($movimiento['tipodoc'] === 'A') {
+                                    // Un aplicado tiene la hora de su conteo: el conteo va delante
+                                    $hastaConteo = date(FORMATO_FECHA_MYSQL, strtotime($movimiento['fecha'] . ' +1 second'));
+                                }
+
                                 // Los conteos de antes de este movimiento que son del mes que se cierra, antes de su subtotal.
-                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], $mes, $verConteos, $HostNombre);
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $hastaConteo, $mes, $verConteos, $HostNombre);
 
                                 if ($mes <> Date("m", strtotime($movimiento['fecha']))) {
                                     // Solo entra cuando el mes cambia
@@ -274,7 +280,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 }
 
                                 // Y los de antes de este movimiento que son ya de su mes.
-                                echo pintarConteosMayor($conteos, $siguienteConteo, $movimiento['fecha'], null, $verConteos, $HostNombre);
+                                echo pintarConteosMayor($conteos, $siguienteConteo, $hastaConteo, null, $verConteos, $HostNombre);
 
                                 array_push($datosMes, $movimiento);
 
