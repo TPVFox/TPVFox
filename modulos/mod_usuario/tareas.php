@@ -12,7 +12,18 @@ $Cusuario = new ClaseUsuarios($BDTpv);
 
 $pulsado = $_POST['pulsado'];
 
+// Todas las órdenes piden el permiso de cambiar permisos, menos quitar la configuración propia
+$propia = $pulsado === 'eliminarConfigModulo' && (string) $_POST['idUsuario'] === (string) $Usuario['id'];
+if (!$propia && $ClasePermisos->getAccion('permiso', array('modulo' => 'mod_usuario', 'vista' => 'usuario.php')) != 1) {
+	$pulsado = 'sinPermiso';
+}
+
 switch ($pulsado) {
+
+	case 'sinPermiso':
+		$aviso = $Cusuario->montarAdvertencia('warning', 'No tienes permiso para cambiar usuarios: pídeselo al administrador.', 'OK');
+		$respuesta = array('error' => $aviso, 'html' => $aviso);
+		break;
 
 	case 'CopiarDescripcion':
 

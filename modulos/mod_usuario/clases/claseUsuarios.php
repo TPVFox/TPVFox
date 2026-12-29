@@ -1,7 +1,9 @@
 <?php
 include_once $RutaServidor . $HostNombre . '/modulos/claseModelo.php';
+include_once $URLCom . '/clases/traits/MontarAdvertenciaTrait.php';
 class ClaseUsuarios extends modelo
 {
+	use MontarAdvertenciaTrait;
 
 	public function getConfiguracionModulo($idUsuario)
 	{
