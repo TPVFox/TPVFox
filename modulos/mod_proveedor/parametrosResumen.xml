@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Las cajas de la ventana de proveedores en el resumen de albaranes (OtrasVistas/resumenAlbaranes.php), aparte de
+parametros.xml para no depender de la copia que se guarda en cache/.
+-->
+<parametros>
+	<cajas_input data-obj="id_input">
+		<caja_input>
+			<nombre id_input="cajaBusquedaproveedor">cajaBusquedaproveedor</nombre>
+			<teclas>
+				<action tecla="13">buscarProveedor</action>
+			</teclas>
+		</caja_input>
+		<!-- Las filas: con Intro, el propio botón de la fila hace de clic -->
+		<caja_input>
+			<nombre id_input="N_">idN</nombre>
+			<teclas>
+				<action tecla="13">elegir</action>
+			</teclas>
+		</caja_input>
+	</cajas_input>
+</parametros>

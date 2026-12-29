@@ -86,6 +86,42 @@ function abrirResumen(idProveedor, tipoDoc = "") {
     "./OtrasVistas/resumenAlbaranes.php?id=" + idProveedor + parametros;
 }
 
+function buscarProveedor(dedonde, idcaja, valor = "", popup = "") {
+  // @ Objetivo
+  // Buscar otro proveedor desde el resumen de albaranes, en la ventana de las compras, y abrir el del elegido.
+  // @ Parametros
+  //      dedonde -> De dónde venimos
+  //      idcaja  -> La caja desde la que se busca
+  //      valor   -> Lo que se busca o, si viene de la ventana, el número del elegido
+  //      popup   -> "popup" si se ha elegido en la ventana
+  if (popup === "popup") {
+    // Elegido en la ventana: su resumen, con las fechas de la pantalla
+    window.location.href =
+      "resumenAlbaranes.php?id=" + valor +
+      "&fechaIni=" + $("#fechaInicial").val() +
+      "&fechaFin=" + $("#fechaFinal").val();
+  } else {
+    $.ajax({
+      data: { pulsado: "buscarProveedor", busqueda: valor, dedonde: dedonde, idcaja: idcaja },
+      url: "../../mod_compras/tareas.php",
+      type: "post",
+      success: function (response) {
+        var resultado = $.parseJSON(response);
+        abrirModal("Listado Proveedores", resultado.html["html"]);
+        focusAlLanzarModal("cajaBusquedaproveedor");
+      },
+    });
+  }
+}
+
+function controladorAcciones(caja, accion, tecla) {
+  // @ Objetivo
+  // Las acciones de las teclas de la ventana de proveedores (parametrosResumen.xml).
+  if (accion === "buscarProveedor") {
+    buscarProveedor("resumen", caja.id_input, caja.darValor());
+  }
+}
+
 function imprimirResumen(dedonde, id, fechaInicial, fechaFinal) {
   var parametros = {
     pulsado: "imprimirResumenAlbaran",

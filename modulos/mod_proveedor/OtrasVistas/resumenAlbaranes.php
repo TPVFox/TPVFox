@@ -143,6 +143,11 @@ if (!isset($fechaInicial)) {
     $fechaInicial = date('Y') . '-01-01';
 }
 
+// Las teclas de la ventana donde se busca otro proveedor
+include_once $URLCom . '/controllers/parametros.php';
+$ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_proveedor/parametrosResumen.xml');
+$VarJS = $Controler->ObtenerCajasInputParametros($ClasesParametros->getRoot());
+
 $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
 ?>
 
@@ -154,6 +159,11 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
     include_once $URLCom . '/head.php';
     ?>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_proveedor/funciones.js?v=<?php echo filemtime($URLCom . '/modulos/mod_proveedor/funciones.js'); ?>"></script>
+    <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js?v=<?php echo filemtime($URLCom . '/lib/js/teclado.js'); ?>"></script>
+    <script src="<?php echo $HostNombre; ?>/plugins/modal/func_modal.js?v=<?php echo filemtime($URLCom . '/plugins/modal/func_modal.js'); ?>"></script>
+    <script type="text/javascript">
+        <?php echo $VarJS; ?>
+    </script>
 
 </head>
 
@@ -193,7 +203,8 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
                         <span class="input-group-btn"><input type="submit" class="btn btn-default" value="Ir"></span>
                     </span>
                 </form>
-                <b>Nombre: </b><?php echo $datosProveedor['datos'][0]['nombrecomercial']; ?></br>
+                <b>Nombre: </b><?php echo $datosProveedor['datos'][0]['nombrecomercial']; ?>
+                <a class="btn glyphicon glyphicon-search buscar" title="Buscar otro proveedor" onclick="buscarProveedor('resumen', 'Proveedor')"></a></br>
                 <b>Razón social: </b><?php echo $datosProveedor['datos'][0]['razonsocial']; ?></br>
                 <b>NIF:</b><?php echo $datosProveedor['datos'][0]['nif']; ?></br>
             </div>
@@ -425,6 +436,7 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
             </div>
         </div>
     </div>
+    <?php include $URLCom . '/plugins/modal/ventanaModal.php'; ?>
 </body>
 <script>
     // Las cabeceras del resumen de productos ordenan al pulsarlas
