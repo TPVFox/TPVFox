@@ -29,6 +29,7 @@
                 <?php echo $avisoPagina; ?>
             </div>
         <?php } else { ?>
+            <?php echo $avisoPagina; ?>
             <!-- Los botones del documento -->
             <div class="col-md-12">
                 <div class="col-md-8">

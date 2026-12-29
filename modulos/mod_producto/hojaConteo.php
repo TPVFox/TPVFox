@@ -26,7 +26,11 @@ $avisoLectura = '';
 $hoja = $CHojas->hoja($idHoja);
 $productos = array();
 $conAplicados = false;
+$alDia = array();
 if ($hoja !== null && !isset($hoja['error'])) {
+    if ($hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA) {
+        $alDia = $CHojas->ponerAlDiaHoja($idHoja);
+    }
     $productos = $CHojas->productos($idHoja);
     $conAplicados = $CHojas->tieneAplicados((int) $hoja['id']);
 }
@@ -38,6 +42,8 @@ foreach (array($hoja, $productos, $conAplicados) as $lectura) {
 if ($avisoLectura !== '') {
     $hoja = null;
     $productos = array();
+} elseif (isset($alDia['error'])) {
+    $avisoLectura = $alDia['error'];
 }
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrear = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
