@@ -291,6 +291,22 @@ class ClaseCopiaBase
         return '(' . implode(',', $valores) . ')';
     }
 
+    private function escribirVistaStock($ano)
+    {
+        // @ Objetivo:
+        // Escribir la vista de stock. Lee otras bases: se compone para aquella en la que se importe.
+        // @ Parametros:
+        // $ano -> El ejercicio de la copia.
+        // La clase usa la conexión de la copia, y al terminar se devuelve la que había
+        $anterior = ModeloP::usarConexion($this->db);
+        try {
+            $CVistaStock = new ClaseVistaStock();
+            $this->escribir("\n" . $CVistaStock->componerParaCopia($ano) . ";\n");
+        } finally {
+            ModeloP::usarConexion($anterior);
+        }
+    }
+
     private function escribirVistas($ano)
     {
         // @ Objetivo:
@@ -300,9 +316,7 @@ class ClaseCopiaBase
         $pendientes = array();
         foreach ($this->db->query("SHOW FULL TABLES WHERE Table_type = 'VIEW'")->fetch_all() as $vista) {
             if ($vista[0] === ClaseVistaStock::NOMBRE) {
-                // Lee otras bases: se compone para aquella en la que se importe
-                $CVistaStock = new ClaseVistaStock($this->db);
-                $this->escribir("\n" . $CVistaStock->componerParaCopia($ano) . ";\n");
+                $this->escribirVistaStock($ano);
             } else {
                 $creacion = $this->leerCreacion('VIEW', $vista[0]);
                 $pendientes[$vista[0]] = preg_replace('/ DEFINER=`[^`]*`@`[^`]*`/', '', $creacion, 1);

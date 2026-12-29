@@ -25,6 +25,14 @@
         $caja->parametros->parametro[0] = $dedonde;
     }
     $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
+
+    // La vista de stock: las bases de los dos años anteriores que se proponen
+    $puedeActualizarVista = isset($ClasePermisos) && $ClasePermisos->getAccion('ActualizarVistaStock') == 1;
+    if ($puedeActualizarVista) {
+        include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
+        $CVistaStock = new ClaseVistaStock();
+        $basesVista = $CVistaStock->proponerBases();
+    }
     ?>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_reorganizacion/funciones.js"></script>
@@ -130,9 +138,7 @@
                                 <td></td>
                             </tr>
                         <?php } ?>
-                        <?php
-                        $puedeActualizarVista = isset($ClasePermisos) && $ClasePermisos->getAccion('ActualizarVistaStock') == 1;
-                        if ($puedeActualizarVista) { ?>
+                        <?php if ($puedeActualizarVista) { ?>
                             <!-- La vista con los movimientos de stock de tres años -->
                             <tr>
                                 <td><button class="btn" onclick="modalVistaStock()">
@@ -261,9 +267,7 @@
                     <button type="button" class="btn btn-primary" id="btnComprobacionStockIniciar" onclick="iniciarComprobacionStockDesdeModal()">Comprobar</button>
                 </script>
             <?php } ?>
-            <?php if ($puedeActualizarVista) {
-                include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
-                $basesVista = (new ClaseVistaStock($BDTpv))->proponerBases(); ?>
+            <?php if ($puedeActualizarVista) { ?>
                 <!-- Contenido del modal: las bases de los años anteriores -->
                 <script type="text/template" id="plantillaModalVistaStock">
                     <p>Las bases de los dos años anteriores. Si falta alguna, deja su caja vacía.</p>
