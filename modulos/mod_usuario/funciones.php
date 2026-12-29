@@ -232,7 +232,7 @@ function htmlPermisosUsuario($permisosUsuario, $admin, $ClasePermisos, $Usuarios
 	$permiso = 0;
 	$checked = "";
 	$i = 0;
-	if ($admin !== 0) {
+	if ($admin != 0) {
 		$html .= 'Copiar permisos de : <select id="usuario">';
 		foreach ($Usuarios['datos'] as $usuario) {
 			$html .= '<option value="' . $usuario['id'] . '">' . $usuario['username'] . '</option>';
