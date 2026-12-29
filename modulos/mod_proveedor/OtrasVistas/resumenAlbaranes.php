@@ -12,34 +12,17 @@ $Controler = new ControladorComun;
 // $fechaInicial="";
 // $fechaFinal="";
 $style = 'style="display:none;"';
-$avisoProveedor = '';
 if (isset($_GET['id'])) {
-    // En la caja se escribe el número o el nombre: si es de un solo proveedor, su resumen; si no, el aviso y, si se
-    // venía de otro, el que estaba
-    $proveedorPedido = trim((string) $_GET['id']);
-    $proveedoresEncontrados = $CProveedor->buscarPorNumeroONombre($proveedorPedido);
-    $idAnterior = 0;
-    if (isset($_GET['idActual'])) {
-        $idAnterior = intval($_GET['idActual']);
-    }
-    if (count($proveedoresEncontrados) === 1) {
-        $id = intval($proveedoresEncontrados[0]['idProveedor']);
-    } else {
-        $id = $idAnterior;
-        if ($proveedorPedido !== '' || $idAnterior === 0) {
-            $parametrosResumen = array_intersect_key($_GET, array_flip(array('fechaIni', 'fechaFin', 'campoorden', 'sentidoorden')));
-            $avisoProveedor = $CProveedor->montarAdvertencia('warning', htmlProveedoresEncontrados($proveedorPedido, $proveedoresEncontrados, $parametrosResumen), 'OK');
-        }
-    }
+    $id = intval($_GET['id']);
     $idProveedor = $id;
     $datosProveedor = $CProveedor->getProveedor($id);
     if (!isset($datosProveedor['error']) && empty($datosProveedor['datos'])) {
-        // Ningún proveedor que enseñar: se avisa y se termina
+        // Un número que no es de un proveedor: se avisa y se termina
         echo '<!DOCTYPE html><html><head>';
         include_once $URLCom . '/head.php';
         echo '</head><body>';
         include_once $URLCom . '/modulos/mod_menu/menu.php';
-        echo $avisoProveedor;
+        echo '<div class="alert alert-warning">No existe el proveedor ' . $id . '</div>';
         echo '</body></html>';
         exit;
     }
@@ -160,16 +143,6 @@ if (!isset($fechaInicial)) {
     $fechaInicial = date('Y') . '-01-01';
 }
 
-// Las fechas que lleva la caja del proveedor: las pedidas, vacías en «Todo», o las de la pantalla
-$fechaIniCaja = $fechaInicial;
-$fechaFinCaja = $fechaFinal;
-if (isset($_GET['fechaIni']) && isset($_GET['fechaFin'])) {
-    $fechaIniCaja = $_GET['fechaIni'];
-    $fechaFinCaja = $_GET['fechaFin'];
-}
-// Las sugerencias de la caja
-$proveedoresSugeridos = $CProveedor->obtenerProveedores('ORDER BY nombrecomercial');
-
 $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
 ?>
 
@@ -194,7 +167,6 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
                 . '</div>';
         }
     }
-    echo $avisoProveedor;
     ?>
 
     <div class="container">
@@ -208,22 +180,18 @@ $mod_vista = array('vista' => 'facturasListado.php', 'modulo' => 'mod_compras');
             <div class="col-md-3 ">
                 <a class="btn btn-primary" onclick="imprimirResumen('albaran', '<?php echo $id; ?>', '<?php echo $fechaInicial; ?>', '<?php echo $fechaFinal; ?>')">Imprimir resumen</a>
                 <h4><u>DATOS DEL PROVEEDOR</u></h4>
-                <form method="get" class="form-inline" onsubmit="conservarFechasResumen(this)">
-                    <input type="hidden" name="fechaIni" value="<?php echo htmlspecialchars($fechaIniCaja, ENT_QUOTES); ?>">
-                    <input type="hidden" name="fechaFin" value="<?php echo htmlspecialchars($fechaFinCaja, ENT_QUOTES); ?>">
-                    <input type="hidden" name="idActual" value="<?php echo $id; ?>">
+                <form method="get" class="form-inline">
+                    <?php if (isset($_GET['fechaIni']) && isset($_GET['fechaFin'])) { ?>
+                    <input type="hidden" name="fechaIni" value="<?php echo htmlspecialchars($_GET['fechaIni'], ENT_QUOTES); ?>">
+                    <input type="hidden" name="fechaFin" value="<?php echo htmlspecialchars($_GET['fechaFin'], ENT_QUOTES); ?>">
+                    <?php } ?>
                     <input type="hidden" name="campoorden" value="<?php echo $campoOrden; ?>">
                     <input type="hidden" name="sentidoorden" value="<?php echo $sentidoOrden; ?>">
-                    <b>ID o nombre: </b>
-                    <span class="input-group input-group-sm" style="width:150px; display:inline-table; vertical-align:middle;">
-                        <input type="text" name="id" value="<?php echo $id; ?>" list="sugerenciasProveedor" autocomplete="off" onfocus="this.select()" class="form-control" title="Escribe el número o el nombre de otro proveedor y pulsa Intro: se conservan las fechas">
+                    <b>ID: </b>
+                    <span class="input-group input-group-sm" style="width:130px; display:inline-table; vertical-align:middle;">
+                        <input type="text" name="id" value="<?php echo $id; ?>" inputmode="numeric" class="form-control" title="Escribe el número de otro proveedor y pulsa Intro: se conservan las fechas">
                         <span class="input-group-btn"><input type="submit" class="btn btn-default" value="Ir"></span>
                     </span>
-                    <datalist id="sugerenciasProveedor">
-                        <?php foreach ($proveedoresSugeridos as $sugerido) { ?>
-                            <option value="<?php echo intval($sugerido['idProveedor']); ?>"><?php echo nombreDelProveedor($sugerido); ?></option>
-                        <?php } ?>
-                    </datalist>
                 </form>
                 <b>Nombre: </b><?php echo $datosProveedor['datos'][0]['nombrecomercial']; ?></br>
                 <b>Razón social: </b><?php echo $datosProveedor['datos'][0]['razonsocial']; ?></br>
