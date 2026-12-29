@@ -440,4 +440,23 @@ switch ($pulsado) {
         include 'tareas/hermanasAplicacion.php';
         echo json_encode($respuesta);
         return $respuesta;
+
+    // Los que no tienen movimientos en el año: marcar los de la lista y aplicar lo marcado.
+    case 'marcarSinMovimientos':
+    case 'aplicarSinMovimientos':
+        include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseSinMovimientos.php';
+        $CSinMovimientos = new ClaseSinMovimientos();
+        $busqueda = isset($_POST['busqueda']) ? (string) $_POST['busqueda'] : '';
+        if ($ClasePermisos->getAccion('Aplicar', array('modulo' => 'mod_reorganizacion', 'vista' => 'SinMovimientos.php')) != 1) {
+            $respuesta = array('error' => $CSinMovimientos->montarAdvertencia('warning', 'No tienes permiso para aplicar: pídeselo al administrador.', 'OK'));
+        } elseif ($pulsado === 'aplicarSinMovimientos') {
+            include 'tareas/aplicarSinMovimientos.php';
+        } else {
+            $respuesta = marcarSinMovimientos($busqueda, (array) json_decode($_POST['ids'], true), $_POST['marcar'] == 1);
+            if (!$respuesta['ok']) {
+                $respuesta['error'] = $CSinMovimientos->montarAdvertencia('warning', $respuesta['motivo'], 'OK');
+            }
+        }
+        echo json_encode($respuesta);
+        return $respuesta;
 }

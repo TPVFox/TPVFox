@@ -121,6 +121,15 @@
                                 <td></td>
                             </tr>
                         <?php } ?>
+                        <?php if (isset($ClasePermisos) && $ClasePermisos->getAccion('ver', array('modulo' => 'mod_reorganizacion', 'vista' => 'SinMovimientos.php')) == 1) { ?>
+                            <!-- Productos, clientes y proveedores sin movimientos en el año -->
+                            <tr>
+                                <td><a class="btn" href="SinMovimientos.php">
+                                        <span class="glyphicon glyphicon-filter"> </span>Sin movimientos</a></td>
+                                <td>Marcar con un indicativo, dar de baja o eliminar los productos, clientes y proveedores sin movimientos en el año</td>
+                                <td></td>
+                            </tr>
+                        <?php } ?>
 
                         <?php if (count($CReorganizar->SetPlugin('ClaseVirtuemart')->TiendaWeb) > 0) {;
                             // Solo mostramos si hay web conectada a tienda principal.

@@ -450,3 +450,83 @@ function generarAlbaranesConLimite(array $productos, string $identificador, int 
         generarCierreAlbaran($productos, $identificador, $idProveedor, $serieAlbaranCierre);
     }
 }
+
+
+function respuestasSinMovimientos($datos)
+{
+    // @ Objetivo:
+    // Leer lo que se respondió en la pantalla de los que no tienen movimientos; lo que falta, sin tocar nada.
+    // @ Parametros:
+    // $datos -> (array) Los de la petición.
+    // @ Devolvemos:
+    // (array) tipo, sinIndicativo, conIndicativo, conMovimientos, indicativo y nuevoIndicativo.
+    $respuestas = array(
+        'tipo' => 'productos',
+        'sinIndicativo' => 'nada',
+        'conIndicativo' => 'nada',
+        'conMovimientos' => 'dejar',
+        'indicativo' => '',
+        'nuevoIndicativo' => '',
+    );
+    foreach ($respuestas as $campo => $valor) {
+        if (isset($datos[$campo]) && is_string($datos[$campo])) {
+            $respuestas[$campo] = trim($datos[$campo]);
+        }
+    }
+
+    return $respuestas;
+}
+
+function empezarBusquedaSinMovimientos($respuestas, $filas)
+{
+    // @ Objetivo:
+    // Guardar en la sesión una búsqueda nueva: lo respondido, lo que se enseña que se hará a cada uno y los que
+    // salen marcados. Sustituye a la que hubiera.
+    // @ Parametros:
+    // $filas -> (array) Las de ClaseSinMovimientos::buscar().
+    // @ Devolvemos:
+    // (string) El número de la búsqueda.
+    $ofrecidos = array();
+    $marcados = array();
+    foreach ($filas as $fila) {
+        if ($fila['accion'] !== 'nada') {
+            $ofrecidos[$fila['id']] = array('accion' => $fila['accion'], 'nombre' => $fila['nombre']);
+        }
+        if ($fila['marcado']) {
+            $marcados[$fila['id']] = true;
+        }
+    }
+    $_SESSION['sinMovimientos'] = array(
+        'busqueda' => uniqid(),
+        'respuestas' => $respuestas,
+        'ofrecidos' => $ofrecidos,
+        'marcados' => $marcados,
+    );
+
+    return $_SESSION['sinMovimientos']['busqueda'];
+}
+
+function marcarSinMovimientos($busqueda, $ids, $marcar)
+{
+    // @ Objetivo:
+    // Marcar o desmarcar unos cuantos de la búsqueda que está en la sesión.
+    // @ Parametros:
+    // $busqueda -> (string) El número de la búsqueda de la pantalla.
+    // $ids -> (array) Sus números; los que la búsqueda no ofreció no se marcan.
+    // $marcar -> (bool) Marcar o desmarcar.
+    // @ Devolvemos:
+    // (array) 'ok' y 'Nitems', cuántos quedan marcados, o 'motivo'.
+    if (isset($_SESSION['sinMovimientos']) && $_SESSION['sinMovimientos']['busqueda'] === $busqueda) {
+        foreach ($ids as $id) {
+            unset($_SESSION['sinMovimientos']['marcados'][intval($id)]);
+            if ($marcar && isset($_SESSION['sinMovimientos']['ofrecidos'][intval($id)])) {
+                $_SESSION['sinMovimientos']['marcados'][intval($id)] = true;
+            }
+        }
+        $respuesta = array('ok' => true, 'Nitems' => count($_SESSION['sinMovimientos']['marcados']));
+    } else {
+        $respuesta = array('ok' => false, 'motivo' => 'Esta lista ya no vale: vuelve a buscar.');
+    }
+
+    return $respuesta;
+}
