@@ -1205,6 +1205,7 @@ function tablasSubMes($clase, $datosArray, $productoTipo)
             <td><b>Entradas</b></td>
             <td><b>Salidas</b></td>
             <td></td>
+            <td></td>
             <td><b>Compras</b></td>
             <td><b>Ventas</b></td>
             <td><b>Beneficios</b></td>
@@ -1213,7 +1214,7 @@ function tablasSubMes($clase, $datosArray, $productoTipo)
             <td colspan=2><b>Subtotal</b></td>
             <td><b>" . number_format($datosArray['cantidades'][0][0], $productoTipo, '.', '') . "</b></td>
             <td><b>" . number_format($datosArray['cantidades'][0][1], $productoTipo, '.', '') . "</b></td>
-            <td></td><td><b>" . number_format($datosArray['importes'][0][0], 2, '.', '') . "</b></td>
+            <td></td><td></td><td><b>" . number_format($datosArray['importes'][0][0], 2, '.', '') . "</b></td>
             <td><b>" . number_format($datosArray['importes'][0][1], 2, '.', '') . "</b></td>
             <td><b>" . number_format($datosArray['importes'][0][2], 2, '.', '') . " €</b></td>
         </tr>";
@@ -1320,8 +1321,8 @@ function cantidadHojaConteo($cantidad)
 function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
 {
     // @ Objetivo
-    // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada ni salida. Como un movimiento: en la
-    // columna del stock, lo contado —la existencia del mayor ya la da la fila de arriba—; el documento, la hoja;
+    // La línea de un conteo en el mayor, solo para enseñarlo: sin entrada, salida ni stock, que ya lo da la
+    // fila de arriba. En la columna «Conteo», lo contado; el documento, la hoja;
     // el nombre, el tipo de conteo —o «Ajuste», un ajuste antiguo—; el estado, la diferencia, con el stock contra
     // el que se mide al pasar el ratón. Oculta si la casilla «Ver conteos» está desmarcada, o si el conteo está anulado:
     // esa la enseña «Ver anulados», en gris.
@@ -1341,7 +1342,7 @@ function htmlLineaConteoMayor($conteo, $ver, $HostNombre)
     return '<tr class="filaConteo ' . ($anulado ? 'filaConteoAnulado active text-muted' : 'info') . '"' . $estilo . '>'
         . '<td></td>'
         . '<td>' . htmlspecialchars($conteo['fecha']) . '</td>'
-        . '<td></td><td></td>'
+        . '<td></td><td></td><td></td>'
         . '<td>' . cantidadHojaConteo($conteo['contado']) . '</td>'
         . '<td></td><td></td>'
         . '<td>' . $documento . '</td>'

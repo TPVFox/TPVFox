@@ -199,6 +199,7 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                             <th>Entrada</th>
                             <th>Salida</th>
                             <th>Stock<span class="glyphicon glyphicon-info-sign" title="El stock inicial es <?php echo $stock; ?>"></span></th>
+                            <th>Conteo</th>
                             <th>Coste <br />Sin Iva</th>
                             <th>PVP</th>
                             <th>doc</th>
@@ -325,11 +326,16 @@ $VarJS = $Controler->ObtenerCajasInputParametros($parametros);
                                 if ($movimiento['estadoCliente'] == "Especial") {
                                     $color_fila = ' class="bg-danger"';
                                 }
+                                if ($movimiento['tipodoc'] === 'A') {
+                                    // El aplicado, en el color de los conteos
+                                    $color_fila = ' class="info"';
+                                }
                                 echo '<tr' . $color_fila . '>';
                                 echo '<td class="text-center"><b>' . $domingo . '</b></td>'
                                     . '<td>' . $movimiento['fecha'] . '</td>'
                                     . $td_entrada . $td_salida
                                     . '<td>' . $stock . '</td>'
+                                    . '<td></td>'
                                     . $td_coste . $td_precio
                                     . '<td>' . $movimiento['serie'] . $movimiento['numdocu'] . '</td>'
                                     . '<td>' . $movimiento['nombre'] . '</td>'
