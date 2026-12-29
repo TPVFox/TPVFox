@@ -82,8 +82,17 @@ $xml = $Cmenu->items;
                 </ul>
 
                 <div class="nav navbar-nav navbar-right">
+                    <?php
+                    // La ficha solo la abre quien puede cambiar usuarios
+                    if ($ClasePermisos->getAccion('permiso', array('modulo' => 'mod_usuario', 'vista' => 'usuario.php')) == 1) {
+                    ?>
                     <a href="<?php echo $HostNombre; ?>/modulos/mod_usuario/usuario.php?id=<?php echo $Usuario['id'] ?>&inicio=1" style="color:black;"><span class="glyphicon glyphicon-user"></span><?php echo $Usuario['login']; ?></a>
                     <?php
+                    } else {
+                    ?>
+                    <span class="glyphicon glyphicon-user"></span><?php echo $Usuario['login']; ?>
+                    <?php
+                    }
                     if ($_SESSION['estadoTpv'] == "Correcto") {
                         echo '<a href="' . $HostNombre . '/plugins/controlUser/modalUsuario.php?tipo=cerrar' . '">Cerrar</a>';
                     }

@@ -1,9 +1,7 @@
 <?php
 include_once './../../inicial.php';
-// Sin el permiso de cambiar permisos solo se atiende la ficha propia: ni la de otro ni la del alta
-$puedeCambiarUsuarios = $ClasePermisos->getAccion('permiso') == 1;
-$idFicha = isset($_GET['id']) ? $_GET['id'] : 0;
-if ($_SESSION['estadoTpv'] === 'Correcto' && !$puedeCambiarUsuarios && (string) $idFicha !== (string) $Usuario['id']) {
+// Sin el permiso de cambiar permisos no se abre ninguna ficha ni se guarda nada, tampoco lo propio
+if ($_SESSION['estadoTpv'] === 'Correcto' && $ClasePermisos->getAccion('permiso') != 1) {
 	header('Location: ' . $HostNombre . '/index.php');
 	exit;
 }
@@ -100,12 +98,6 @@ if ($_SESSION['estadoTpv'] === 'Correcto' && !$puedeCambiarUsuarios && (string) 
 		if (isset($_POST['idUsuario'])) {
 			// Ya enviamos el formulario y gestionamos lo enviado.
 			$datos = $_POST;
-			if (!$puedeCambiarUsuarios) {
-				// En la ficha propia solo cambian el nombre y la contraseña
-				$datos['idUsuario'] = $id;
-				$datos['grupo'] = $UsuarioUnico['group_id'];
-				$datos['estado'] = $UsuarioUnico['estado'];
-			}
 			if ($titulo === "Crear Usuario") {
 				// Quiere decir que ya cubrimos los datos del usuario nuevo.
 				$resp = insertarUsuario($datos, $BDTpv, $Tienda['idTienda'], $tabla);
@@ -132,16 +124,14 @@ if ($_SESSION['estadoTpv'] === 'Correcto' && !$puedeCambiarUsuarios && (string) 
 				}
 				$idUsuario = $datos['idUsuario']; // ya existía
 			};
-			if ($puedeCambiarUsuarios) {
-				$i = 0;
-				foreach ($permisosUsuario as $permisos) {
-					$permiso = 0;
-					if (isset($_POST['permiso_' . $i])) {
-						$permiso = 1;
-					}
-					$mod = $ClasePermisos->modificarPermisoUsuario($permisos, $permiso, $id);
-					$i++;
+			$i = 0;
+			foreach ($permisosUsuario as $permisos) {
+				$permiso = 0;
+				if (isset($_POST['permiso_' . $i])) {
+					$permiso = 1;
 				}
+				$mod = $ClasePermisos->modificarPermisoUsuario($permisos, $permiso, $id);
+				$i++;
 			}
 			$id_array = array('id' => $idUsuario);
 			$permisosUsuario = $ClasePermisos->getPermisosUsuario($id_array);

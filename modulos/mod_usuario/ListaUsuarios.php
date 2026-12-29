@@ -1,3 +1,11 @@
+<?php
+include_once './../../inicial.php';
+// Sin el permiso de cambiar permisos no se abre el listado
+if ($_SESSION['estadoTpv'] === 'Correcto' && $ClasePermisos->getAccion('permiso', array('modulo' => 'mod_usuario', 'vista' => 'usuario.php')) != 1) {
+	header('Location: ' . $HostNombre . '/index.php');
+	exit;
+}
+?>
 <!DOCTYPE html>
 <html>
 
@@ -39,9 +47,6 @@
 			<nav class="col-sm-2" id="myScrollspy">
 				<div data-spy="affix" data-offset-top="505">
 					<h4> Usuarios</h4>
-					<?php
-					if ($ClasePermisos->getAccion('permiso', array('modulo' => 'mod_usuario', 'vista' => 'usuario.php')) == 1) {
-					?>
 					<h5> Opciones para una selección</h5>
 					<ul class="nav nav-pills nav-stacked">
 						<li><a href="#section1" onclick="metodoClick('AgregarUsuario');" ;>Añadir</a></li>
@@ -56,9 +61,6 @@
 							//si NO nos indica que tenemos que elegir uno de la lista 
 							?>
 					</ul>
-					<?php
-					}
-					?>
 				</div>
 			</nav>
 			<div class="col-md-10">
