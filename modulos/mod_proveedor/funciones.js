@@ -108,7 +108,12 @@ function buscarProveedor(dedonde, idcaja, valor = "", popup = "") {
       success: function (response) {
         var resultado = $.parseJSON(response);
         abrirModal("Listado Proveedores", resultado.html["html"]);
-        focusAlLanzarModal("cajaBusquedaproveedor");
+        if (idcaja !== "cajaBusquedaproveedor") {
+          focusAlLanzarModal("cajaBusquedaproveedor");
+        } else if (resultado.Nitems > 0) {
+          // Se ha buscado en la ventana: al primero de los encontrados
+          $("#N_0").focus();
+        }
       },
     });
   }
