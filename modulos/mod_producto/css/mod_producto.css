@@ -50,6 +50,11 @@
     padding-right: 0;
 }
 
+/* Lista de hojas de conteo: las pestañas de sus tres vistas */
+#vistasConteo {
+    margin-bottom: 15px;
+}
+
 /* Lista de hojas de conteo: documentar los aplicados marcados */
 .formDocumentarAplicados {
     margin-bottom: 8px;

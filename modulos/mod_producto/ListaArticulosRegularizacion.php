@@ -1,7 +1,8 @@
 <?php
 // @ Objetivo
 // La lista de hojas de conteo, como la lista de albaranes de compras: a la izquierda las opciones generales y
-// las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. Con ?ajustes=1, la
+// las hojas abiertas; a la derecha las hojas, con su paginado, buscar, filtrar y ordenar. Encima, las pestañas de sus
+// tres vistas. Con ?desajustes=1, la derecha enseña los conteos con diferencia, para consultarlos. Con ?ajustes=1, la
 // derecha enseña los aplicados abiertos, con su incidencia y su hoja, paginados; ?hoja=N, los de esa hoja; ?id=N, ese
 // aplicado, que es el enlace del documento «Aplicado» de su incidencia. Lo que se lee, se lee antes del HTML.
 include_once './../../inicial.php';
@@ -18,6 +19,7 @@ if (isset($_GET['hoja'])) {
     $idHojaPedida = (int) $_GET['hoja'];
 }
 $verAjustes = (isset($_GET['ajustes']) && $_GET['ajustes'] === '1') || $idAplicadoPedido > 0;
+$verDesajustes = !$verAjustes && isset($_GET['desajustes']) && $_GET['desajustes'] === '1';
 $vistaHoja = array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php');
 $puedeCrearHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Crear', $vistaHoja) == 1;
 $puedeContarHoja = isset($ClasePermisos) && $ClasePermisos->getAccion('Contar', $vistaHoja) == 1;
@@ -31,7 +33,7 @@ if (isset($_SESSION['productos_seleccionados'])) {
 }
 // Las hojas abiertas: las que están en creación o en conteo, para seguir con ellas.
 $hojasAbiertas = $CHojas->hojasAbiertas();
-// Si la base no deja leer las hojas o los aplicados, se enseña el aviso y la lista sale vacía.
+// Si la base no deja leer las hojas, los desajustes o los aplicados, se enseña el aviso y la lista sale vacía.
 $avisoLectura = '';
 if (isset($hojasAbiertas['error'])) {
     $avisoLectura = $hojasAbiertas['error'];
@@ -112,6 +114,48 @@ if ($verAjustes) {
         $Productos[$i]['abierto'] = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
     }
     // =================================================== //
+} elseif ($verDesajustes) {
+    // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
+    $NPaginado = new PluginClasePaginacion(__FILE__);
+    $NPaginado->AnahadirLinkBase('desajustes=1&');
+    $NPaginado->SetCamposControler(array('d.articulo_name', 'd.idArticulo'));
+    // Solo se ordena por la fecha, el ID o el nombre.
+    $ordenPedido = '';
+    if (isset($_GET['orden'])) {
+        $partesOrden = explode(':', $_GET['orden']);
+        $ordenPedido = $partesOrden[0];
+    }
+    if (in_array($ordenPedido, array('d.fecha', 'd.idArticulo', 'd.articulo_name'), true)) {
+        $NPaginado->SetOrderByConsulta($_GET['orden']);
+    } else {
+        // Por defecto, el más reciente primero.
+        $NPaginado->SetDireccionOrd('DESC');
+        $NPaginado->SetOrderConsulta('d.fecha');
+    }
+    $NPaginado->SetCampoFiltro('d.estado');
+    $filtro = $NPaginado->GetFiltroWhere('OR');
+    $filtroParams = $NPaginado->GetFiltroParams();
+    $CantidadRegistros = $CHojas->contarDesajustes($Tienda['idTienda'], $filtro, $filtroParams);
+    if (isset($CantidadRegistros['error'])) {
+        $avisoLectura = $CantidadRegistros['error'];
+        $CantidadRegistros = 0;
+    }
+    $NPaginado->SetCantidadRegistros($CantidadRegistros);
+    $htmlPG = $NPaginado->htmlPaginado();
+    // Los formularios de buscar y filtrar llevan la vista: un GET no manda los parámetros de su action
+    $ocultoDesajustes = '<input type="hidden" name="desajustes" value="1">';
+    $htmlBuscar = str_replace('<input type="submit"', $ocultoDesajustes . '<input type="submit"', $NPaginado->htmlBuscar());
+    $estadosDesajuste = array(ClaseHojasConteo::DESAJUSTE_APLICADO, ClaseHojasConteo::DESAJUSTE_DOCUMENTADO, ClaseHojasConteo::DESAJUSTE_SIN_APLICAR);
+    $htmlFiltrar = str_replace('<select name="filtro"', $ocultoDesajustes . '<select name="filtro"', $NPaginado->htmlFiltrar($estadosDesajuste, 'Filtrar por estado'));
+    $htmlOrdenarId = $NPaginado->htmlOrdenar('d.idArticulo');
+    $htmlOrdenarNombre = $NPaginado->htmlOrdenar('d.articulo_name');
+    $htmlOrdenarFecha = $NPaginado->htmlOrdenar('d.fecha');
+    $desajustes = $CHojas->desajustes($Tienda['idTienda'], $filtro, $filtroParams, $NPaginado->GetLimitConsulta());
+    if (isset($desajustes['error'])) {
+        $avisoLectura = $desajustes['error'];
+        $desajustes = array();
+    }
+    // =================================================== //
 } else {
     // ===========    Paginacion, buscar, filtrar y ordenar, como en los listados  ====================== //
     $NPaginado = new PluginClasePaginacion(__FILE__);
@@ -181,11 +225,22 @@ if ($verAjustes) {
         <div class="col-md-12 text-center">
             <h2> Hojas de conteo </h2>
         </div>
+        <div class="col-md-12">
+            <!-- Las tres vistas y, a la derecha, la configuración: aparte de las acciones -->
+            <ul class="nav nav-tabs" id="vistasConteo">
+                <li<?php echo !$verAjustes && !$verDesajustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php">Hojas de conteo</a></li>
+                <li<?php echo $verDesajustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php?desajustes=1">Desajustes</a></li>
+                <li<?php echo $verAjustes ? ' class="active"' : ''; ?>><a href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a></li>
+                <?php if ($puedeConfigurar) { ?>
+                    <li class="pull-right"><a href="ConfiguracionConteo.php"><i class="glyphicon glyphicon-cog"></i> Configuración</a></li>
+                <?php } ?>
+            </ul>
+        </div>
         <div class="col-sm-3">
-            <h4> Opciones generales</h4>
             <?php
-            // Las opciones que obran sobre una hoja marcada, solo donde se marcan hojas: no en la vista de aplicados
-            if (!$verAjustes) {
+            // Las opciones que obran sobre una hoja marcada, solo donde se marcan hojas: no en las otras vistas
+            if (!$verAjustes && !$verDesajustes) {
+                echo '<h4> Opciones generales</h4>';
                 if ($puedeCrearHoja) {
                     echo '<button class="btn btn-default" onclick="nuevaHojaConteo()" accesskey="A">Añadir (Alt+A)</button>';
                 }
@@ -206,14 +261,6 @@ if ($verAjustes) {
                 if ($puedeCrearHoja && $seleccionados > 0) {
                     echo '<button class="btn btn-default" onclick="crearHojaConteo()">Crear con los ' . (int) $seleccionados . ' seleccionados</button>';
                 }
-            }
-            if ($verAjustes) {
-                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php">Hojas de conteo</a>';
-            } else {
-                echo '<a class="btn btn-default" href="ListaArticulosRegularizacion.php?ajustes=1">Aplicados abiertos</a>';
-            }
-            if ($puedeConfigurar) {
-                echo '<a class="btn btn-default" href="ConfiguracionConteo.php">Configuración</a>';
             }
             ?>
             <div class="col-md-12">
@@ -304,6 +351,7 @@ if ($verAjustes) {
                             <tr>
                                 <th></th>
                                 <th>ID</th>
+                                <th></th>
                                 <th>PRODUCTO</th>
                                 <th>Fecha reg</th>
                                 <th>Stock inicial</th>
@@ -328,6 +376,7 @@ if ($verAjustes) {
                                     <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
                                 <?php } ?></td>
                                 <td><?php echo (int) $producto['idArticulo']; ?></td>
+                                <td><a class="glyphicon glyphicon-list-alt" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a></td>
                                 <td><?php echo htmlspecialchars((string) $producto['articulo_name']); ?></td>
                                 <td><?php echo htmlspecialchars((string) $producto['fechaRegularizacion']); ?></td>
                                 <td><?php echo number_format($producto['stockActual'], 2); ?></td>
@@ -355,8 +404,7 @@ if ($verAjustes) {
                                     <?php } ?></td>
                                 <td><?php echo htmlspecialchars($producto['motivo']); ?></td>
                                 <td><?php echo (int) $producto['dias']; ?></td>
-                                <td><button class="btn btn-sm boton-mayor" data-idarticulo="<?php echo (int) $producto['idArticulo']; ?>">Listado Mayor</button>
-                                    <?php if ($puedeAnularHoja && $abierto) { ?>
+                                <td><?php if ($puedeAnularHoja && $abierto) { ?>
                                         <button type="button" class="btn btn-sm btn-warning"
                                             onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
                                     <?php } ?>
@@ -367,6 +415,49 @@ if ($verAjustes) {
                         ?>
                     </table>
                 </div>
+            <?php } elseif ($verDesajustes) { ?>
+                <!-- LOS DESAJUSTES: los conteos con diferencia de todos los productos, aplicados o no. Solo se consultan:
+                     se aplican desde su hoja -->
+                <p>-Desajustes encontrados: <?php echo (int) $CantidadRegistros; ?></p>
+                <?php echo $htmlPG; ?>
+                <div class="row">
+                    <div class="col-md-6">
+                        <?php echo $htmlBuscar; ?>
+                    </div>
+                    <div class="col-md-6 text-right">
+                        <?php echo $htmlFiltrar; ?>
+                    </div>
+                </div>
+                <table class="table table-bordered table-hover">
+                    <thead>
+                        <tr>
+                            <th>ID <?php echo $htmlOrdenarId; ?></th>
+                            <th></th>
+                            <th>PRODUCTO <?php echo $htmlOrdenarNombre; ?></th>
+                            <th>FECHA <?php echo $htmlOrdenarFecha; ?></th>
+                            <th>STOCK</th>
+                            <th>CONTADO</th>
+                            <th>DIFERENCIA</th>
+                            <th>ESTADO</th>
+                            <th>HOJA</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($desajustes as $desajuste) { ?>
+                            <tr>
+                                <td><?php echo (int) $desajuste['idArticulo']; ?></td>
+                                <td><a class="glyphicon glyphicon-list-alt" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $desajuste['idArticulo']; ?>"></a></td>
+                                <td><?php echo htmlspecialchars((string) $desajuste['articulo_name']); ?></td>
+                                <td><?php echo htmlspecialchars((string) $desajuste['fecha']); ?></td>
+                                <td><?php echo cantidadHojaConteo($desajuste['stockActual']); ?></td>
+                                <td><?php echo cantidadHojaConteo($desajuste['stockFinal']); ?></td>
+                                <td><?php echo textoDiferenciaHojaConteo($desajuste['diferencia']); ?></td>
+                                <td><?php echo htmlspecialchars($desajuste['estado']); ?></td>
+                                <td><a href="hojaConteo.php?id=<?php echo (int) $desajuste['idHoja']; ?>">nº <?php echo (int) $desajuste['idHoja']; ?></a></td>
+                            </tr>
+                        <?php } ?>
+                    </tbody>
+                </table>
             <?php } else { ?>
                 <p>
                     -Hojas encontradas filtradas:

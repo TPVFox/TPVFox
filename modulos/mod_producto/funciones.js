@@ -1,12 +1,5 @@
 $(function ()
     {
-        // «Listado Mayor» de la lista de aplicados: el mayor del año de su producto, como el enlace de su ficha
-        $(".boton-mayor").on("click", function (event) {
-            event.stopPropagation();
-            event.preventDefault();
-            var data = $(event.currentTarget).data();
-            window.open('./DetalleMayor.php?idArticulo=' + parseInt(data.idarticulo, 10), '_blank');
-        });
         $(".boton-regularizar").on("click", function (event) {
             event.stopPropagation();
             event.preventDefault();

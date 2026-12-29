@@ -34,6 +34,10 @@ class ClaseHojasConteo extends TFModelo
     const TIPO_DE_UN_PEDIDO = 'De un pedido';
     const MOTIVO_CEROS = 'Productos de peso a 0';
     const TIPO_RECONTEO = 'Reconteo';
+    // Qué se hizo con la diferencia de un conteo, por el estado de su último aplicado; anulado entero, está sin aplicar
+    const DESAJUSTE_APLICADO = 'Aplicado';
+    const DESAJUSTE_DOCUMENTADO = 'Documentado';
+    const DESAJUSTE_SIN_APLICAR = 'Sin aplicar';
 
     // El fichero de parámetros; vacío, el del módulo. Las pruebas ponen el suyo.
     public $ficheroParametros = '';
@@ -286,6 +290,89 @@ class ClaseHojasConteo extends TFModelo
             $respuesta = $this->falloDeLectura($e);
         }
         return $respuesta;
+    }
+
+    public function desajustes($idTienda, $filtro = '', $filtroParams = array(), $limite = '')
+    {
+        // @ Objetivo
+        // Los conteos con diferencia de todos los productos de una tienda, aplicados o no; sin otro orden, el más
+        // reciente primero.
+        // @ Parametros
+        //      $idTienda -> la tienda.
+        // $filtro, $filtroParams y $limite -> el WHERE, sus valores y el LIMIT del paginado de los listados, sobre las
+        // columnas de `d`. El filtro puede traer su ORDER BY al final.
+        // @ Devolvemos
+        //      array de filas: id, idArticulo, articulo_name, idHoja, fecha, stockActual, stockFinal, diferencia y estado.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $consulta = $this->sqlDesajustes($idTienda);
+            if (strpos($filtro, ' ORDER BY ') === false) {
+                $filtro .= ' ORDER BY d.fecha DESC';
+            }
+            // A igualdad, la línea más reciente primero: si no, una misma fila podría salir en dos páginas
+            $filas = $this->consulta(
+                'SELECT d.* FROM (' . $consulta['sql'] . ') d ' . $filtro . ', d.id DESC' . $limite,
+                array_merge($consulta['params'], $filtroParams)
+            );
+            $respuesta = array();
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    public function contarDesajustes($idTienda, $filtro = '', $filtroParams = array())
+    {
+        // @ Objetivo
+        // Cuántos conteos da desajustes() con el mismo filtro, para el paginado.
+        // @ Parametros
+        //      Los de desajustes(), sin el LIMIT.
+        // @ Devolvemos
+        //      (int) el número de conteos.
+        //      O el aviso fijo en ['error'], si la base falla.
+        try {
+            $posicion = strpos($filtro, ' ORDER BY ');
+            if ($posicion !== false) {
+                $filtro = substr($filtro, 0, $posicion);
+            }
+            $consulta = $this->sqlDesajustes($idTienda);
+            $filas = $this->consulta(
+                'SELECT COUNT(*) AS total FROM (' . $consulta['sql'] . ') d ' . $filtro,
+                array_merge($consulta['params'], $filtroParams)
+            );
+            $respuesta = 0;
+            if (!empty($filas['datos'])) {
+                $respuesta = (int) $filas['datos'][0]['total'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    private function sqlDesajustes($idTienda)
+    {
+        // @ Objetivo
+        // La consulta común de desajustes() y contarDesajustes(): los productos contados de las hojas contadas de la
+        // tienda que no coinciden, con el límite de textoDiferencia(), y qué se hizo con su diferencia.
+        // @ Parametros
+        //      $idTienda -> la tienda.
+        // @ Devolvemos
+        //      array ['sql' => la consulta, 'params' => sus valores].
+        return array(
+            'sql' => 'SELECT r.id, r.idArticulo, arts.articulo_name, h.id AS idHoja, h.fechaFinal AS fecha, r.stockActual, r.stockFinal,'
+                . ' r.stockFinal - r.stockActual AS diferencia,'
+                . ' CASE (SELECT ap.estado FROM stocksRegularizacion ap WHERE ap.idConteo = r.id ORDER BY ap.id DESC LIMIT 1)'
+                . ' WHEN ? THEN ? WHEN ? THEN ? ELSE ? END AS estado'
+                . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+                . ' JOIN articulos arts ON arts.idArticulo = r.idArticulo'
+                . ' WHERE h.idTienda = ? AND h.estado = ? AND r.estado = ? AND ABS(r.stockFinal - r.stockActual) >= 0.0005',
+            'params' => array(K_STOCKREGULARIZACION_ESTADO_ACTIVO, self::DESAJUSTE_APLICADO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO, self::DESAJUSTE_DOCUMENTADO,
+                self::DESAJUSTE_SIN_APLICAR, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO),
+        );
     }
 
     private function dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado)
