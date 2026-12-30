@@ -29,7 +29,7 @@ $titulosGrupo = array(
         </nav>
         <div class="col-md-10">
             <div id="avisosSinMovimientos"><?php echo implode('', $avisos); ?></div>
-            <div id="avisoSinRespuesta" class="alert alert-danger" style="display:none">El servidor no ha respondido. Vuelve a buscar.</div>
+            <div id="avisoSinRespuesta" style="display:none"><?php echo $CSinMovimientos->montarAdvertencia('danger', 'El servidor no ha respondido. Vuelve a buscar.', 'OK'); ?></div>
             <form action="./SinMovimientos.php" method="GET" name="formBuscar">
                 <input type="hidden" name="tipo" value="<?php echo escapar($respuestas['tipo']); ?>">
                 <div class="row">
@@ -72,7 +72,7 @@ $titulosGrupo = array(
                 <table class="table table-bordered table-hover">
                     <thead>
                         <tr>
-                            <th><input type="checkbox" id="checkUsuTodos" onclick="seleccionarTodo()"></th>
+                            <th><?php if ($puedeAplicar) { ?><input type="checkbox" id="checkUsuTodos" onclick="seleccionarTodo()"><?php } ?></th>
                             <th>ID</th>
                             <th><?php echo $titulosTipo[$respuestas['tipo']] ?? ''; ?></th>
                             <th>QUEDARÁ</th>
@@ -87,7 +87,7 @@ $titulosGrupo = array(
                         <?php foreach ($filasPagina as $fila) { ?>
                             <tr>
                                 <td class="rowUsuario">
-                                    <?php if ($fila['accion'] !== 'nada') { ?>
+                                    <?php if ($puedeAplicar && $fila['accion'] !== 'nada') { ?>
                                         <input type="checkbox" value="<?php echo $fila['id']; ?>" onclick="marcarSinMovimientos(this)"<?php if (isset($marcados[$fila['id']])) { echo ' checked'; } ?>>
                                     <?php } ?>
                                 </td>
