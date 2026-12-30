@@ -258,7 +258,11 @@ foreach ($tipos as $tipo) {
 }
 // El ajuste de peso y valor solo lo tiene un despiece: un producto que entra, varios que salen, con cantidad.
 $conAjuste = isset($tipos[$relacion['idTipo']]) && $tipos[$relacion['idTipo']]['forma'] === '1:N' && $tipos[$relacion['idTipo']]['llevaCantidad'] == 1;
+$textoPeso = number_format((float) $relacion['ajustePeso'], 2, ',', '');
+$textoValor = number_format(2 - (float) $relacion['ajustePeso'], 2, ',', '');
 if (!$editable && $vigente !== null && $conAjuste) {
+    $textoPesoVigente = number_format((float) $vigente['ajustePeso'], 2, ',', '');
+    $textoValorVigente = number_format(2 - (float) $vigente['ajustePeso'], 2, ',', '');
     $htmlEscandallo = htmlEscandalloReceta($vigente['lineas'], $vigente['ajustePeso']);
 }
 $tiposTexto = array(

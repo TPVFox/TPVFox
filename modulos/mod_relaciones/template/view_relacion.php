@@ -129,8 +129,8 @@ $ocultarCantidad = $conCantidad ? '' : ' style="display:none"';
                         Por kilos
                     </div>
                     <p class="help-block">
-                        Peso: <strong id="textoAjustePeso"><?php echo number_format((float) $relacion['ajustePeso'], 2, ',', ''); ?></strong>
-                        · Valor de mercado: <strong id="textoAjusteValor"><?php echo number_format(2 - (float) $relacion['ajustePeso'], 2, ',', ''); ?></strong>.
+                        Peso: <strong id="textoAjustePeso"><?php echo $textoPeso; ?></strong>
+                        · Valor de mercado: <strong id="textoAjusteValor"><?php echo $textoValor; ?></strong>.
                         Cómo se reparte el coste entre las piezas al aplicar la relación.
                     </p>
                     <div id="escandalloReceta"><?php echo $htmlEscandallo; ?></div>
@@ -142,7 +142,7 @@ $ocultarCantidad = $conCantidad ? '' : ' style="display:none"';
                     <strong>Nombre:</strong> <?php echo htmlspecialchars((string) $vigente['nombre']); ?>.
                     <strong>Vida útil:</strong> <?php echo htmlspecialchars((string) $vigente['diasViabilidad']); ?> días.
                     <?php if ($conAjuste) { ?>
-                        <strong>Peso y valor:</strong> <?php echo number_format((float) $vigente['ajustePeso'], 2, ',', '') . ' y ' . number_format(2 - (float) $vigente['ajustePeso'], 2, ',', ''); ?>.
+                        <strong>Peso y valor:</strong> <?php echo $textoPesoVigente . ' y ' . $textoValorVigente; ?>.
                     <?php } ?>
                 </p>
                 <p><strong>Descripción:</strong> <?php echo htmlspecialchars((string) $vigente['descripcion']); ?></p>
