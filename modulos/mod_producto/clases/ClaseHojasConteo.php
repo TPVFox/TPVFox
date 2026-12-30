@@ -2867,20 +2867,79 @@ class ClaseHojasConteo extends TFModelo
             error_log('ClaseHojasConteo: no se pudieron leer los aplicados de la hoja: ' . $e->getMessage());
         }
         if ($terminado['ok']) {
-            $transaccion = $this->empezarTransaccion();
-            $trabajo = false;
-            $detalle = '';
-            try {
-                $this->ponerAlDia('r.idstocksRegularizaciont', $id);
-                $trabajo = array('ok' => true);
-            } catch (Throwable $e) {
-                $detalle = $e->getMessage();
-            }
-            $terminado = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+            $terminado = $this->ponerAlDiaConteos('r.idstocksRegularizaciont', $id);
         }
         $respuesta = array();
         if (!$terminado['ok']) {
             $respuesta['error'] = $this->montarAdvertencia('danger', 'No se pudo poner al día el stock de esta hoja: avisa al administrador.', 'OK');
+        }
+        return $respuesta;
+    }
+
+    public function productosConConteos()
+    {
+        // @ Objetivo
+        // Los productos de cada tienda con algún conteo que se pueda poner al día, primero los que tienen más conteos con
+        // diferencia. Todo aplicado abierto sale de uno de esos conteos.
+        // @ Devolvemos
+        //      (array) ['idArticulo', 'idTienda', 'desajustes'] de cada uno.
+        //      O el aviso fijo en ['error'], si la base falla.
+        $respuesta = array();
+        try {
+            $filas = $this->consulta(
+                'SELECT r.idArticulo, r.idTienda, SUM(ABS(r.stockModif) >= 0.0005) AS desajustes'
+                . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+                . ' WHERE r.estado = ? AND h.estado = ? AND COALESCE(r.fechaConteo, h.fechaInicio) IS NOT NULL'
+                . ' GROUP BY r.idTienda, r.idArticulo ORDER BY r.idTienda, desajustes DESC, r.idArticulo',
+                array(K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA)
+            );
+            if (!empty($filas['datos'])) {
+                $respuesta = $filas['datos'];
+            }
+        } catch (Throwable $e) {
+            $respuesta = $this->falloDeLectura($e);
+        }
+        return $respuesta;
+    }
+
+    public function ponerAlDiaLote($productos, $idTienda, $idUsuario)
+    {
+        // @ Objetivo
+        // Poner al día los conteos de unos productos: primero sus aplicados abiertos y después los que están sin aplicar, que
+        // se comparan con el stock que dejan los primeros. Cada producto, en su transacción; si uno falla, se sigue.
+        // @ Parametros
+        //      $productos y $idTienda -> los productos y su tienda; $idUsuario -> quien lo firma.
+        // @ Devolvemos
+        //      array ['ok' => true, 'corregidos' => cuántos productos, 'fallos' => los que no se pudieron], o un rechazo si no
+        //      se pudieron leer.
+        $corregidos = array();
+        $fallos = array();
+        try {
+            $aplicados = $this->aplicadosConSuConteo($productos, $idTienda);
+            foreach ($this->productosQueCambian(array_column($aplicados, 'idAplicado')) as $producto) {
+                $idArticulo = (int) $producto['idArticulo'];
+                $hecho = $this->ponerAlDiaProducto($idArticulo, $idTienda, $idUsuario);
+                if ($hecho['ok']) {
+                    $corregidos[$idArticulo] = true;
+                } else {
+                    $fallos[$idArticulo] = true;
+                }
+            }
+            foreach ($this->conteosQueCambian($productos, $idTienda) as $idArticulo => $idsConteos) {
+                // Si su aplicado no se pudo corregir, el stock con el que se compararía no es el bueno
+                if (!isset($fallos[$idArticulo])) {
+                    $hecho = $this->ponerAlDiaConteos('r.id', $idsConteos);
+                    if ($hecho['ok']) {
+                        $corregidos[$idArticulo] = true;
+                    } else {
+                        $fallos[$idArticulo] = true;
+                    }
+                }
+            }
+            $respuesta = array('ok' => true, 'corregidos' => count($corregidos), 'fallos' => array_keys($fallos));
+        } catch (Throwable $e) {
+            error_log('ClaseHojasConteo: no se pudieron leer los movimientos del lote: ' . $e->getMessage());
+            $respuesta = $this->rechazo('No se pudieron leer los movimientos de los conteos.');
         }
         return $respuesta;
     }
@@ -2906,47 +2965,114 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    private function ponerAlDia($columna, $id)
+    private function ponerAlDiaConteos($columna, $ids)
+    {
+        // @ Objetivo
+        // Poner al día unos conteos sin aplicar en su propia transacción.
+        // @ Parametros
+        //      Los de ponerAlDia().
+        // @ Devolvemos
+        //      array ['ok' => true], o un rechazo si falla.
+        $transaccion = $this->empezarTransaccion();
+        $trabajo = false;
+        $detalle = '';
+        try {
+            $this->ponerAlDia($columna, $ids);
+            $trabajo = array('ok' => true);
+        } catch (Throwable $e) {
+            $detalle = $e->getMessage();
+        }
+        return $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+    }
+
+    private function ponerAlDia($columna, $ids)
     {
         // @ Objetivo
         // Comparar los conteos sin aplicar con el stock que había a su hora según los movimientos de ahora, y guardar el
         // stock de inicio y la diferencia de los que cambian. Dentro de la transacción de quien llama; un fallo, como excepción.
         // @ Parametros
-        //      $columna -> 'r.id', un conteo, o 'r.idstocksRegularizaciont', los de una hoja; $id -> cuál.
-        $lineas = $this->conteosSinAplicar($columna, $id);
+        //      $columna -> 'r.id', unos conteos, o 'r.idstocksRegularizaciont', los de una hoja; $ids -> cuáles, uno o una lista,
+        //      de la misma tienda.
+        $lineas = $this->conteosSinAplicar($columna, $ids);
         if (count($lineas) > 0) {
             $stocks = $this->stocksALaHoraDelConteo($lineas);
             foreach ($lineas as $linea) {
                 $stock = $stocks[$linea['id']];
-                // Con un albarán de ese día no se sabe si el género estaba entre lo contado: se deja como se guardó
-                if (!$stock['albaranDelDia'] && abs($stock['stock'] - (float) $linea['stockActual']) >= 0.0005) {
+                if ($this->cambiaElConteo($linea, $stock)) {
                     $this->guardarConteoAlDia($linea, $stock['stock']);
                 }
             }
         }
     }
 
-    private function conteosSinAplicar($columna, $id)
+    private function conteosQueCambian($productos, $idTienda)
+    {
+        // @ Objetivo
+        // De los conteos sin aplicar de unos productos en una tienda, los que hay que poner al día. Los movimientos se leen de
+        // una vez y sin bloquear nada.
+        // @ Parametros
+        //      $productos y $idTienda -> los productos y la tienda.
+        // @ Devolvemos
+        //      (array) los ids de los conteos, por producto. Un fallo de la base, como excepción.
+        $lineas = array();
+        foreach ($this->conteosSinAplicar('r.idArticulo', $productos, false) as $linea) {
+            if ((int) $linea['idTienda'] === (int) $idTienda) {
+                $lineas[] = $linea;
+            }
+        }
+        $respuesta = array();
+        if (count($lineas) > 0) {
+            $stocks = $this->stocksALaHoraDelConteo($lineas);
+            foreach ($lineas as $linea) {
+                if ($this->cambiaElConteo($linea, $stocks[$linea['id']])) {
+                    $respuesta[(int) $linea['idArticulo']][] = $linea['id'];
+                }
+            }
+        }
+        return $respuesta;
+    }
+
+    private function cambiaElConteo($linea, $stock)
+    {
+        // @ Objetivo
+        // Si el stock de inicio de un conteo ya no es el que había a su hora. Con un albarán de ese día no se sabe si el género
+        // estaba entre lo contado: se deja como se guardó.
+        // @ Parametros
+        //      $linea -> una fila de conteosSinAplicar(); $stock -> la suya de stocksALaHoraDelConteo().
+        // @ Devolvemos
+        //      (bool) true si hay que ponerlo al día.
+        return !$stock['albaranDelDia'] && abs($stock['stock'] - (float) $linea['stockActual']) >= 0.0005;
+    }
+
+    private function conteosSinAplicar($columna, $ids, $bloquear = true)
     {
         // @ Objetivo
         // Los conteos de una hoja contada que se pueden poner al día: contados, con su hora y sin un aplicado abierto ni
-        // documentado. Quedan bloqueados: si otro los está aplicando, se espera a que termine.
+        // documentado. Si se bloquean y otro los está aplicando, se espera a que termine.
         // @ Parametros
-        //      Los de ponerAlDia().
+        //      $columna y $ids -> los de ponerAlDia(), o 'r.idArticulo' y unos productos; $bloquear -> si se bloquean las filas.
         // @ Devolvemos
         //      (array) las filas, con su hora: la de su tarjeta o la de inicio de la hoja.
-        $filas = $this->consulta(
-            'SELECT r.id, r.idArticulo, r.idTienda, r.stockActual, r.stockFinal, COALESCE(r.fechaConteo, h.fechaInicio) AS hora'
-            . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
-            . ' WHERE ' . $columna . ' = ? AND r.estado = ? AND h.estado = ? AND COALESCE(r.fechaConteo, h.fechaInicio) IS NOT NULL FOR UPDATE',
-            array((int) $id, K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA)
-        );
+        $bloqueo = '';
+        if ($bloquear) {
+            $bloqueo = ' FOR UPDATE';
+        }
+        $filas = array();
+        $buscados = $this->identificadores($ids);
+        if (count($buscados) > 0) {
+            $filas = $this->consulta(
+                'SELECT r.id, r.idArticulo, r.idTienda, r.stockActual, r.stockFinal, COALESCE(r.fechaConteo, h.fechaInicio) AS hora'
+                . ' FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
+                . ' WHERE ' . $columna . ' IN (' . implode(',', $buscados) . ') AND r.estado = ? AND h.estado = ? AND COALESCE(r.fechaConteo, h.fechaInicio) IS NOT NULL' . $bloqueo,
+                array(K_STOCKREGULARIZACION_ESTADO_CONTADO, self::HOJA_CONTADA)
+            );
+        }
         $respuesta = array();
         if (!empty($filas['datos'])) {
-            // Se lee después de bloquear: así se ve lo que otro acaba de aplicar
+            // Si se bloquea, se lee después: así se ve lo que otro acaba de aplicar
             $aplicados = $this->consulta(
                 'SELECT idConteo FROM stocksRegularizacion WHERE idConteo IN (' . implode(',', $this->identificadores(array_column($filas['datos'], 'id'))) . ')'
-                . ' AND estado <> ? FOR UPDATE',
+                . ' AND estado <> ?' . $bloqueo,
                 array(K_STOCKREGULARIZACION_ESTADO_ANULADO)
             );
             $conAplicado = array();
@@ -3201,7 +3327,7 @@ class ClaseHojasConteo extends TFModelo
         // El stock que había a la hora de cada conteo, contando hacia atrás: al guardado ahora se le quita lo que entró
         // después, se le suma lo que salió y se le quitan los aplicados abiertos de conteos posteriores.
         // @ Parametros
-        //      $lineas -> las de conteosSinAplicar(), todas de la misma hoja.
+        //      $lineas -> las de conteosSinAplicar(), todas de la misma tienda.
         // @ Devolvemos
         //      (array) de cada línea, por su id: 'stock' y 'albaranDelDia', si ese día hay uno de compra o de cliente.
         $productos = implode(',', $this->identificadores(array_column($lineas, 'idArticulo')));
