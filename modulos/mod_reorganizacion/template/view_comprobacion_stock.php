@@ -165,6 +165,20 @@ if ($hayContextoVigente) {
     );
 }
 
+if ($rama === 'anterior') {
+    $seguros = segurosParaHojaConteo($composicion);
+    if ($seguros['cuantos'] === 0) {
+        $html .= '<p>No hay productos seguros.</p>';
+    } else {
+        $html .= '<p><strong>Productos seguros: ' . $seguros['cuantos'] . '</strong><br>'
+            . 'Para contarlos, copia estos dos textos en una hoja de conteo de ' . ((int) $contexto['ano'] + 1) . '.</p>'
+            . '<div class="form-group"><label for="idsSegurosComprobacionStock">Identificadores</label>'
+            . '<input type="text" class="form-control" id="idsSegurosComprobacionStock" value="' . $seguros['ids'] . '" readonly onclick="this.select()"></div>'
+            . '<div class="form-group"><label for="motivoSegurosComprobacionStock">Motivo</label>'
+            . '<input type="text" class="form-control" id="motivoSegurosComprobacionStock" value="' . $seguros['motivo'] . '" readonly onclick="this.select()"></div>';
+    }
+}
+
 $html .= '<p>' . htmlspecialchars(sprintf($especificaciones[$rama]['preambulo'], count($composicion['filas']))) . '</p>';
 $html .= '<table class="table table-bordered table-hover" id="tablaComprobacionStock' . $sufijo . '">';
 

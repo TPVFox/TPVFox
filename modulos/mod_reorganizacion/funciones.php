@@ -469,6 +469,25 @@ function htmlTablaComprobacionStock($composicion, $rama)
     return include __DIR__ . '/template/view_comprobacion_stock.php';
 }
 
+function segurosParaHojaConteo($composicion)
+{
+    // @ Objetivo: los productos seguros del resultado, para llevarlos a una hoja de conteo del año siguiente.
+    // @ Parametros: $composicion -> (array) la del año anterior, de ClaseComprobacionStockEmision::componer().
+    // @ Devolvemos: (array) 'cuantos', 'ids', separados por comas, y 'motivo', de dónde salen.
+    $ids = array();
+    foreach ($composicion['filas'] as $fila) {
+        if ($fila['estado'] === 'seguro') {
+            $ids[] = (int) $fila['idArticulo'];
+        }
+    }
+    $cuantos = count($ids);
+    $ano = (int) $composicion['contexto']['ano'];
+    $motivo = 'Seguros de la comparación ' . $ano . '-' . ($ano + 1) . ' del '
+        . date('d-m-Y', strtotime($composicion['contexto']['momento'])) . ': '
+        . $cuantos . ($cuantos === 1 ? ' producto' : ' productos');
+    return array('cuantos' => $cuantos, 'ids' => implode(',', $ids), 'motivo' => $motivo);
+}
+
 function htmlCambiosCierre($cambios, $resumen)
 {
     // @ Objetivo: la lista de lo que cambia en el cierre, o que no cambia nada.
