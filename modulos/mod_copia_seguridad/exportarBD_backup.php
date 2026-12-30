@@ -17,11 +17,10 @@ if (!sesionCorrecta() || $ClasePermisos->getAccion('nuevaCopia', array('modulo' 
 // Con la sesión abierta, el TPV de otra pestaña esperaría a que termine la copia
 session_write_close();
 set_time_limit(900);
-// La conexión del programa no se usa mientras se copia, y MySQL la cerraría
-$BDTpv->query('SET SESSION wait_timeout = 900');
 
 $CVersion = new ClaseVersionTPVFox($URLCom);
 $CParches = new ClaseParchesBase();
+$CParches->mantenerConexion(900);
 $carpeta = $URLCom . '/BD/Update/';
 $ficha = prepararFichaCopia($CVersion->leerInstalada(), $CParches->leerFicheros($carpeta), $CParches->leerEstado($carpeta));
 $Conexion = new ClaseConexion();

@@ -111,6 +111,8 @@ class ClaseVersionTPVFox
 
     private function leerIndice()
     {
+        // @ Objetivo:
+        // Leer el índice de ficheros que trae el programa.
         // @ Devolvemos:
         // (array) El índice, o vacío si no está entero.
         $respuesta = array();

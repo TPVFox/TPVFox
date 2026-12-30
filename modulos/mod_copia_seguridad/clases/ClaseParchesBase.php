@@ -45,8 +45,19 @@ class ClaseParchesBase extends TFModelo
         return $respuesta;
     }
 
+    public function mantenerConexion($segundos)
+    {
+        // @ Objetivo:
+        // Que MySQL no cierre la conexión del programa mientras se hace la copia, que va por otra.
+        // @ Parametros:
+        // $segundos -> (int) Lo que puede estar sin usarse.
+        $this->consultaDML('SET SESSION wait_timeout = ' . (int) $segundos);
+    }
+
     public function leerFicheros($carpeta)
     {
+        // @ Objetivo:
+        // Saber qué parches trae el programa.
         // @ Devolvemos:
         // (array) Los nombres de los parches posteriores al esquema base, en el orden de su número. Los que aún no
         // tienen número, al final.
@@ -158,6 +169,8 @@ class ClaseParchesBase extends TFModelo
 
     private function leerPendientes($carpeta)
     {
+        // @ Objetivo:
+        // Saber qué parches hay que aplicar.
         // @ Devolvemos:
         // (array) Los que faltan y los que no terminaron, por su número. Si la base no tiene apuntes, todos.
         $pendientes = $this->leerFicheros($carpeta);
@@ -171,6 +184,8 @@ class ClaseParchesBase extends TFModelo
 
     private function leerNumero($nombre)
     {
+        // @ Objetivo:
+        // Sacar del nombre de un parche su versión, para apuntarla.
         // @ Devolvemos:
         // (int) La versión con cada parte a tres cifras: v0.4.5.65 es 4005065. Sin número en el nombre, 0.
         $version = 0;
@@ -227,6 +242,8 @@ class ClaseParchesBase extends TFModelo
 
     private function esDelEsquemaBase($nombre)
     {
+        // @ Objetivo:
+        // Saber si un parche ya va dentro del esquema base, por el número de su nombre.
         $respuesta = false;
         // Los más antiguos se llaman de otras formas: v0.2.0, v0.0.15a, v0.3.5.25_8
         if (preg_match('/_v(\d+(\.\d+)+)/', $nombre, $numero)) {

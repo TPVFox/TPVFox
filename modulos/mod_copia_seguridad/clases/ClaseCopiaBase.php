@@ -122,6 +122,8 @@ class ClaseCopiaBase
 
     private function leerTablas()
     {
+        // @ Objetivo:
+        // Leer las tablas de la base, sin las vistas.
         // @ Devolvemos:
         // (array) Las tablas, con TABLE_NAME, ENGINE y DATA_LENGTH.
         return $this->db->query('SELECT TABLE_NAME, ENGINE, DATA_LENGTH FROM information_schema.TABLES'
@@ -130,6 +132,8 @@ class ClaseCopiaBase
 
     private function comprobar($tablas)
     {
+        // @ Objetivo:
+        // Comprobar que la copia se puede hacer: tablas InnoDB y sitio en el disco.
         // @ Devolvemos:
         // (string) Por qué no se puede hacer la copia, o vacío.
         $respuesta = '';
@@ -151,6 +155,8 @@ class ClaseCopiaBase
 
     private function comprobarCambioDeAno($tablas, $ano)
     {
+        // @ Objetivo:
+        // Comprobar que la copia de cambio de año se puede hacer: con el año de la tienda y con todas las tablas decididas.
         // @ Devolvemos:
         // (string) Por qué no se puede hacer la copia de cambio de año, o vacío.
         $respuesta = '';
@@ -169,6 +175,8 @@ class ClaseCopiaBase
 
     private function leerAno($tablas)
     {
+        // @ Objetivo:
+        // Leer el año de la base.
         // @ Devolvemos:
         // El año de la tienda principal, o null si no se conoce.
         $respuesta = null;
@@ -202,6 +210,8 @@ class ClaseCopiaBase
 
     private function leerValor($sql)
     {
+        // @ Objetivo:
+        // Leer un solo dato de la base.
         // @ Devolvemos:
         // La primera columna de la primera fila, o null si no hay ninguna.
         $respuesta = null;
@@ -215,6 +225,8 @@ class ClaseCopiaBase
 
     private function leerCreacion($tipo, $nombre)
     {
+        // @ Objetivo:
+        // Leer cómo se crea una tabla o una vista.
         // @ Parametros:
         // $tipo -> (string) TABLE o VIEW.
         // @ Devolvemos:
@@ -273,6 +285,8 @@ class ClaseCopiaBase
 
     private function prepararValores($fila, $tipos)
     {
+        // @ Objetivo:
+        // Preparar una fila para escribirla en la copia.
         // @ Devolvemos:
         // (string) Los valores de una fila como van en el INSERT, entre paréntesis.
         $valores = array();
@@ -356,6 +370,8 @@ class ClaseCopiaBase
 
     private function escribir($texto)
     {
+        // @ Objetivo:
+        // Escribir en el fichero de la copia y añadirlo a su huella.
         // Si no cabe entero, la copia no vale
         if (fwrite($this->fichero, $texto) !== strlen($texto)) {
             throw new Exception('No se ha podido escribir en el fichero temporal');
