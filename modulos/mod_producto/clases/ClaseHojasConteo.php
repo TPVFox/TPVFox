@@ -3062,7 +3062,9 @@ class ClaseHojasConteo extends TFModelo
         $respuesta = array('pagina' => $pagina, 'anulados' => array());
         foreach ($anulados as $id) {
             $fila = $this->aplicadosDeLaLista('', array(), '', 0, $id);
-            if (!empty($fila[0])) {
+            if (isset($fila['error'])) {
+                $falla = true;
+            } elseif (!empty($fila[0])) {
                 $respuesta['anulados'][] = $fila[0];
             }
         }
