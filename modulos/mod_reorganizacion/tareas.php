@@ -242,7 +242,7 @@ switch ($pulsado) {
         $CReorganizar->fijarTraspaso(modoDeTraspaso($xml), $xml->ajustes_globales->proveedor['id']);
         if ($limiteProductosAlbaran < 1) {
             // El reparto en albaranes divide por este número: sin un entero positivo no se cierra nada
-            echo json_encode(array('error' => $CReorganizar->montarAdvertencia('danger', 'El número de productos por albarán de la configuración tiene que ser mayor que cero.', 'OK')));
+            echo json_encode(array('error' => $CReorganizar->montarAdvertencia('warning', 'El número de productos por albarán de la configuración tiene que ser mayor que cero.', 'OK')));
             break;
         }
 
@@ -359,7 +359,7 @@ switch ($pulsado) {
             }
             $CReorganizar->soltarCierre();
         } else {
-            $resultado = array('error' => $CReorganizar->montarAdvertencia('danger', 'Hay otro cierre en marcha. Espera a que termine y vuelve a lanzarlo.', 'OK'));
+            $resultado = array('error' => $CReorganizar->montarAdvertencia('warning', 'Hay otro cierre en marcha. Espera a que termine y vuelve a lanzarlo.', 'OK'));
         }
         ModeloP::usarConexion($anterior);
 

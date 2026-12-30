@@ -35,7 +35,7 @@
     }
     ?>
     <script src="<?php echo $HostNombre; ?>/controllers/global.js"></script>
-    <script src="<?php echo $HostNombre; ?>/modulos/mod_reorganizacion/funciones.js"></script>
+    <script src="<?php echo $HostNombre; ?>/modulos/mod_reorganizacion/funciones.js?v=<?php echo filemtime(__DIR__ . '/funciones.js'); ?>"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_reorganizacion/comprobacion.js"></script>
     <script src="<?php echo $HostNombre; ?>/lib/js/teclado.js"></script>
     <script src="<?php echo $HostNombre; ?>/modulos/mod_reorganizacion/js/AccionesDirectas.js"></script>
