@@ -411,6 +411,8 @@ function recogerPrueba(casilla) {
 }
 
 function volverALosPreciosReales() {
+  // @ Objetivo
+  // Dejar de probar precios: la tabla vuelve a los de hoy.
   console.log("Prueba de precios: termina");
   preciosDePrueba = null;
   componerLineas();
