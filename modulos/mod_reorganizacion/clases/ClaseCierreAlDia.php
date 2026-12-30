@@ -549,6 +549,7 @@ class ClaseCierreAlDia extends TFModelo
 
     private function leerLineas($idsAlbaranes)
     {
+        // @ Objetivo: las líneas activas de unos albaranes.
         $lineas = array('datos' => null);
         if (count($idsAlbaranes) > 0) {
             $lineas = $this->consulta(
@@ -594,6 +595,7 @@ class ClaseCierreAlDia extends TFModelo
 
     private function leerArticulos($ids)
     {
+        // @ Objetivo: el nombre, el último coste y el IVA de unos productos, por su número.
         $filas = array('datos' => null);
         if (count($ids) > 0) {
             $filas = $this->consulta('SELECT idArticulo, articulo_name, ultimoCoste, iva FROM articulos WHERE idArticulo IN (' . $this->numeros($ids) . ')');
