@@ -306,7 +306,7 @@ function grabarTicketsTemporales($BDTpv, $productos, $cabecera, $total)
     //  $BDTpv -> Conexion a base de datos.
     //  $productos -> Array de productos añadidos a ticket
     //  $cabecera _> Array con datos de la cabecera.
-    $resultado = array();
+    $resultado = array('ok' => true);
     // Tomamos el valor de la fecha actual.
     $fecha = date("Y-m-d H:i:s");
     // Ponemods datos de variables cabecera.
