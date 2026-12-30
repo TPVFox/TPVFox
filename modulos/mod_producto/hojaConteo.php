@@ -29,7 +29,7 @@ $conAplicados = false;
 $alDia = array();
 if ($hoja !== null && !isset($hoja['error'])) {
     if ($hoja['estado'] === ClaseHojasConteo::HOJA_CONTADA) {
-        $alDia = $CHojas->ponerAlDiaHoja($idHoja);
+        $alDia = $CHojas->ponerAlDiaHoja($idHoja, $Usuario['id']);
     }
     $productos = $CHojas->productos($idHoja);
     $conAplicados = $CHojas->tieneAplicados((int) $hoja['id']);

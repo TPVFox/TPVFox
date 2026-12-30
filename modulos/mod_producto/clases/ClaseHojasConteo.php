@@ -2851,27 +2851,57 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    public function ponerAlDiaHoja($id)
+    public function ponerAlDiaHoja($id, $idUsuario)
     {
         // @ Objetivo
-        // Al abrir una hoja contada: poner al día sus conteos sin aplicar, con los movimientos como están ahora.
+        // Al abrir una hoja contada: poner al día los aplicados abiertos de sus productos y, después, sus conteos sin
+        // aplicar, que se comparan con el stock que dejan los primeros. Con los movimientos como están ahora.
         // @ Parametros
-        //      $id -> la hoja.
+        //      $id -> la hoja; $idUsuario -> quien la abre.
         // @ Devolvemos
-        //      array vacío, o el aviso en ['error'] si no se pudo: los conteos quedan como estaban.
-        $transaccion = $this->empezarTransaccion();
-        $trabajo = false;
-        $detalle = '';
+        //      array vacío, o el aviso en ['error'] si no se pudo: si falla un aplicado, los conteos quedan como estaban.
+        $terminado = array('ok' => false);
         try {
-            $this->ponerAlDia('r.idstocksRegularizaciont', $id);
-            $trabajo = array('ok' => true);
+            $terminado = $this->ponerAlDiaAplicados($this->aplicadosDeSusProductos($id), $idUsuario);
         } catch (Throwable $e) {
-            $detalle = $e->getMessage();
+            error_log('ClaseHojasConteo: no se pudieron leer los aplicados de la hoja: ' . $e->getMessage());
         }
-        $terminado = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+        if ($terminado['ok']) {
+            $transaccion = $this->empezarTransaccion();
+            $trabajo = false;
+            $detalle = '';
+            try {
+                $this->ponerAlDia('r.idstocksRegularizaciont', $id);
+                $trabajo = array('ok' => true);
+            } catch (Throwable $e) {
+                $detalle = $e->getMessage();
+            }
+            $terminado = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+        }
         $respuesta = array();
         if (!$terminado['ok']) {
             $respuesta['error'] = $this->montarAdvertencia('danger', 'No se pudo poner al día el stock de esta hoja: avisa al administrador.', 'OK');
+        }
+        return $respuesta;
+    }
+
+    private function aplicadosDeSusProductos($id)
+    {
+        // @ Objetivo
+        // Los aplicados abiertos de los productos de una hoja contada, salgan de esa hoja o de otra.
+        // @ Parametros
+        //      $id -> la hoja.
+        // @ Devolvemos
+        //      (array) sus ids. Un fallo de la base, como excepción.
+        $filas = $this->consulta(
+            'SELECT r.id FROM stocksRegularizacion l JOIN stocksRegularizaciont h ON h.id = l.idstocksRegularizaciont'
+            . ' JOIN stocksRegularizacion r ON r.idArticulo = l.idArticulo AND r.idTienda = l.idTienda'
+            . ' WHERE h.id = ? AND h.estado = ? AND l.estado <> ? AND r.estado = ? AND r.idstocksRegularizaciont IS NULL',
+            array((int) $id, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_BORRADO, K_STOCKREGULARIZACION_ESTADO_ACTIVO)
+        );
+        $respuesta = array();
+        if (!empty($filas['datos'])) {
+            $respuesta = array_column($filas['datos'], 'id');
         }
         return $respuesta;
     }
@@ -2935,10 +2965,10 @@ class ClaseHojasConteo extends TFModelo
     private function ponerAlDiaAplicados($idsAplicados, $idUsuario)
     {
         // @ Objetivo
-        // Antes de anular o documentar: corregir la diferencia de los aplicados abiertos de esos productos, y el stock a la
-        // vez, con los movimientos como están ahora.
+        // Antes de anular o documentar, y al abrir una hoja: corregir la diferencia de los aplicados abiertos de esos
+        // productos, y el stock a la vez, con los movimientos como están ahora.
         // @ Parametros
-        //      $idsAplicados -> los que se van a anular o documentar; $idUsuario -> quien lo pide.
+        //      $idsAplicados -> los que se van a anular o documentar, o los de la hoja; $idUsuario -> quien lo pide.
         // @ Devolvemos
         //      array ['ok' => true, 'cambios'], con ['antes', 'ahora'] de cada aplicado que cambió, por su id; o un rechazo.
         $respuesta = array('ok' => true, 'cambios' => array());
