@@ -4,11 +4,12 @@
 var marcasSinGuardar = 0; // Las enviadas que no han respondido, o que no se guardaron: con alguna no se aplica
 
 function marcarSinMovimientos(casilla) {
+  // @ Objetivo: marcar o desmarcar uno.
   guardarMarcasSinMovimientos([$(casilla).val()], $(casilla).prop("checked"));
 }
 
 function seleccionarTodo() {
-  // Marca o desmarca los de esta página
+  // @ Objetivo: marcar o desmarcar los de esta página.
   var marcar = $("#checkUsuTodos").prop("checked");
   var ids = [];
   $(".rowUsuario input").each(function () {
