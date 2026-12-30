@@ -142,6 +142,7 @@ if ($verAjustes) {
             $Productos[$i]['avisoTemporal'] = $enTemporal['error'];
         }
         $Productos[$i]['enTemporal'] = $enTemporal;
+        $Productos[$i]['queda'] = (float) $producto['stockModif'] - (float) $producto['anulado'];
         $Productos[$i]['abierto'] = $enTemporal === null && $producto['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO;
     }
     // =================================================== //
@@ -407,7 +408,7 @@ if ($verAjustes) {
                             <tr>
                                 <td><?php if ($puedeDocumentarAplicado && $abierto) { ?>
                                     <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
-                                    <input type="hidden" id="quedaAplicado<?php echo (int) $producto['id']; ?>" value="<?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>">
+                                    <input type="hidden" id="quedaAplicado<?php echo (int) $producto['id']; ?>" value="<?php echo $producto['queda']; ?>">
                                 <?php } ?></td>
                                 <td><?php echo (int) $producto['idArticulo']; ?></td>
                                 <td><a class="glyphicon glyphicon-list-alt" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a></td>
