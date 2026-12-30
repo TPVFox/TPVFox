@@ -114,8 +114,9 @@ class ClaseAperturaAlDia extends TFModelo
             $ids = $this->numeros(array_column($albaranes, 'id'));
             $this->consulta('SELECT idProveedor FROM proveedores WHERE idProveedor IN (' . $this->numeros(array_column($albaranes, 'idProveedor')) . ') FOR UPDATE');
             $this->consulta('SELECT id FROM albprot WHERE id IN (' . $ids . ') FOR UPDATE');
-            if (count($marcados) > 0) {
-                $productos = $this->numeros($marcados);
+            // Por tandas: con muchos productos la base recorrería la tabla entera, y esperaría cualquier cobro
+            foreach (array_chunk($marcados, 100) as $tanda) {
+                $productos = $this->numeros($tanda);
                 $this->consulta('SELECT id FROM albprolinea WHERE idalbpro IN (' . $ids . ') AND idArticulo IN (' . $productos . ') FOR UPDATE');
                 $this->consulta('SELECT id FROM articulosStocks WHERE idTienda = ? AND idArticulo IN (' . $productos . ') FOR UPDATE', array($this->idTienda));
             }
