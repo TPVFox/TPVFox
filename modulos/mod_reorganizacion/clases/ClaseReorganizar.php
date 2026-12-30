@@ -3,9 +3,12 @@
 include_once $RutaServidor . $HostNombre . '/clases/ClaseTFModelo.php';
 require_once($RutaServidor . $HostNombre . '/plugins/plugins.php');
 include_once $URLCom . '/modulos/mod_usuario/clases/claseUsuarios.php';
+include_once $URLCom . '/clases/traits/MontarAdvertenciaTrait.php';
 
 class ClaseReorganizar extends TFModelo
 {
+    use MontarAdvertenciaTrait;
+
     public $plugins; // (array) de objectos que son los plugins que vamos tener para este modulo.
     public $idTiendaWeb = 0;
     public function __construct()
@@ -15,6 +18,20 @@ class ClaseReorganizar extends TFModelo
         $plugins = new ClasePlugins('mod_reorganizacion', $this->view);
         $this->plugins = $plugins->GetParametrosPlugins();
     }
+    public function ocuparCierre()
+    {
+        // @ Objetivo: que dos cierres vayan uno detrás de otro. Espera al otro hasta treinta segundos.
+        // @ Devolvemos: (bool) false si el otro no ha terminado.
+        $bloqueo = $this->consulta("SELECT GET_LOCK(CONCAT('cierre stock ', DATABASE()), 30) AS libre");
+        return $bloqueo['datos'][0]['libre'] == 1;
+    }
+
+    public function soltarCierre()
+    {
+        // @ Objetivo: dejar paso al siguiente cierre.
+        $this->consultaDML("DO RELEASE_LOCK(CONCAT('cierre stock ', DATABASE()))");
+    }
+
     private function tiendaDelCierre()
     {
         // @ Objetivo: la tienda cuyas existencias se cierran, la de la sesión

@@ -216,10 +216,11 @@ switch ($pulsado) {
         echo json_encode($totalFamilias);
         break;
     case 'cerrarStockAnoActual':
+        $CReorganizar = new ClaseReorganizar();
         // Cerrar el stock pide su permiso, no solo que la pantalla enseñe el botón
         $vistaCierre = array('modulo' => 'mod_reorganizacion', 'vista' => 'ListadoReorganizar.php');
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion('cerrar_stock_anual', $vistaCierre) != 1) {
-            echo json_encode(array('error' => 'No tiene permiso para cerrar el stock anual.'));
+            echo json_encode(array('error' => $CReorganizar->montarAdvertencia('danger', 'No tiene permiso para cerrar el stock anual.', 'OK')));
             break;
         }
         // Obtenemos los datos de Ajax via POST
@@ -238,7 +239,7 @@ switch ($pulsado) {
         $serieAlbaranCierre = (string)$xml->ajustes_globales->serie_albaran->cierre;
         if ($limiteProductosAlbaran < 1) {
             // El reparto en albaranes divide por este número: sin un entero positivo no se cierra nada
-            echo json_encode(array('error' => 'El número de productos por albarán de la configuración tiene que ser mayor que cero.'));
+            echo json_encode(array('error' => $CReorganizar->montarAdvertencia('danger', 'El número de productos por albarán de la configuración tiene que ser mayor que cero.', 'OK')));
             break;
         }
 
@@ -253,91 +254,106 @@ switch ($pulsado) {
         // En el futuro se podria añadir un metodo enfocado a que se automatico pero por proveedor en lugar de por familia.
         $familia_id = $familias[$inicial]; // Se toma la familia a cerrar
 
-        $CReorganizar = new ClaseReorganizar();
-        if ($modo === 'manual') {
-            // Si es modo manual solo llega 1 familia a cerrar.
-            // Proceso:
-            // 1. Contar el número de productos que hay en la familia a cerrar.
-            // 2. Si el número de productos es menor o igual al limite de productos por albarán, se cierra la familia en un solo albarán.
-            // 3. Si el número de productos es mayor al limite de productos por albarán, se cierra la familia en varios albaranes.
-            $idNivel = $CReorganizar->obtenerNivelFamilia($familia_id);
-            // También a mano se dejan fuera las familias excluidas de la configuración
-            if ($idNivel == 1) {
-                $idsProductos = $CReorganizar->obtenerProductosPorFamilia($familia_id, array(), $familiasExcluidas);
-            } else if ($idNivel == 2) {
-                $idsProductos = $CReorganizar->obtenerProductosPorSubfamilia($familia_id, $familiasExcluidas);
-            } else {
-                $idsProductos = $CReorganizar->obtenerProductosPorIdFamilia($familia_id, $familiasExcluidas);
-            }
-            $idsProductosUnicos = normalizarProductos($idsProductos);
-            $subfamiliasProcesar = [$familia_id];
-            if (count($idsProductosUnicos) > 0) {
-                $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
-                generarAlbaranesConLimite($productos, $familia_id, $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
-            }
-        } else {
-            $subfamilias = $CReorganizar->contarProductosSubfamilias($familia_id, $familiasExcluidas);
+        // Las existencias, por la conexión del albarán: por otra no se desharían
+        $anterior = ModeloP::usarConexion($BDTpv);
+        if ($CReorganizar->ocuparCierre()) {
+            $BDTpv->begin_transaction();
+            try {
+                if ($modo === 'manual') {
+                    // Si es modo manual solo llega 1 familia a cerrar.
+                    // Proceso:
+                    // 1. Contar el número de productos que hay en la familia a cerrar.
+                    // 2. Si el número de productos es menor o igual al limite de productos por albarán, se cierra la familia en un solo albarán.
+                    // 3. Si el número de productos es mayor al limite de productos por albarán, se cierra la familia en varios albaranes.
+                    $idNivel = $CReorganizar->obtenerNivelFamilia($familia_id);
+                    // También a mano se dejan fuera las familias excluidas de la configuración
+                    if ($idNivel == 1) {
+                        $idsProductos = $CReorganizar->obtenerProductosPorFamilia($familia_id, array(), $familiasExcluidas);
+                    } else if ($idNivel == 2) {
+                        $idsProductos = $CReorganizar->obtenerProductosPorSubfamilia($familia_id, $familiasExcluidas);
+                    } else {
+                        $idsProductos = $CReorganizar->obtenerProductosPorIdFamilia($familia_id, $familiasExcluidas);
+                    }
+                    $idsProductosUnicos = normalizarProductos($idsProductos);
+                    $subfamiliasProcesar = [$familia_id];
+                    if (count($idsProductosUnicos) > 0) {
+                        $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
+                        generarAlbaranesConLimite($productos, $familia_id, $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
+                    }
+                } else {
+                    $subfamilias = $CReorganizar->contarProductosSubfamilias($familia_id, $familiasExcluidas);
 
-            $subfamiliasProcesar = [];
-            $totalProductosFamilia = 0;
-            foreach ($subfamilias as $subfamilia) {
-                $totalProductosFamilia += $subfamilia['total_articulos'];
-            }
-            // Si la familia es demasiado grande, separamos el cierre por subfamilias
-            // para evitar generar albaranes con más productos de los permitidos
-            if ($totalProductosFamilia > $limiteProductosAlbaran) {
-                $productosAcumulados = 0;
-                foreach ($subfamilias as $subfamilia) {
-                    $productosAcumulados += $subfamilia['total_articulos'];
+                    $subfamiliasProcesar = [];
+                    $totalProductosFamilia = 0;
+                    foreach ($subfamilias as $subfamilia) {
+                        $totalProductosFamilia += $subfamilia['total_articulos'];
+                    }
+                    // Si la familia es demasiado grande, separamos el cierre por subfamilias
+                    // para evitar generar albaranes con más productos de los permitidos
+                    if ($totalProductosFamilia > $limiteProductosAlbaran) {
+                        $productosAcumulados = 0;
+                        foreach ($subfamilias as $subfamilia) {
+                            $productosAcumulados += $subfamilia['total_articulos'];
 
-                    // Cuando el resto de productos cabe en un solo albarán,
-                    // dejamos de dividir
-                    $subfamiliasProcesar[] = $subfamilia['idN2'];
-                    if (($totalProductosFamilia - $productosAcumulados) <= $limiteProductosAlbaran) {
-                        break;
+                            // Cuando el resto de productos cabe en un solo albarán,
+                            // dejamos de dividir
+                            $subfamiliasProcesar[] = $subfamilia['idN2'];
+                            if (($totalProductosFamilia - $productosAcumulados) <= $limiteProductosAlbaran) {
+                                break;
+                            }
+                        }
+                    }
+
+                    $numeroAlbaranes = array();
+                    // Procesamos las subfamilias que hemos decidido cerrar por separado
+                    if (count($subfamiliasProcesar) > 0) {
+                        // Si hay subfamilias para procesar, las mostramos
+                        foreach ($subfamiliasProcesar as $subfamilia_id) {
+                            $idsProductos = $CReorganizar->obtenerProductosPorSubfamilia($subfamilia_id, $familiasExcluidas);
+                            // Simplificamos el array para eliminar productos duplicados
+                            $idsProductosUnicos =  normalizarProductos($idsProductos);
+                            $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $subfamilia_id);
+                            generarAlbaranesConLimite($productos, $subfamilia_id, $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
+                        }
+                    }
+
+                    $idsProductos = $CReorganizar->obtenerProductosPorFamilia($familia_id, $subfamiliasProcesar, $familiasExcluidas);
+                    // Simplificamos el array para eliminar productos duplicados
+
+                    $idsProductosUnicos = normalizarProductos($idsProductos);
+                    if (count($idsProductosUnicos) > 0) {
+                        $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
+                        generarCierreAlbaran($productos, $familia_id, $idProveedor, $serieAlbaranCierre);
+                    }
+
+                    // Si es la ultima familia hacemos una revisión final
+                    if (($inicial + $pagina) >= count($familias)) {
+                        $idsProductosPendientes = $CReorganizar->obtenerProductosPendientesCierre($familiasExcluidas);
+                        // Simplificamos el array para eliminar productos duplicados
+                        $idsProductosPendientes = normalizarProductos($idsProductosPendientes);
+                        if (count($idsProductosPendientes) > 0) {
+                            $productosPendientes = obtenerDatosProductoAlbaranCierre($idsProductosPendientes, "SINID");
+                            generarAlbaranesConLimite($productosPendientes, "SINID", $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
+                        }
                     }
                 }
-            }
 
-            $numeroAlbaranes = array();
-            // Procesamos las subfamilias que hemos decidido cerrar por separado
-            if (count($subfamiliasProcesar) > 0) {
-                // Si hay subfamilias para procesar, las mostramos
-                foreach ($subfamiliasProcesar as $subfamilia_id) {
-                    $idsProductos = $CReorganizar->obtenerProductosPorSubfamilia($subfamilia_id, $familiasExcluidas);
-                    // Simplificamos el array para eliminar productos duplicados
-                    $idsProductosUnicos =  normalizarProductos($idsProductos);
-                    $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $subfamilia_id);
-                    generarAlbaranesConLimite($productos, $subfamilia_id, $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
-                }
+                $resultado['elementos'] = count($subfamiliasProcesar) > 0 ? count($subfamiliasProcesar) + 1 : 1;
+                $resultado['actual'] = $inicial + $pagina;
+                $resultado['totalFamilias'] = $subfamiliasProcesar;
+                $resultado['pagina'] = $pagina;
+                $resultado['idProveedor'] = $_POST['idProveedor'];
+                $BDTpv->commit();
+            } catch (\Throwable $e) {
+                $BDTpv->rollback();
+                error_log('Cierre de la familia ' . $familia_id . ' deshecho: ' . $e);
+                $resultado = array('error' => $CReorganizar->montarAdvertencia('danger', 'El cierre se ha parado en la familia ' . (int) $familia_id . '. De esa no se ha cerrado nada: vuelve a lanzarlo.', 'OK'));
             }
-
-            $idsProductos = $CReorganizar->obtenerProductosPorFamilia($familia_id, $subfamiliasProcesar, $familiasExcluidas);
-            // Simplificamos el array para eliminar productos duplicados
-
-            $idsProductosUnicos = normalizarProductos($idsProductos);
-            if (count($idsProductosUnicos) > 0) {
-                $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
-                generarCierreAlbaran($productos, $familia_id, $idProveedor, $serieAlbaranCierre);
-            }
-
-            // Si es la ultima familia hacemos una revisión final
-            if (($inicial + $pagina) >= count($familias)) {
-                $idsProductosPendientes = $CReorganizar->obtenerProductosPendientesCierre($familiasExcluidas);
-                // Simplificamos el array para eliminar productos duplicados
-                $idsProductosPendientes = normalizarProductos($idsProductosPendientes);
-                if (count($idsProductosPendientes) > 0) {
-                    $productosPendientes = obtenerDatosProductoAlbaranCierre($idsProductosPendientes, "SINID");
-                    generarAlbaranesConLimite($productosPendientes, "SINID", $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
-                }
-            }
+            $CReorganizar->soltarCierre();
+        } else {
+            $resultado = array('error' => $CReorganizar->montarAdvertencia('danger', 'Hay otro cierre en marcha. Espera a que termine y vuelve a lanzarlo.', 'OK'));
         }
-
-        $resultado['elementos'] = count($subfamiliasProcesar) > 0 ? count($subfamiliasProcesar) + 1 : 1;
-        $resultado['actual'] = $inicial + $pagina;
-        $resultado['totalFamilias'] = $subfamiliasProcesar;
-        $resultado['pagina'] = $pagina;
-        $resultado['idProveedor'] = $_POST['idProveedor'];
+        ModeloP::usarConexion($anterior);
 
         echo json_encode($resultado);
         break;

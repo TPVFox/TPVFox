@@ -52,6 +52,8 @@
                 <h2> Reorganización y Limpieza </h2>
             </div>
             <div class="col-md-10" id="tablareorg">
+                <div id="avisoOperacion" style="display:none"><?php echo $CReorganizar->montarAdvertencia('danger', '<span id="operacionSinTerminar"></span> no ha terminado. Vuelve a lanzarlo.', 'OK'); ?></div>
+                <div id="avisoCierre" style="display:none"></div>
                 <table class="table table-bordered table-hover">
                     <thead>
                         <tr>

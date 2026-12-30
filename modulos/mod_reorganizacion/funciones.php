@@ -85,7 +85,11 @@ function generarCierreAlbaran($productos, $familia_id = null, $idProveedor = 1, 
     global $BDTpv;
     include_once '../mod_compras/clases/albaranesCompras.php';
     $AlbaranesCompras = new AlbaranesCompras($BDTpv);
-    $AlbaranesCompras->AddAlbaranGuardado($datosAlbaran, 0);
+    $guardado = $AlbaranesCompras->AddAlbaranGuardado($datosAlbaran, 0);
+    if (isset($guardado['error'])) {
+        // La recoge el cierre, que deshace la familia entera
+        throw new Exception(json_encode($guardado));
+    }
 }
 
 

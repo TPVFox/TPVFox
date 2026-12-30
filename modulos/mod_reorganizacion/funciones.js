@@ -24,7 +24,8 @@ function contarProductosWeb() {
     tipo: "web",
   };
 
-  ajaxStock(parametros, callback);
+  quitarAvisos();
+  ajaxStock(parametros, callback, "Subir Stock y Precios", "boton_subir_stock");
 }
 
 function contarProductosEstoqueables(callback) {
@@ -32,7 +33,8 @@ function contarProductosEstoqueables(callback) {
     pulsado: "contarproductos",
     tipo: "tpv",
   };
-  ajaxStock(parametros, callback);
+  quitarAvisos();
+  ajaxStock(parametros, callback, "Regenerar Stock", "boton-stock");
 }
 
 function contarFamiliasProductos(idFamiliaCierreStock, callback) {
@@ -40,7 +42,8 @@ function contarFamiliasProductos(idFamiliaCierreStock, callback) {
     pulsado: "contarfamilias",
     idFamiliaCierreStock: idFamiliaCierreStock,
   };
-  ajaxStock(parametros, callback);
+  quitarAvisos();
+  ajaxStock(parametros, callback, "Cerrar Stock");
 }
 
 function RegenerarStock(inicio, pagina, total, idBar) {
@@ -68,7 +71,7 @@ function RegenerarStock(inicio, pagina, total, idBar) {
         $("#boton-stock").prop("disabled", false);
       }
     }
-  });
+  }, "Regenerar Stock", "boton-stock");
 }
 
 function SubirStockWeb(inicio, cantidad, total, idBar) {
@@ -107,7 +110,7 @@ function SubirStockWeb(inicio, cantidad, total, idBar) {
         BarraProceso(total, total, idBar);
       }
     }
-  });
+  }, "Subir Stock y Precios", "boton_subir_stock");
 }
 
 function reorganizarPermisosModulos(inicial, total) {
@@ -118,6 +121,9 @@ function reorganizarPermisosModulos(inicial, total) {
   };
   console.log("inicial:" + inicial);
   $("#boton_limpiar_permisos").prop("disabled", false);
+  if (inicial === 0) {
+    quitarAvisos();
+  }
   BarraProceso(inicial, total, 2);
   ajaxStock(parametros, function (response) {
     var obj = JSON.parse(response);
@@ -128,7 +134,7 @@ function reorganizarPermisosModulos(inicial, total) {
     } else {
       BarraProceso(inicial, total, 2);
     }
-  });
+  }, "Reorganizar permisos");
 }
 
 function CerrarStockAnoActual(
@@ -156,7 +162,10 @@ function CerrarStockAnoActual(
   BarraProceso(inicio, familias.length, idBar);
   ajaxStock(parametros, function (response) {
     var obj = JSON.parse(response);
-    if (obj) {
+    if (obj.error) {
+      $("#avisoCierre").html(obj.error);
+      $("#avisoCierre").show();
+    } else {
       elementos = obj.elementos;
       actual = obj.actual;
       totalFamilias = obj.totalFamilias;
@@ -176,10 +185,9 @@ function CerrarStockAnoActual(
         );
       } else {
         BarraProceso(actual, familias.length, idBar);
-        $("#boton-cerrar-stock").prop("disabled", false);
       }
     }
-  });
+  }, "Cerrar Stock");
 }
 
 function validarProceso(seccion) {
@@ -207,16 +215,51 @@ function validarProceso(seccion) {
   }
 }
 
-function ajaxStock(parametros, callback) {
+function ajaxStock(parametros, callback, operacion, boton) {
   $.ajax({
     data: parametros,
     url: "./tareas.php",
     type: "post",
-    success: callback,
+    success: function (response) {
+      if (operacion && !respuestaLegible(response)) {
+        avisarOperacion(operacion, boton);
+      } else {
+        callback(response);
+      }
+    },
     error: function (request, textStatus, error) {
       console.log(textStatus);
+      if (operacion) {
+        avisarOperacion(operacion, boton);
+      }
     },
   });
+}
+
+function respuestaLegible(response) {
+  // @ Objetivo: saber si la respuesta es un JSON con contenido.
+  var legible = false;
+  try {
+    var obj = JSON.parse(response);
+    legible = obj !== null && typeof obj === "object";
+  } catch (e) {
+    console.log(e.message);
+  }
+  return legible;
+}
+
+function avisarOperacion(operacion, boton) {
+  // @ Objetivo: decir qué operación no ha terminado y dejar su botón listo para repetirla.
+  $("#operacionSinTerminar").text(operacion);
+  $("#avisoOperacion").show();
+  if (boton) {
+    $("#" + boton).prop("disabled", false);
+  }
+}
+
+function quitarAvisos() {
+  $("#avisoOperacion").hide();
+  $("#avisoCierre").hide();
 }
 
 // Modal para cerrar stock anual
