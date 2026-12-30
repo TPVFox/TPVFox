@@ -79,6 +79,7 @@
 					<?php echo $avisoCopia; ?>
 					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_version.php'; ?>
 					<?php include $URLCom . '/modulos/mod_copia_seguridad/template/view_versionBase.php'; ?>
+					<script type="text/template" id="avisoParchesSinRespuesta"><?php echo $CParches->montarAdvertencia('danger', 'No se sabe si han terminado. Recarga la página para ver los que faltan.', 'OK'); ?></script>
 				</div>
 			</div>
 		</div>

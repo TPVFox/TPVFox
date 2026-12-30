@@ -22,12 +22,20 @@ function aplicarParches() {
     url: "./tareas.php",
     type: "post",
     success: function (response) {
-      var resultado = $.parseJSON(response);
-      $("#resultadoAplicarParches").html(resultado.ok ? resultado.html : resultado.error);
+      // Si no se entiende la respuesta, queda el aviso de la página: el servidor puede haberlos aplicado
+      var aviso = $("#avisoParchesSinRespuesta").html();
+      try {
+        var resultado = $.parseJSON(response);
+        aviso = resultado.ok ? resultado.html : resultado.error;
+      } catch (e) {
+        console.log(e.message);
+      }
+      $("#resultadoAplicarParches").html(aviso);
       $("#btnAplicarParches").prop("disabled", false);
     },
     error: function (request, textStatus, error) {
       console.log(textStatus);
+      $("#resultadoAplicarParches").html($("#avisoParchesSinRespuesta").html());
       $("#btnAplicarParches").prop("disabled", false);
     },
   });
