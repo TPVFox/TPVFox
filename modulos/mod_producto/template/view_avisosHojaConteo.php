@@ -84,6 +84,10 @@
 </template>
 
 <!-- Las ventanas con formulario -->
+<template id="avisoDiferenciaCambiada">
+    <p class="diferenciaCambiada"></p>
+    <button type="button" class="btn btn-primary" onclick="location.reload()">Ver la lista al día</button>
+</template>
 <template id="formEditarAplicado">
     <p>Contado: <span class="contadoEditar"></span>, el <span class="horaEditar"></span>.</p>
     <div class="form-group">

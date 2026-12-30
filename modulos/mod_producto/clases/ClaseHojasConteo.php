@@ -1223,7 +1223,7 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda, $idOpcion = 0, $confirmado = '')
+    public function documentar($idsAplicados, $causa, $idCausa, $texto, $idUsuario, $idTienda, $idOpcion = 0, $confirmado = '', $vistos = array())
     {
         // @ Objetivo
         // Llevar aplicados abiertos al albarán temporal de su causa: una causa —un proveedor o un cliente en estado
@@ -1237,8 +1237,9 @@ class ClaseHojasConteo extends TFModelo
         //      $idOpcion -> un «qué pasó» predefinido de la configuración del local: su texto va primero, el comentario
         //      ($texto) detrás, y su causa, si la tiene, sustituye a la recibida. 0 es «Otro»: el texto escrito.
         //      $confirmado -> la pregunta que se aceptó, al corregir la apertura; '' si todavía no se preguntó.
+        //      $vistos -> lo que enseñaba la lista de cada aplicado, por su id.
         // @ Devolvemos
-        //      array ['ok' => true], con 'pregunta' si hay que confirmar y no se hizo nada; o un rechazo ['ok' => false, 'motivo' => ..].
+        //      array ['ok' => true], con 'pregunta' si hay que confirmar, o 'cambiado' si ya no queda lo que se veía, y no se hizo nada; o un rechazo ['ok' => false, 'motivo' => ..].
         $texto = trim((string) $texto);
         $elegida = null;
         if ((int) $idOpcion > 0) {
@@ -1306,8 +1307,11 @@ class ClaseHojasConteo extends TFModelo
                         $quedan[] = $id;
                     }
                 }
+                $cambiado = $this->loQueYaNoSeVe($ids, $vistos);
                 if (count($quedan) === 0) {
                     $respuesta = $this->rechazo('No hace falta documentar: ya no hay diferencia y el aplicado se ha anulado.');
+                } elseif ($cambiado !== '') {
+                    $respuesta = array('ok' => true, 'cambiado' => $cambiado . ' Revísalo y vuelve a documentar.');
                 } else {
                     $transaccion = $this->empezarTransaccion();
                     $detalle = '';
@@ -1322,6 +1326,35 @@ class ClaseHojasConteo extends TFModelo
             }
         }
         return $respuesta;
+    }
+
+    private function loQueYaNoSeVe($ids, $vistos)
+    {
+        // @ Objetivo
+        // Decir de qué aplicados ya no queda lo que enseñaba la lista, con lo de antes y lo de ahora.
+        // @ Parametros
+        //      $ids -> los marcados; $vistos -> lo que se veía de cada uno, por su id. Del que no llega, no se compara.
+        // @ Devolvemos
+        //      (string) una frase por aplicado, o '' si es lo que se veía. Un fallo de la base, como excepción.
+        $frases = array();
+        foreach ($ids as $id) {
+            if (isset($vistos[$id])) {
+                $filas = $this->consulta(
+                    'SELECT r.estado, r.stockModif, r.stockModif - r.anulado AS queda, a.articulo_name FROM stocksRegularizacion r'
+                    . ' JOIN articulos a ON a.idArticulo = r.idArticulo WHERE r.id = ?',
+                    array((int) $id)
+                );
+                if (!empty($filas['datos'])) {
+                    $aplicado = $filas['datos'][0];
+                    if ($aplicado['estado'] === K_STOCKREGULARIZACION_ESTADO_ANULADO && abs($aplicado['stockModif']) < 0.0005) {
+                        $frases[] = $aplicado['articulo_name'] . ': ya no hay diferencia y se ha anulado.';
+                    } elseif ($aplicado['estado'] === K_STOCKREGULARIZACION_ESTADO_ACTIVO && abs($aplicado['queda'] - $vistos[$id]) >= 0.0005) {
+                        $frases[] = $aplicado['articulo_name'] . ': la diferencia era ' . (float) $vistos[$id] . ' y ahora es ' . (float) $aplicado['queda'] . '.';
+                    }
+                }
+            }
+        }
+        return implode(' ', $frases);
     }
 
     private function escribirDocumentar($ids, $tipo, $idCausa, $texto, $idUsuario, $idTienda, $consumo, $confirmado)
@@ -2934,6 +2967,71 @@ class ClaseHojasConteo extends TFModelo
         $respuesta = array();
         if (!$terminado['ok']) {
             $respuesta['error'] = $this->montarAdvertencia('danger', 'No se pudo poner al día el stock de esta hoja: avisa al administrador.', 'OK');
+        }
+        return $respuesta;
+    }
+
+    public function ponerAlDiaLista($filtro, $filtroParams, $pagina, $porPagina, $idHoja, $idAplicado, $idUsuario)
+    {
+        // @ Objetivo
+        // Al entrar en la lista de aplicados: poner al día los de la página. Si alguno se anula, suben otros, que también se
+        // ponen al día. Cada producto, en su transacción; si uno falla, se sigue.
+        // @ Parametros
+        //      $filtro, $filtroParams, $idHoja y $idAplicado -> los de aplicadosDeLaLista().
+        //      $pagina y $porPagina -> la página pedida y cuántos lleva; $idUsuario -> quien entra.
+        // @ Devolvemos
+        //      array ['pagina' => la pedida, o la última que haya, 'anulados' => las filas de los que se han anulado].
+        //      Con el aviso en ['error'] si alguno no se pudo.
+        $anulados = array();
+        $mirados = array();
+        $falla = false;
+        $seguir = true;
+        while ($seguir) {
+            $seguir = false;
+            $cuantos = $this->contarAplicadosDeLaLista($filtro, $filtroParams, $idHoja, $idAplicado);
+            if (isset($cuantos['error'])) {
+                $cuantos = 0;
+                $falla = true;
+            }
+            $pagina = max(1, min((int) $pagina, (int) ceil($cuantos / $porPagina)));
+            $limite = ' LIMIT ' . (int) $porPagina . ' OFFSET ' . (($pagina - 1) * (int) $porPagina);
+            $filas = $this->aplicadosDeLaLista($filtro, $filtroParams, $limite, $idHoja, $idAplicado);
+            $productos = array();
+            if (isset($filas['error'])) {
+                $falla = true;
+            } else {
+                $ids = array_diff(array_column($filas, 'id'), $mirados);
+                $mirados = array_merge($mirados, $ids);
+                try {
+                    $productos = $this->productosQueCambian($ids);
+                } catch (Throwable $e) {
+                    error_log('ClaseHojasConteo: no se pudieron leer los movimientos de la lista: ' . $e->getMessage());
+                    $falla = true;
+                }
+            }
+            foreach ($productos as $producto) {
+                $hecho = $this->ponerAlDiaProducto($producto['idArticulo'], $producto['idTienda'], $idUsuario);
+                if ($hecho['ok']) {
+                    foreach ($hecho['cambios'] as $id => $cambio) {
+                        if (abs($cambio['ahora']) < 0.0005) {
+                            $anulados[] = $id;
+                            $seguir = true;
+                        }
+                    }
+                } else {
+                    $falla = true;
+                }
+            }
+        }
+        $respuesta = array('pagina' => $pagina, 'anulados' => array());
+        foreach ($anulados as $id) {
+            $fila = $this->aplicadosDeLaLista('', array(), '', 0, $id);
+            if (!empty($fila[0])) {
+                $respuesta['anulados'][] = $fila[0];
+            }
+        }
+        if ($falla) {
+            $respuesta['error'] = $this->montarAdvertencia('danger', 'No se pudieron poner al día todos los aplicados: avisa al administrador.', 'OK');
         }
         return $respuesta;
     }

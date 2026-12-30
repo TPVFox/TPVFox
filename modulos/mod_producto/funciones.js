@@ -1602,20 +1602,26 @@ function documentarAplicados() {
 		return;
 	}
 	var ids = [];
+	var vistos = [];
 	for (var i = 0; i < marcados.length; i++) {
 		ids.push(marcados[i].value);
+		vistos.push($('#quedaAplicado' + marcados[i].value).val());
 	}
 	var causa = $('#causaDocumentar').val();
 	var texto = $('#textoDocumentar').val();
 	var opcion = $('#quePasoDocumentar').length ? $('#quePasoDocumentar').val() : 0;
 	console.log('documentarAplicados', ids.join(','), causa, opcion);
-	enviarDocumentarAplicados({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto, opcion: opcion });
+	enviarDocumentarAplicados({ pulsado: 'documentarAplicados', ids: ids.join(','), causa: causa, texto: texto, opcion: opcion, vistos: vistos.join(',') });
 }
 
 function enviarDocumentarAplicados(parametros) {
 	// @ Objetivo: mandar los aplicados a documentar; si van a corregir la apertura, el servidor devuelve la pregunta y no
-	// hace nada hasta que se acepta en la ventana
+	// hace nada hasta que se acepta en la ventana. Si ya no queda lo que se veía, tampoco: lo dice, con un botón que recarga
 	peticionHojaConteo(parametros, function (resultado) {
+		if (resultado.cambiado) {
+			preguntarHojaConteo('La diferencia ha cambiado', 'avisoDiferenciaCambiada', { diferenciaCambiada: resultado.cambiado });
+			return;
+		}
 		if (resultado.pregunta) {
 			preguntaHojaConteo = parametros;
 			preguntaHojaConteo.confirmado = resultado.pregunta;

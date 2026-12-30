@@ -586,7 +586,7 @@ switch ($pulsado) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para documentar aplicados.');
             break;
         }
-        $campos = array('ids' => null, 'causa' => '', 'texto' => '', 'opcion' => 0, 'confirmado' => '');
+        $campos = array('ids' => null, 'causa' => '', 'texto' => '', 'opcion' => 0, 'confirmado' => '', 'vistos' => '');
         foreach ($campos as $campo => $defecto) {
             if (isset($_POST[$campo])) {
                 $campos[$campo] = $_POST[$campo];
@@ -596,6 +596,14 @@ switch ($pulsado) {
         if ($campos['ids'] !== null) {
             $idsDocumentar = explode(',', (string) $campos['ids']);
         }
+        // Lo que se veía de cada aplicado, en el mismo orden que los ids
+        $listaVistos = explode(',', (string) $campos['vistos']);
+        $vistos = array();
+        foreach ($idsDocumentar as $i => $id) {
+            if (isset($listaVistos[$i]) && is_numeric($listaVistos[$i])) {
+                $vistos[(int) $id] = (float) $listaVistos[$i];
+            }
+        }
         // La causa llega como «tipo:número»
         $partesCausa = explode(':', (string) $campos['causa']);
         $numeroCausa = 0;
@@ -604,7 +612,7 @@ switch ($pulsado) {
         }
         $CHojasDocumentar = new ClaseHojasConteo();
         $respuesta = $CHojasDocumentar->documentar($idsDocumentar, $partesCausa[0], $numeroCausa, $campos['texto'], $_SESSION['usuarioTpv']['id'],
-            $_SESSION['tiendaTpv']['idTienda'], (int) $campos['opcion'], (string) $campos['confirmado']);
+            $_SESSION['tiendaTpv']['idTienda'], (int) $campos['opcion'], (string) $campos['confirmado'], $vistos);
         break;
 
     case 'anularAplicado':

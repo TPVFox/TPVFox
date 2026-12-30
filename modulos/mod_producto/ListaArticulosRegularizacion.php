@@ -51,6 +51,32 @@ if ($verAjustes) {
     $NPaginado->SetCamposControler(array('arts.articulo_name'));
     $filtro = $NPaginado->GetFiltroWhere('OR');
     $filtroParams = $NPaginado->GetFiltroParams();
+    // Los de la página se ponen al día antes de leerla. Si la página pedida ya no existe, es la última que haya
+    $porPagina = $NPaginado->GetLimite();
+    $alDia = $CHojas->ponerAlDiaLista($filtro, $filtroParams, $NPaginado->GetPagActual(), $porPagina, $idHojaPedida, $idAplicadoPedido, $Usuario['id']);
+    $NPaginado->PagActual = $alDia['pagina'];
+    $NPaginado->desde = ($alDia['pagina'] - 1) * $porPagina;
+    if (isset($alDia['error'])) {
+        $avisoLectura = $alDia['error'];
+    }
+    // Los que se han anulado al entrar. Del aplicado pedido por su número ya lo dice su propio aviso
+    $avisoAnulados = '';
+    if ($idAplicadoPedido === 0 && count($alDia['anulados']) > 0) {
+        $nombres = array();
+        foreach ($alDia['anulados'] as $anulado) {
+            $nombre = htmlspecialchars((string) $anulado['articulo_name']);
+            if ($anulado['numIncidencia'] !== null) {
+                $numero = (int) $anulado['numIncidencia'];
+                $nombre .= ' (<a href="../mod_incidencias/incidencia.php?id=' . $numero . '">incidencia nº ' . $numero . '</a>)';
+            }
+            $nombres[] = $nombre;
+        }
+        $textoAnulados = 'Ya no tiene diferencia y se ha anulado: ';
+        if (count($nombres) > 1) {
+            $textoAnulados = 'Ya no tienen diferencia y se han anulado: ';
+        }
+        $avisoAnulados = $CHojas->montarAdvertencia('info', $textoAnulados . implode(', ', $nombres) . '.', 'OK');
+    }
     $CantidadRegistros = $CHojas->contarAplicadosDeLaLista($filtro, $filtroParams, $idHojaPedida, $idAplicadoPedido);
     if (isset($CantidadRegistros['error'])) {
         $avisoLectura = $CantidadRegistros['error'];
@@ -313,6 +339,7 @@ if ($verAjustes) {
                     <p><a href="ListaArticulosRegularizacion.php?ajustes=1">Ver todos los aplicados abiertos</a></p>
                 <?php } ?>
                 <?php echo $avisoAplicadoPedido; ?>
+                <?php echo $avisoAnulados; ?>
                 <div>
                     <?php if ($puedeDocumentarAplicado) { ?>
                         <!-- Documentar los marcados: el albarán Especial de la causa, con la fecha del conteo -->
@@ -380,6 +407,7 @@ if ($verAjustes) {
                             <tr>
                                 <td><?php if ($puedeDocumentarAplicado && $abierto) { ?>
                                     <input type="checkbox" class="check_aplicado" value="<?php echo (int) $producto['id']; ?>">
+                                    <input type="hidden" id="quedaAplicado<?php echo (int) $producto['id']; ?>" value="<?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>">
                                 <?php } ?></td>
                                 <td><?php echo (int) $producto['idArticulo']; ?></td>
                                 <td><a class="glyphicon glyphicon-list-alt" title="Ver el mayor" target="_blank" href="DetalleMayor.php?idArticulo=<?php echo (int) $producto['idArticulo']; ?>"></a></td>
