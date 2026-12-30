@@ -677,22 +677,35 @@ class RelacionesAplicacion extends RelacionesModelo
         // que cubran lo vendido. Una que ya no se puede aplicar no se añade.
         // @ Devolvemos
         //      ['datos'] con la lista de recetas añadidas de la petición; o ['error'].
-        $validas = $this->hermanas($numRelacion);
-        if (isset($validas['error'])) {
-            $respuesta = $validas;
-        } else {
+        $respuesta = array('datos' => array());
+        $deOtras = array();
+        foreach ($despieces as $despiece) {
+            if ($despiece['numRelacion'] !== null && $despiece['numRelacion'] !== (int) $numRelacion) {
+                $deOtras[$despiece['numRelacion']] = $despiece['numRelacion'];
+            }
+        }
+        if (count($deOtras) > 0) {
+            $respuesta = $this->hermanas($numRelacion);
+        }
+        if (!isset($respuesta['error'])) {
+            $sePuedenAnadir = array_column($respuesta['datos'], 'numRelacion');
             $lista = array();
-            $sePuedenAnadir = array_column($validas['datos'], 'numRelacion');
-            foreach ($despieces as $despiece) {
-                $numero = $despiece['numRelacion'];
-                if ($numero !== null && !isset($lista[$numero]) && in_array($numero, $sePuedenAnadir, true)) {
+            $error = null;
+            foreach ($deOtras as $numero) {
+                if (in_array($numero, $sePuedenAnadir, true)) {
                     $suVersion = $this->versionAplicable($numero, $fecha);
                     if (!isset($suVersion['error'])) {
-                        $lista[$numero] = array('numRelacion' => $numero, 'toma' => 'vendido', 'cantidad' => '');
+                        $lista[] = array('numRelacion' => $numero, 'toma' => 'vendido', 'cantidad' => '');
+                    } elseif (isset($suVersion['consulta'])) {
+                        // No es que ya no se pueda aplicar: ha fallado la base
+                        $error = $suVersion;
                     }
                 }
             }
-            $respuesta = array('datos' => array_values($lista));
+            $respuesta = array('datos' => $lista);
+            if ($error !== null) {
+                $respuesta = $error;
+            }
         }
 
         return $respuesta;
