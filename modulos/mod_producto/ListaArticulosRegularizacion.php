@@ -97,6 +97,8 @@ if ($verAjustes) {
     } elseif ($avisoLectura === '' && $idAplicadoPedido > 0 && count($Productos) === 0) {
         $avisoAplicadoPedido = $CHojas->montarAdvertencia('info', 'No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
     }
+    $configuracionConteo = $CHojas->configuracionParaPantalla();
+    $seEdita = !isset($configuracionConteo['error']) && $configuracionConteo['max_ediciones_conteo'] > 0;
     // De cada aplicado, el albarán temporal sin guardar que lo documenta: se dice cuál y se enlaza; no se marca ni se
     // anula, lo que documenta es guardar ese albarán. Si no se puede leer, el aviso en su fila, y no se marca ni se anula
     foreach ($Productos as $i => $producto) {
@@ -104,6 +106,9 @@ if ($verAjustes) {
         $Productos[$i]['motivo'] = 'Ajuste antiguo';
         if (isset($producto['origen']) && (string) $producto['origen'] !== '') {
             $Productos[$i]['motivo'] = (string) $producto['origen'];
+        }
+        if ($producto['horaConteo'] !== null) {
+            $Productos[$i]['horaConteo'] = date('d/m/Y', strtotime($producto['horaConteo'])) . ' a las ' . date('H:i', strtotime($producto['horaConteo']));
         }
         $enTemporal = $CHojas->temporalDelAplicado($producto['id']);
         $Productos[$i]['avisoTemporal'] = '';
@@ -406,8 +411,11 @@ if ($verAjustes) {
                                 <td><?php echo htmlspecialchars($producto['motivo']); ?></td>
                                 <td><?php echo (int) $producto['dias']; ?></td>
                                 <td><?php if ($puedeAnularHoja && $abierto) { ?>
-                                        <button type="button" class="btn btn-sm btn-warning"
-                                            onclick="anularAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['stockModif'] - (float) $producto['anulado']; ?>)">Anular</button>
+                                        <?php if ($seEdita && $producto['idConteo'] !== null) { ?>
+                                            <button type="button" class="btn btn-sm btn-default"
+                                                onclick="editarAplicado(<?php echo (int) $producto['id']; ?>, <?php echo (float) $producto['contado']; ?>, '<?php echo $producto['horaConteo']; ?>')">Editar</button>
+                                        <?php } ?>
+                                        <button type="button" class="btn btn-sm btn-warning" onclick="anularAplicado(<?php echo (int) $producto['id']; ?>)">Eliminar</button>
                                     <?php } ?>
                                 </td>
                             </tr>

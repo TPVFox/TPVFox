@@ -14,7 +14,7 @@
 <template id="avisoUnaHoja"><?php echo $CHojas->montarAdvertencia('warning', 'Marca una sola hoja para verla o modificarla.', 'OK'); ?></template>
 <template id="avisoMarcaHojas"><?php echo $CHojas->montarAdvertencia('warning', 'Marca las hojas que quieres anular.', 'OK'); ?></template>
 <template id="avisoEscribeQuePaso"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe qué pasó.', 'OK'); ?></template>
-<template id="avisoUnidadesAnular"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe un número mayor que 0, sin pasar de las que quedan.', 'OK'); ?></template>
+<template id="avisoCuantoHabia"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe cuánto había: un número, cero o más.', 'OK'); ?></template>
 <template id="avisoEscribeRazon"><?php echo $CHojas->montarAdvertencia('warning', 'Escribe la razón para deshacer la anulación.', 'OK'); ?></template>
 <template id="avisoAnotaContado"><?php echo $CHojas->montarAdvertencia('warning', 'Anota lo contado. Si no queda nada, pulsa «No queda».', 'OK'); ?></template>
 <template id="avisoProductoBaja"><?php echo $CHojas->montarAdvertencia('warning', 'Este producto no se puede añadir: está de baja.', 'OK'); ?></template>
@@ -84,18 +84,23 @@
 </template>
 
 <!-- Las ventanas con formulario -->
-<template id="formAnularAplicado">
-    <p>Se deshace la diferencia en el stock de hoy, no el valor contado.</p>
+<template id="formEditarAplicado">
+    <p>Contado: <span class="contadoEditar"></span>, el <span class="horaEditar"></span>.</p>
     <div class="form-group">
-        <label for="unidadesAnular">Unidades a anular (quedan <span class="quedanAnular"></span>)</label>
-        <input type="text" class="form-control" id="unidadesAnular" value="">
+        <label for="cantidadEditar">¿Cuánto había entonces?</label>
+        <input type="text" class="form-control" id="cantidadEditar" value="">
     </div>
+    <div id="avisoVentanaHojaConteo"></div>
+    <button type="button" class="btn btn-primary" onclick="confirmarEditarAplicado()">Guardar</button>
+</template>
+<template id="formAnularAplicado">
+    <p>El stock queda como si no se hubiera aplicado este conteo.</p>
     <div class="form-group">
         <label for="textoAnular">¿Qué pasó?</label>
         <input type="text" class="form-control" id="textoAnular" oninput="$('#botonAnularAplicado').prop('disabled', this.value.trim() === '')">
     </div>
     <div id="avisoVentanaHojaConteo"></div>
-    <button type="button" class="btn btn-warning" id="botonAnularAplicado" disabled onclick="confirmarAnularAplicado()">Anular</button>
+    <button type="button" class="btn btn-warning" id="botonAnularAplicado" disabled onclick="confirmarAnularAplicado()">Eliminar</button>
 </template>
 <template id="formReconteoDiferencias">
     <p>Diferencias de los últimos <input type="number" id="diasReconteo" class="form-control numeroEnLinea" min="1" max="90" value=""> días,

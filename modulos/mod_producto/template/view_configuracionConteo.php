@@ -59,6 +59,11 @@
                         <small>1: un aplicado abierto bloquea el producto hasta que se explique. 2 a 50: el producto admite hasta ese número, pero no se aplica un conteo si ya se aplicó el producto desde que empezó su hoja. 0: sin tope.</small>
                     </div>
                     <div class="col-md-6 form-group">
+                        <label for="max_ediciones_conteo">Máximo de ediciones por conteo:</label>
+                        <input type="number" class="form-control" name="max_ediciones_conteo" id="max_ediciones_conteo" min="0" max="10" value="<?php echo (int) $configuracion['max_ediciones_conteo']; ?>" />
+                        <small>1: lo contado se corrige una vez. 0: no se edita, solo se elimina.</small>
+                    </div>
+                    <div class="col-md-6 form-group">
                         <label for="preguntar_ceros_pedido">Preguntar por los productos de peso a 0 al guardar un pedido:</label>
                         <select class="form-control" name="preguntar_ceros_pedido" id="preguntar_ceros_pedido">
                             <option value="1"<?php echo (int) $configuracion['preguntar_ceros_pedido'] === 1 ? ' selected' : ''; ?>>Sí</option>

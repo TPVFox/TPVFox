@@ -1633,33 +1633,45 @@ function corregirAperturaConfirmado() {
 	enviarDocumentarAplicados(preguntaHojaConteo);
 }
 
-function anularAplicado(idLinea, resto) {
-	// @ Objetivo: abrir la ventana para anular un aplicado abierto, entero o en parte; las unidades van en positivo
-	// (todas las que quedan por defecto) y el botón no se activa hasta que se escribe qué pasó
-	console.log('Hoja de conteo: anular el aplicado ' + idLinea + ', quedan ' + resto);
-	var quedan = Math.abs(resto);
-	preguntaHojaConteo = { idLinea: idLinea, resto: resto };
-	preguntarHojaConteo('Anular el aplicado', 'formAnularAplicado', { quedanAnular: quedan });
-	$('#unidadesAnular').val(quedan);
+function anularAplicado(idLinea) {
+	// @ Objetivo: abrir la ventana para eliminar un aplicado abierto; el botón no se activa hasta que se escribe qué pasó
+	console.log('Hoja de conteo: eliminar el aplicado ' + idLinea);
+	preguntaHojaConteo = { idLinea: idLinea };
+	preguntarHojaConteo('Eliminar el aplicado', 'formAnularAplicado', {});
 }
 
 function confirmarAnularAplicado() {
-	// @ Objetivo: anular el aplicado de la ventana con lo escrito en ella; las unidades se mandan con el signo del aplicado
+	// @ Objetivo: eliminar el aplicado de la ventana con lo escrito en ella
 	var idLinea = preguntaHojaConteo.idLinea;
-	var resto = preguntaHojaConteo.resto;
-	var unidades = Number(String($('#unidadesAnular').val()).replace(',', '.'));
 	var texto = String($('#textoAnular').val()).trim();
 	if (texto === '') {
 		avisarHojaConteo('avisoEscribeQuePaso', 'avisoVentanaHojaConteo');
 		return;
 	}
-	if (isNaN(unidades) || unidades <= 0 || unidades > Math.abs(resto)) {
-		avisarHojaConteo('avisoUnidadesAnular', 'avisoVentanaHojaConteo');
+	console.log('confirmarAnularAplicado', idLinea);
+	peticionHojaConteo({ pulsado: 'anularAplicado', idLinea: idLinea, texto: texto }, function () {
+		cerrarPopUp();
+		location.reload();
+	});
+}
+
+function editarAplicado(idLinea, contado, hora) {
+	// @ Objetivo: abrir la ventana para corregir lo que se contó; dice lo contado y la hora del conteo
+	console.log('Hoja de conteo: editar el aplicado ' + idLinea + ', contado ' + contado);
+	preguntaHojaConteo = { idLinea: idLinea };
+	preguntarHojaConteo('Editar el aplicado', 'formEditarAplicado', { contadoEditar: contado, horaEditar: hora });
+}
+
+function confirmarEditarAplicado() {
+	// @ Objetivo: guardar lo que había al contar, escrito en la ventana
+	var idLinea = preguntaHojaConteo.idLinea;
+	var cantidad = String($('#cantidadEditar').val()).trim().replace(',', '.');
+	if (cantidad === '' || isNaN(cantidad) || Number(cantidad) < 0) {
+		avisarHojaConteo('avisoCuantoHabia', 'avisoVentanaHojaConteo');
 		return;
 	}
-	var signo = resto < 0 ? -1 : 1;
-	console.log('confirmarAnularAplicado', idLinea, signo * unidades);
-	peticionHojaConteo({ pulsado: 'anularAplicado', idLinea: idLinea, unidades: String(signo * unidades), texto: texto }, function () {
+	console.log('confirmarEditarAplicado', idLinea, cantidad);
+	peticionHojaConteo({ pulsado: 'editarAplicado', idLinea: idLinea, cantidad: cantidad }, function () {
 		cerrarPopUp();
 		location.reload();
 	});

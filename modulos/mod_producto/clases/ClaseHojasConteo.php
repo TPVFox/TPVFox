@@ -248,7 +248,7 @@ class ClaseHojasConteo extends TFModelo
             $donde = $this->dondeAplicados($filtro, $filtroParams, $idHoja, $idAplicado);
             $filas = $this->consulta(
                 'SELECT regu.*, arts.articulo_name, TIMESTAMPDIFF(DAY, regu.fechaRegularizacion, NOW()) AS dias,'
-                . ' t.id AS idHoja, t.estado AS estadoHoja, t.tipoConteo AS tipoHoja,'
+                . ' t.id AS idHoja, t.estado AS estadoHoja, t.tipoConteo AS tipoHoja, l.stockFinal AS contado, COALESCE(l.fechaConteo, t.fechaInicio) AS horaConteo,'
                 . ' c.id AS numIncidencia, c.estado AS estadoIncidencia, r.nombre AS responsable'
                 . ' FROM stocksRegularizacion regu JOIN articulos arts ON arts.idArticulo = regu.idArticulo'
                 . ' LEFT JOIN stocksRegularizacion l ON l.id = regu.idConteo LEFT JOIN stocksRegularizaciont t ON t.id = l.idstocksRegularizaciont'
@@ -444,17 +444,15 @@ class ClaseHojasConteo extends TFModelo
         return !empty($filas['datos']) && (int) $filas['datos'][0]['total'] > 0;
     }
 
-    public function anularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad = false)
+    public function anularAplicado($idLinea, $texto, $idUsuario, $porCaducidad = false)
     {
         // @ Objetivo
-        // Anular un aplicado abierto, entero o en parte: se deshace la diferencia, no el valor —al stock de hoy se
-        // le resta lo anulado—. Entero, el aplicado pasa a «Anulado» y su incidencia se resuelve con lo escrito;
-        // en parte, sigue abierto con lo que queda y su incidencia recibe un paso. Antes se pone al día con los movimientos de ahora.
-        // Por caducidad (la tarea «Caducar aplicados»), entero: el texto es el paso tal cual y la
+        // Anular entero un aplicado abierto: se deshace la diferencia, no el valor —al stock de hoy se le resta lo que
+        // queda—, pasa a «Anulado» y su incidencia se resuelve con lo escrito. Antes se pone al día con los movimientos de ahora.
+        // Por caducidad (la tarea «Caducar aplicados»), el texto es el paso tal cual y la
         // incidencia sigue abierta, para que su responsable se entere.
         // @ Parametros
         //      $idLinea -> el aplicado; $idUsuario -> quien lo anula.
-        //      $unidades -> unidades a anular con el signo del aplicado; vacío, todas las que quedan.
         //      $texto -> qué pasó; obligatorio.
         //      $porCaducidad -> true solo desde la tarea.
         // @ Devolvemos
@@ -468,12 +466,7 @@ class ClaseHojasConteo extends TFModelo
             $respuesta = $this->ponerAlDiaAplicados($idLinea, $idUsuario);
             $quedaACero = false;
             if ($respuesta['ok'] && isset($respuesta['cambios'][(int) $idLinea])) {
-                $cambio = $respuesta['cambios'][(int) $idLinea];
-                $quedaACero = abs($cambio['ahora']) < 0.0005;
-                // Se pidió anular todo lo que enseñaba la pantalla: se anula todo lo que queda
-                if (is_numeric($unidades) && abs((float) $unidades - $cambio['antes']) < 0.0005) {
-                    $unidades = '';
-                }
+                $quedaACero = abs($respuesta['cambios'][(int) $idLinea]['ahora']) < 0.0005;
             }
             // A cero ya está anulado: solo falta guardar lo escrito, que al caducar no hace falta
             if ($respuesta['ok'] && !($quedaACero && $porCaducidad)) {
@@ -483,7 +476,7 @@ class ClaseHojasConteo extends TFModelo
                     if ($quedaACero) {
                         $trabajo = $this->escribirTextoDelAnulado($idLinea, $texto, $idUsuario);
                     } else {
-                        $trabajo = $this->escribirAnularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad);
+                        $trabajo = $this->escribirAnularAplicado($idLinea, $texto, $idUsuario, $porCaducidad);
                     }
                 } catch (Throwable $e) {
                     $trabajo = false;
@@ -495,7 +488,7 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
-    private function escribirAnularAplicado($idLinea, $unidades, $texto, $idUsuario, $porCaducidad)
+    private function escribirAnularAplicado($idLinea, $texto, $idUsuario, $porCaducidad)
     {
         // @ Objetivo
         // Las escrituras de anularAplicado(), dentro de la transacción que abre: un false o un rechazo la deshacen.
@@ -512,60 +505,113 @@ class ClaseHojasConteo extends TFModelo
         if (!empty($filas['datos'])) {
             $aplicado = $filas['datos'][0];
             $resto = (float) $aplicado['stockModif'] - (float) $aplicado['anulado'];
-            $anular = $resto;
-            if (trim((string) $unidades) !== '' && is_numeric($unidades)) {
-                $anular = (float) $unidades;
-            }
             if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['idstocksRegularizaciont'] !== null) {
                 $respuesta = $this->rechazo('Solo se anula un aplicado abierto.');
             } elseif ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
                 $respuesta = $this->rechazo('El aplicado está en un albarán temporal: se documenta o se quita de él antes de anularlo.');
-            } elseif (trim((string) $unidades) !== '' && !is_numeric($unidades)) {
-                $respuesta = $this->rechazo('Las unidades a anular no son un número.');
-            } elseif ($anular * $resto <= 0) {
-                $respuesta = $this->rechazo('Las unidades a anular tienen que ser del mismo signo que el aplicado.');
-            } elseif (abs($anular) > abs($resto) + 0.0005) {
-                $respuesta = $this->rechazo('No se anula más de lo que queda del aplicado.');
             } else {
-                $entero = abs($anular - $resto) < 0.0005;
-                $anulado = (float) $aplicado['anulado'] + $anular;
                 $resolucion = trim((string) $aplicado['resolucion'] . "\n" . $texto);
-                $estado = $entero ? K_STOCKREGULARIZACION_ESTADO_ANULADO : K_STOCKREGULARIZACION_ESTADO_ACTIVO;
                 $escrito = $this->consultaDML(
                     'UPDATE stocksRegularizacion SET anulado = ?, estado = ?, resolucion = ?, actualizado_en = NOW() WHERE id = ?',
-                    array($anulado, $estado, $resolucion, (int) $idLinea)
+                    array((float) $aplicado['stockModif'], K_STOCKREGULARIZACION_ESTADO_ANULADO, $resolucion, (int) $idLinea)
                 );
                 $stock = $this->consultaDML(
                     'UPDATE articulosStocks SET stockOn = stockOn - ?, fechaRegularizacion = NOW(), usuarioRegularizacion = ? WHERE idArticulo = ? AND idTienda = ?',
-                    array($anular, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
+                    array($resto, (int) $idUsuario, (int) $aplicado['idArticulo'], (int) $aplicado['idTienda'])
                 );
                 $respuesta = array('ok' => true);
                 if ($escrito === false || $stock === false) {
                     $respuesta = false;
                 } elseif (!empty($aplicado['idIncidencia'])) {
-                    $mensaje = 'Anuladas ' . $anular . ' unidades del aplicado: ' . $texto;
-                    if ($entero) {
-                        $mensaje = 'Anulado el aplicado: ' . $texto;
-                    }
-                    $resuelta = $entero ? '1' : '0';
+                    $mensaje = 'Anulado el aplicado: ' . $texto;
+                    $resuelta = '1';
                     if ($porCaducidad) {
                         $mensaje = $texto;
                         $resuelta = '0';
                     }
-                    if (!$entero && !$porCaducidad) {
-                        // En parte, solo se anota: si se esperaba al proveedor, se sigue esperando el resto
-                        $anotado = $this->anotarEnIncidencia($aplicado['idIncidencia'], $mensaje, $idUsuario);
-                        if (!$anotado) {
-                            $respuesta = false;
-                        }
-                    } else {
-                        $incidencias = new ClaseIncidencia(parent::getDbo());
-                        $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
-                        if (isset($paso['error'])) {
-                            $respuesta = false;
-                        }
+                    $incidencias = new ClaseIncidencia(parent::getDbo());
+                    $paso = $incidencias->addIncidencia('mod_producto', '{}', $mensaje, $resuelta, (int) $aplicado['idIncidencia'], false, (int) $idUsuario);
+                    if (isset($paso['error'])) {
+                        $respuesta = false;
                     }
                 }
+                if ($respuesta !== false) {
+                    // Otro aplicado de un conteo posterior contaba con este
+                    $this->corregirAplicados($aplicado['idArticulo'], $aplicado['idTienda'], $idUsuario);
+                }
+            }
+        }
+        return $respuesta;
+    }
+
+    public function editarAplicado($idLinea, $cantidad, $idUsuario)
+    {
+        // @ Objetivo
+        // Corregir lo que se contó: cambian a la vez el conteo, el aplicado y el stock. Antes se pone al día.
+        // @ Parametros
+        //      $idLinea -> el aplicado; $cantidad -> la que había a la hora del conteo; $idUsuario -> quien lo edita.
+        // @ Devolvemos
+        //      array ['ok' => true] o un rechazo ['ok' => false, 'motivo' => ..].
+        $cantidad = str_replace(',', '.', trim((string) $cantidad));
+        if (!is_numeric($cantidad) || (float) $cantidad < 0) {
+            $respuesta = $this->rechazo('Escribe cuánto había: un número, cero o más.');
+        } else {
+            $respuesta = $this->ponerAlDiaAplicados($idLinea, $idUsuario);
+            if ($respuesta['ok'] && isset($respuesta['cambios'][(int) $idLinea]) && abs($respuesta['cambios'][(int) $idLinea]['ahora']) < 0.0005) {
+                $respuesta = $this->rechazo('Ya no hay diferencia: el aplicado ha quedado anulado.');
+            } elseif ($respuesta['ok']) {
+                $transaccion = $this->empezarTransaccion();
+                $detalle = '';
+                try {
+                    $trabajo = $this->escribirEditarAplicado($idLinea, (float) $cantidad, $idUsuario);
+                } catch (Throwable $e) {
+                    $trabajo = false;
+                    $detalle = $e->getMessage();
+                }
+                $respuesta = $this->terminarTransaccion($transaccion, $trabajo, $detalle);
+            }
+        }
+        return $respuesta;
+    }
+
+    private function escribirEditarAplicado($idLinea, $cantidad, $idUsuario)
+    {
+        // @ Objetivo
+        // Las escrituras de editarAplicado(), dentro de la transacción que abre: un fallo, como excepción.
+        // @ Parametros
+        //      Los de editarAplicado().
+        // @ Devolvemos
+        //      array ['ok' => true] o un rechazo.
+        $filas = $this->consulta(
+            'SELECT c.id, c.stockActual, c.stockFinal, c.conteoAnterior, r.id AS idAplicado, r.idArticulo, r.idTienda, r.estado, r.idConteo,'
+            . ' r.idstocksRegularizaciont AS hoja, r.stockModif - r.anulado AS resto, r.idIncidencia, r.idTemporal, r.tipoTemporal'
+            . ' FROM stocksRegularizacion r LEFT JOIN stocksRegularizacion c ON c.id = r.idConteo WHERE r.id = ? FOR UPDATE',
+            array((int) $idLinea)
+        );
+        $respuesta = $this->rechazo('No existe ese aplicado.');
+        if (!empty($filas['datos'])) {
+            $aplicado = $filas['datos'][0];
+            $configuracion = $this->configuracionConteo();
+            $maximo = $configuracion['max_ediciones_conteo'];
+            if ($aplicado['estado'] !== K_STOCKREGULARIZACION_ESTADO_ACTIVO || $aplicado['hoja'] !== null) {
+                $respuesta = $this->rechazo('Solo se edita un aplicado abierto.');
+            } elseif ($aplicado['idConteo'] === null) {
+                $respuesta = $this->rechazo('Un ajuste antiguo no sale de un conteo: no se edita.');
+            } elseif ($this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo'])) {
+                $respuesta = $this->rechazo('El aplicado está en un albarán temporal: se documenta o se quita de él antes de editarlo.');
+            } elseif ($maximo === 0) {
+                $respuesta = $this->rechazo('Los aplicados no se editan: elimina el aplicado y cuéntalo en otra hoja.');
+            } elseif (substr_count((string) $aplicado['conteoAnterior'], ' | editado | ') >= $maximo) {
+                $respuesta = $this->rechazo('Este conteo ya se editó: elimina el aplicado y cuéntalo en otra hoja.');
+            } elseif (abs($cantidad - (float) $aplicado['stockFinal']) < 0.0005) {
+                $respuesta = $this->rechazo('Es lo mismo que ya está contado.');
+            } else {
+                $que = 'Editado el conteo: había ' . $cantidad . ', no ' . (float) $aplicado['stockFinal'] . '. La diferencia';
+                $this->guardarConteoAlDia($aplicado, (float) $aplicado['stockActual'], $cantidad, 'editado');
+                $this->escribirAplicadoAlDia($aplicado, (float) $aplicado['stockActual'], $cantidad, $que, $idUsuario);
+                // Otro aplicado de un conteo posterior contaba con la cantidad de antes
+                $this->corregirAplicados($aplicado['idArticulo'], $aplicado['idTienda'], $idUsuario);
+                $respuesta = array('ok' => true);
             }
         }
         return $respuesta;
@@ -635,13 +681,14 @@ class ClaseHojasConteo extends TFModelo
             'imagenes_url' => '',
             'imagenes_token' => '',
             'max_aplicados_abiertos' => 1,
+            'max_ediciones_conteo' => 1,
             'que_paso' => array(),
             'preguntar_ceros_pedido' => 1,
             'reconteo_dias' => 7,
             'reconteo_productos' => 30,
         );
         $parametros = $this->parametrosConteo();
-        foreach (array('consumo_interno', 'reserva_conteo_minutos', 'max_aplicados_abiertos', 'reconteo_dias', 'reconteo_productos') as $clave) {
+        foreach (array('consumo_interno', 'reserva_conteo_minutos', 'max_aplicados_abiertos', 'max_ediciones_conteo', 'reconteo_dias', 'reconteo_productos') as $clave) {
             if (isset($parametros[$clave])) {
                 $configuracion[$clave] = (int) $parametros[$clave];
             }
@@ -671,9 +718,12 @@ class ClaseHojasConteo extends TFModelo
                     $configuracion[$clave] = (string) $local[$clave];
                 }
             }
-            // Un máximo ilegible o fuera de 0 a 50 no se interpreta: rige el de por defecto
+            // Un máximo ilegible o fuera de su rango no se interpreta: rige el de por defecto
             if (isset($local['max_aplicados_abiertos']) && ctype_digit((string) $local['max_aplicados_abiertos']) && (int) $local['max_aplicados_abiertos'] <= 50) {
                 $configuracion['max_aplicados_abiertos'] = (int) $local['max_aplicados_abiertos'];
+            }
+            if (isset($local['max_ediciones_conteo']) && ctype_digit((string) $local['max_ediciones_conteo']) && (int) $local['max_ediciones_conteo'] <= 10) {
+                $configuracion['max_ediciones_conteo'] = (int) $local['max_ediciones_conteo'];
             }
             // La pregunta de los productos de peso a 0: sin el parámetro, o con un valor que no es 0 ni 1, rige «sí»
             if (isset($local['preguntar_ceros_pedido']) && in_array((string) $local['preguntar_ceros_pedido'], array('0', '1'), true)) {
@@ -751,6 +801,16 @@ class ClaseHojasConteo extends TFModelo
                 $maximo = (int) $texto;
             }
         }
+        // Las ediciones por conteo: igual, con un entero de 0 a 10
+        $ediciones = $actual['max_ediciones_conteo'];
+        if ($error === '' && array_key_exists('max_ediciones_conteo', $datos)) {
+            $texto = trim((string) $datos['max_ediciones_conteo']);
+            if (!ctype_digit($texto) || (int) $texto > 10) {
+                $error = 'El máximo de ediciones por conteo tiene que ser un número entero de 0 a 10.';
+            } else {
+                $ediciones = (int) $texto;
+            }
+        }
         // La pregunta de los productos de peso a 0: sin el campo se conserva lo guardado; con él, 0 o 1
         $preguntarCeros = $actual['preguntar_ceros_pedido'];
         if ($error === '' && array_key_exists('preguntar_ceros_pedido', $datos)) {
@@ -802,6 +862,7 @@ class ClaseHojasConteo extends TFModelo
                 'reserva_conteo_minutos' => (int) $minutos,
                 'consumo_interno' => (int) $consumo,
                 'max_aplicados_abiertos' => $maximo,
+                'max_ediciones_conteo' => $ediciones,
                 'que_paso' => $quePaso,
                 'preguntar_ceros_pedido' => $preguntarCeros,
                 'reconteo_dias' => $reconteo['reconteo_dias'],
@@ -950,6 +1011,7 @@ class ClaseHojasConteo extends TFModelo
                 'consumo_interno' => $configuracion['consumo_interno'],
                 'nombre_consumo_interno' => $nombre,
                 'max_aplicados_abiertos' => $configuracion['max_aplicados_abiertos'],
+                'max_ediciones_conteo' => $configuracion['max_ediciones_conteo'],
                 'preguntar_ceros_pedido' => $configuracion['preguntar_ceros_pedido'],
                 'reconteo_dias' => $configuracion['reconteo_dias'],
                 'reconteo_productos' => $configuracion['reconteo_productos'],
@@ -2999,7 +3061,7 @@ class ClaseHojasConteo extends TFModelo
             foreach ($lineas as $linea) {
                 $stock = $stocks[$linea['id']];
                 if ($this->cambiaElConteo($linea, $stock)) {
-                    $this->guardarConteoAlDia($linea, $stock['stock']);
+                    $this->guardarConteoAlDia($linea, $stock['stock'], (float) $linea['stockFinal'], 'puesto al día');
                 }
             }
         }
@@ -3205,14 +3267,14 @@ class ClaseHojasConteo extends TFModelo
     private function cambiaElAplicado($aplicado, $stock)
     {
         // @ Objetivo
-        // Si la diferencia de un aplicado ya no es la que sale con los movimientos de ahora. Con un albarán de ese día, o en un
-        // albarán temporal, se deja como está.
+        // Si la diferencia de un aplicado ya no es la que sale con los movimientos de ahora. Con un albarán de ese día, en un
+        // albarán temporal o con una parte ya anulada, se deja como está.
         // @ Parametros
         //      $aplicado -> una fila de aplicadosConSuConteo(); $stock -> la suya de stocksALaHoraDelConteo().
         // @ Devolvemos
         //      (bool) true si hay que corregirlo.
         $nueva = (float) $aplicado['stockFinal'] - ($stock['stock'] - (float) $aplicado['resto']);
-        return !$stock['albaranDelDia'] && abs($nueva - (float) $aplicado['resto']) >= 0.0005
+        return !$stock['albaranDelDia'] && (float) $aplicado['anulado'] === 0.0 && abs($nueva - (float) $aplicado['resto']) >= 0.0005
             && !$this->enTemporal($aplicado['idTemporal'], $aplicado['tipoTemporal'], $aplicado['idArticulo']);
     }
 
@@ -3232,34 +3294,34 @@ class ClaseHojasConteo extends TFModelo
             if ($this->cambiaElAplicado($aplicado, $stock)) {
                 // El stock guardado lleva este aplicado: a la hora del conteo todavía no estaba
                 $inicio = round($stock['stock'] - (float) $aplicado['resto'], 6);
-                $this->escribirAplicadoAlDia($aplicado, $inicio, $idUsuario);
+                $que = 'Al ponerlo al día con los movimientos de ahora, la diferencia';
+                $this->guardarConteoAlDia($aplicado, $inicio, (float) $aplicado['stockFinal'], 'puesto al día');
+                $this->escribirAplicadoAlDia($aplicado, $inicio, (float) $aplicado['stockFinal'], $que, $idUsuario);
                 $respuesta[$aplicado['idAplicado']] = array('antes' => (float) $aplicado['resto'], 'ahora' => round((float) $aplicado['stockFinal'] - $inicio, 6));
             }
         }
         return $respuesta;
     }
 
-    private function escribirAplicadoAlDia($aplicado, $inicio, $idUsuario)
+    private function escribirAplicadoAlDia($aplicado, $inicio, $contado, $que, $idUsuario)
     {
         // @ Objetivo
-        // Guardar la diferencia nueva de un aplicado en él, en su conteo y en el stock, con un paso en su incidencia. A cero, el
+        // Guardar la diferencia nueva de un aplicado en él y en el stock, con un paso en su incidencia. A cero, el
         // aplicado queda anulado y su incidencia, resuelta. Dentro de la transacción de quien llama; un fallo, como excepción.
         // @ Parametros
         //      $aplicado -> una fila de aplicadosConSuConteo(); $inicio -> el stock que había a la hora de su conteo;
-        //      $idUsuario -> quien lo pide.
+        //      $contado -> lo contado; $que -> cómo empieza el paso; $idUsuario -> quien lo pide.
         $antes = (float) $aplicado['resto'];
-        $ahora = round((float) $aplicado['stockFinal'] - $inicio, 6);
-        $mensaje = 'Al ponerlo al día con los movimientos de ahora, la diferencia pasa de ' . $antes . ' a ' . $ahora . '.';
+        $ahora = round($contado - $inicio, 6);
+        $mensaje = $que . ' pasa de ' . $antes . ' a ' . $ahora . '.';
         $estado = K_STOCKREGULARIZACION_ESTADO_ACTIVO;
         if (abs($ahora) < 0.0005) {
             $estado = K_STOCKREGULARIZACION_ESTADO_ANULADO;
             $mensaje .= ' Ya no hay diferencia: el aplicado queda anulado.';
         }
-        $this->guardarConteoAlDia($aplicado, $inicio);
-        // Lo anulado antes se conserva: lo que queda es stockModif menos anulado
         $escrito = $this->consultaDML(
-            'UPDATE stocksRegularizacion SET stockActual = ?, stockModif = ?, estado = ?, actualizado_en = NOW() WHERE id = ?',
-            array($inicio, $ahora + (float) $aplicado['anulado'], $estado, (int) $aplicado['idAplicado'])
+            'UPDATE stocksRegularizacion SET stockActual = ?, stockFinal = ?, stockModif = ?, anulado = 0, estado = ?, actualizado_en = NOW() WHERE id = ?',
+            array($inicio, $contado, $ahora, $estado, (int) $aplicado['idAplicado'])
         );
         $stock = false;
         if ($escrito !== false) {
@@ -3281,18 +3343,19 @@ class ClaseHojasConteo extends TFModelo
         }
     }
 
-    private function guardarConteoAlDia($linea, $stock)
+    private function guardarConteoAlDia($linea, $stock, $contado, $que)
     {
         // @ Objetivo
-        // Cambiar el stock de inicio y la diferencia de un conteo. El stock con el que se comparó hasta ahora queda en el
+        // Cambiar el stock de inicio, lo contado y la diferencia de un conteo. Lo que tenía hasta ahora queda en el
         // historial, como al volver a contar. Dentro de la transacción de quien llama; un fallo, como excepción.
         // @ Parametros
-        //      $linea -> el conteo; $stock -> el stock que había a su hora.
+        //      $linea -> el conteo; $stock -> el stock que había a su hora; $contado -> lo contado;
+        //      $que -> «puesto al día» o «editado», para el historial.
         $cambiada = $this->consultaDML(
             "UPDATE stocksRegularizacion SET conteoAnterior = TRIM(LEADING '\n' FROM CONCAT(IFNULL(conteoAnterior, ''), '\n', NOW(), ?)),"
-            . ' stockActual = ?, stockModif = ?, actualizado_en = NOW() WHERE id = ?',
-            array(' | puesto al día | contado ' . (float) $linea['stockFinal'] . ' | stock ' . (float) $linea['stockActual'],
-                $stock, (float) $linea['stockFinal'] - $stock, (int) $linea['id'])
+            . ' stockActual = ?, stockFinal = ?, stockModif = ?, actualizado_en = NOW() WHERE id = ?',
+            array(' | ' . $que . ' | contado ' . (float) $linea['stockFinal'] . ' | stock ' . (float) $linea['stockActual'],
+                $stock, $contado, $contado - $stock, (int) $linea['id'])
         );
         if ($cambiada === false) {
             throw new Exception($this->getFallo()['descripcion']);

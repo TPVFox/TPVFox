@@ -84,7 +84,7 @@ class CaducarAplicadosTarea
                 '{hoja}' => (string) $fila['hoja'],
                 '{fecha}' => (string) $fila['fecha'],
             ));
-            $anulado = $hojas->anularAplicado($fila['id'], '', $paso, $firma, true);
+            $anulado = $hojas->anularAplicado($fila['id'], $paso, $firma, true);
             if (empty($anulado['ok'])) {
                 $motivo = 'no se pudo escribir';
                 if (isset($anulado['motivo'])) {

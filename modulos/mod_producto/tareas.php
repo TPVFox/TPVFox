@@ -608,20 +608,37 @@ switch ($pulsado) {
         break;
 
     case 'anularAplicado':
-        // Anular un aplicado abierto, entero o en parte, con lo que pasó; la acción Anular de las hojas de conteo.
+        // Anular un aplicado abierto, con lo que pasó; la acción Anular de las hojas de conteo.
         include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
         if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
             $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para anular aplicados.');
             break;
         }
-        $campos = array('idLinea' => 0, 'unidades' => '', 'texto' => '');
+        $campos = array('idLinea' => 0, 'texto' => '');
         foreach ($campos as $campo => $defecto) {
             if (isset($_POST[$campo])) {
                 $campos[$campo] = $_POST[$campo];
             }
         }
         $CHojasAnular = new ClaseHojasConteo();
-        $respuesta = $CHojasAnular->anularAplicado((int) $campos['idLinea'], $campos['unidades'], $campos['texto'], $_SESSION['usuarioTpv']['id']);
+        $respuesta = $CHojasAnular->anularAplicado((int) $campos['idLinea'], $campos['texto'], $_SESSION['usuarioTpv']['id']);
+        break;
+
+    case 'editarAplicado':
+        // Editar un aplicado abierto, con lo que había al contarlo; la misma acción que anularlo.
+        include_once $URLCom . '/modulos/mod_producto/clases/ClaseHojasConteo.php';
+        if (!isset($ClasePermisos) || $ClasePermisos->getAccion('Anular', array('modulo' => 'mod_producto', 'vista' => 'hojaConteo.php')) != 1) {
+            $respuesta = array('ok' => false, 'motivo' => 'No tiene permiso para editar aplicados.');
+            break;
+        }
+        $campos = array('idLinea' => 0, 'cantidad' => '');
+        foreach ($campos as $campo => $defecto) {
+            if (isset($_POST[$campo])) {
+                $campos[$campo] = $_POST[$campo];
+            }
+        }
+        $CHojasEditar = new ClaseHojasConteo();
+        $respuesta = $CHojasEditar->editarAplicado((int) $campos['idLinea'], $campos['cantidad'], $_SESSION['usuarioTpv']['id']);
         break;
 
     case 'modalEstadoProductos':
@@ -635,7 +652,7 @@ switch ($pulsado) {
 $ordenesHojaConteo = array('aplicarConteoHoja', 'aplicarHojaConteo', 'crearHojaConteo', 'nuevaHojaConteo', 'anadirProductosHojaConteo',
     'quitarProductoHojaConteo', 'empezarHojaConteo', 'reimprimirHojaConteo', 'guardarHojaConteo', 'terminarHojaConteo', 'siguienteConteoMovil',
     'guardarConteoMovil', 'saltarConteoMovil', 'imagenConteoMovil', 'imagenesConteoMovil', 'anularHojaConteo', 'guardarMotivoHojaConteo',
-    'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado',
+    'crearHojaConteoDesdeInforme', 'reconteoHojaConteo', 'deshacerAnulacionHojaConteo', 'documentarAplicados', 'anularAplicado', 'editarAplicado',
     'anularConteoHoja', 'reactivarConteoHoja');
 if (in_array($pulsado, $ordenesHojaConteo, true) && isset($respuesta['ok'], $respuesta['motivo']) && $respuesta['ok'] === false) {
     $CHojasRechazo = new ClaseHojasConteo();
