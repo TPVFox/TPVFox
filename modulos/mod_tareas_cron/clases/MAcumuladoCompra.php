@@ -22,6 +22,7 @@ class MAcumuladoCompra extends TFModelo
 
     public function ponerACeroSinCompras()
     {
+        // @ Objetivo
         // Los meses del acumulado que ya no tienen líneas de compra, a cero. Solo los del año de la última compra:
         // los años anteriores se conservan, porque sus compras están en la base de su año
         $sql = 'UPDATE ' . $this->tabla . ' AS acumulado SET acumulado.cantidad = 0, acumulado.costemedio = 0, acumulado.update_at = NOW()'
