@@ -355,6 +355,9 @@ function grabarTicketsTemporales($BDTpv, $productos, $cabecera, $total)
             if (isset($temporal['estadoTicket']) && $temporal['estadoTicket'] === 'Cobrado') {
                 $resultado['ok'] = false;
                 $resultado['motivo'] = 'Pase los productos nuevos en otro ticket.';
+            } elseif (isset($temporal['error'])) {
+                error_log('TPV: no se ha guardado el ticket temporal ' . $numTicket . ', no se puede leer');
+                $resultado['ok'] = false;
             }
         }
         if ($cabecera['estadoTicket'] != 'Abierto') {
