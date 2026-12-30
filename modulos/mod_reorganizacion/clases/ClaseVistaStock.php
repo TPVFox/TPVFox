@@ -92,6 +92,17 @@ class ClaseVistaStock extends TFModelo
         return $respuesta;
     }
 
+    public function baseDelAno($ano)
+    {
+        // @ Objetivo:
+        // Decir qué base lleva la vista de un año anterior.
+        // @ Devolvemos:
+        // (string) Su nombre. Vacío, sin la vista o sin ese año.
+        $bases = $this->leerBases();
+
+        return isset($bases[$ano]) ? $bases[$ano] : '';
+    }
+
     private function comprobar($tienda, $bases)
     {
         // @ Objetivo:
@@ -333,7 +344,8 @@ class ClaseVistaStock extends TFModelo
         // @ Devolvemos:
         // (array) De cada año, su base.
         $vista = $this->consulta('SELECT VIEW_DEFINITION AS definicion FROM information_schema.VIEWS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?', array(self::NOMBRE));
-        preg_match_all('/,(\d{4}) AS `ejercicio`.*? from .*?`([^`]+)`\.`albprolinea`/s', $vista['datos'][0]['definicion'], $partes);
+        $definicion = empty($vista['datos']) ? '' : $vista['datos'][0]['definicion'];
+        preg_match_all('/,(\d{4}) AS `ejercicio`.*? from .*?`([^`]+)`\.`albprolinea`/s', $definicion, $partes);
 
         return array_combine($partes[1], $partes[2]);
     }

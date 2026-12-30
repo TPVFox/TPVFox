@@ -60,6 +60,7 @@ class PosstockC6Detector
      * @param float  $umbral_stock_neg    Umbral: stock < -N → reconstruir (defecto 2.0)
      * @param float  $desviaciones_excepcional Desviaciones sobre la media de los demás días con venta que hacen
      *                                    excepcional un día; 0 = sin recorte
+     * @param array|null $ventas_anteriores Ventas del año anterior por producto y día; null = solo las de esta base
      *
      * @return array  Filas de incidencia o ['error' => ...]
      */
@@ -84,7 +85,8 @@ class PosstockC6Detector
         string $stock_anchor        = '',
         float  $umbral_rop_mult     = 10.0,
         float  $umbral_stock_neg    = 2.0,
-        float  $desviaciones_excepcional = 3.0
+        float  $desviaciones_excepcional = 3.0,
+        ?array $ventas_anteriores = null
     ): array {
         $fi_stats = $fi_stats ?: $fi_mov;
         $ff_stats = $ff_stats ?: $ff_mov;
@@ -101,8 +103,10 @@ class PosstockC6Detector
 
         // Paso 1 — Cantidades vendidas por día y artículo en el periodo
         $incluir_todos_tipos = !empty($proveedores_incluir);
+        // Con las ventas del año anterior ya leídas, de esta base solo cuentan las del año en curso
+        $inicioVentas = $ventas_anteriores === null ? $fechaInicioEstadisticaEsc : substr($fechaFinEstadisticaEsc, 0, 4) . '-01-01';
         $filasVentas = $this->repo->queryVentasCantidadesC6(
-            $fechaInicioEstadisticaEsc,
+            $inicioVentas,
             $fechaFinEstadisticaEsc,
             $filtroFamiliasSql,
             $filtroArticulosSql,
@@ -110,6 +114,7 @@ class PosstockC6Detector
             $incluir_todos_tipos
         );
         if (isset($filasVentas['error'])) return $filasVentas;
+        if ($ventas_anteriores !== null) $filasVentas = array_merge($ventas_anteriores, $filasVentas);
         if (empty($filasVentas)) return [];
 
         // $ventas_cant[idArticulo][fecha] = nunidades_dia  (float)

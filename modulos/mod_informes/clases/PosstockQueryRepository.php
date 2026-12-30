@@ -635,6 +635,40 @@ class PosstockQueryRepository
         return $filas;
     }
 
+    public function queryVentasAnoAnterior($base, $inicio, $fin, $where_fam, $where_ids, $incluir_albcli)
+    {
+        // @ Objetivo:
+        // Leer lo vendido por producto y día en la base del año anterior. No cuenta un producto que allí era otro.
+        // @ Parametros:
+        // $base -> (string) La base. $inicio, $fin -> (string) Las fechas, incluidas.
+        // $where_fam, $where_ids -> (string) Los filtros, sobre el año en curso.
+        // $incluir_albcli -> (bool) Si cuentan los albaranes de cliente.
+        // @ Devolvemos:
+        // (array) idArticulo, fecha y nunidades_dia.
+        $de = DB::ident($base) . '.';
+        // Otro producto con el mismo número: ni la fecha de alta ni el nombre coinciden
+        $productos = " INNER JOIN articulos a ON a.idArticulo = l.idArticulo"
+            . " INNER JOIN " . $de . "articulos b ON b.idArticulo = l.idArticulo"
+            . " AND (b.fecha_creado = a.fecha_creado OR b.articulo_name = a.articulo_name)";
+        $filtro = " AND c.Fecha >= ? AND c.Fecha < DATE_ADD(?, INTERVAL 1 DAY)"
+            . " AND l.estadoLinea = 'Activo' " . $where_fam . $where_ids;
+        $valores = array($inicio, $fin);
+        $ventas = "SELECT l.idArticulo, DATE(c.Fecha) AS fecha, l.nunidades FROM " . $de . "ticketslinea l"
+            . " INNER JOIN " . $de . "ticketst c ON c.id = l.idticketst" . $productos
+            . " WHERE c.estado = 'Cerrado'" . $filtro;
+        if ($incluir_albcli) {
+            $ventas .= " UNION ALL SELECT l.idArticulo, DATE(c.Fecha), l.nunidades FROM " . $de . "albclilinea l"
+                . " INNER JOIN " . $de . "albclit c ON c.id = l.idalbcli" . $productos
+                . " WHERE c.estado IN ('Guardado','Procesado')" . $filtro;
+            $valores = array($inicio, $fin, $inicio, $fin);
+        }
+
+        return (new DB($this->db))->select(
+            "SELECT idArticulo, fecha, SUM(nunidades) AS nunidades_dia FROM (" . $ventas . ") AS ventas GROUP BY idArticulo, fecha",
+            $valores
+        );
+    }
+
     /**
      * C6 — Fechas únicas de albarán por proveedor en el rango dado.
      *

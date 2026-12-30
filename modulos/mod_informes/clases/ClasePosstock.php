@@ -60,6 +60,7 @@
  *   // $calc: array de entradas con stock_previo y stock_tras_ultimo_albaran
  *
  */
+require_once __DIR__ . '/../../../clases/traits/MontarAdvertenciaTrait.php';
 require_once __DIR__ . '/PosstockStatistics.php';
 require_once __DIR__ . '/PosstockQueryRepository.php';
 require_once __DIR__ . '/PosstockParamsDTO.php';
@@ -74,7 +75,10 @@ require_once __DIR__ . '/PosstockC7Detector.php';
 
 class ClasePosstock
 {
+    use MontarAdvertenciaTrait;
+
     private $db;
+    private $avisoAnoAnterior = '';
     private PosstockQueryRepository $repo;
     private PosstockC1Detector $c1;
     private PosstockC2Detector $c2;
@@ -528,12 +532,9 @@ class ClasePosstock
         // en articulosProveedores puede seguir en stock y vendiendo; C6b debe evaluarlo.
         if (isset($casos_set['caso6b'])) {
             $c6b_dias    = (int)($params['c6b_dias_historico'] ?? 90);
-            $ff_hoy      = date('Y-m-d');
-            $anio_hoy    = (int)substr($ff_hoy, 0, 4);
-            $fi_stats_6b = max(
-                date('Y-m-d', strtotime("$ff_hoy -{$c6b_dias} days")),
-                "{$anio_hoy}-01-01"   // límite BD anualizada; resoluble con mod_api
-            );
+            $ff_hoy      = $params['hoy'] ?? date('Y-m-d');   // la petición no lo trae: solo lo dicen las pruebas
+            $enero       = substr($ff_hoy, 0, 4) . '-01-01';
+            $fi_stats_6b = date('Y-m-d', strtotime("$ff_hoy -{$c6b_dias} days"));
             // min_ventas propio de C6b: anclado a su ventana temporal, no al periodo analizado.
             // Evita que un min_ventas_c5 alto (ej. 30 en anual) elimine productos válidos
             // que en 90 días solo registran 10-15 días con venta.
@@ -546,6 +547,13 @@ class ClasePosstock
                 $ids_c6b  = isset($filasC6b['error']) ? $ids_proveedor_filter : array_column($filasC6b, 'idArticulo');
             } else {
                 $ids_c6b = $ids_filter;  // sin filtro de proveedor: los productos pedidos, o todos si no se piden
+            }
+            $ventas_anteriores = null;
+            if ($fi_stats_6b < $enero) {
+                $ventas_anteriores = $this->leerVentasAnoAnterior($fi_stats_6b, $enero, $familias_incluir, $familias_excluir, $ids_c6b, $incluir_albcli);
+                if ($ventas_anteriores === null) {
+                    $fi_stats_6b = $enero;
+                }
             }
             $c6b = $this->c6->detectar(
                 $ff_hoy,
@@ -568,7 +576,8 @@ class ClasePosstock
                 $ff_hoy,
                 $umbral_rop_mult,
                 $umbral_stock_neg,
-                $c6_desv_exc
+                $c6_desv_exc,
+                $ventas_anteriores
             );
             if (isset($c6b['error'])) return $c6b;
             // Marcar si el proveedor seleccionado es el proveedor principal del artículo
@@ -867,6 +876,41 @@ class ClasePosstock
         } catch (mysqli_sql_exception $error) {
             return ['error' => $error->getMessage()];
         }
+    }
+
+    public function avisoAnoAnterior()
+    {
+        // @ Objetivo:
+        // Dar el aviso de que no se ha podido leer el año anterior. Vacío, si no hace falta.
+        return $this->avisoAnoAnterior;
+    }
+
+    private function leerVentasAnoAnterior($inicio, $enero, $familias_incluir, $familias_excluir, $ids, $incluir_albcli)
+    {
+        // @ Objetivo:
+        // Leer las ventas del año anterior, si la vista de stock lleva su base. Si no se pueden leer, deja el aviso.
+        // @ Devolvemos:
+        // (array) Las ventas por producto y día. Null, si no hay año anterior o no se ha podido leer.
+        $respuesta = null;
+        $ano = (int) substr($enero, 0, 4);
+        try {
+            $base = (new ClaseVistaStock())->baseDelAno($ano - 1);
+            if ($base !== '') {
+                $respuesta = $this->repo->queryVentasAnoAnterior(
+                    $base,
+                    max($inicio, ($ano - 1) . '-01-01'),
+                    ($ano - 1) . '-12-31',
+                    $this->repo->familiaWhere($familias_incluir, $familias_excluir),
+                    $this->repo->idsWhere($ids),
+                    $incluir_albcli
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('Punto de pedido, ventas de ' . ($ano - 1) . ': ' . $e->getMessage());
+            $this->avisoAnoAnterior = $this->montarAdvertencia('warning', 'No se han podido leer las ventas de ' . ($ano - 1) . ': el punto de pedido solo cuenta las de ' . $ano . '. Avisa al administrador.', 'OK');
+        }
+
+        return $respuesta;
     }
 
     private function calcularIncidenciasBatch(array $params, int $inicial, int $pagina): array

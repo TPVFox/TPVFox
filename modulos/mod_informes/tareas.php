@@ -7,6 +7,7 @@ $pulsado = $_POST['pulsado'];
 include_once $URLCom . '/configuracion.php';
 include_once $URLCom . '/controllers/parametros.php';
 include_once $URLCom . '/modulos/mod_informes/funciones.php';
+include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseVistaStock.php';
 include_once $URLCom . '/modulos/mod_informes/clases/ClasePosstock.php';
 
 

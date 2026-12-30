@@ -103,6 +103,7 @@ function _posstockCargaLote(inicial, acumuladas, periodo, tipoIncidencia) {
                 return;
             }
 
+            if (inicial === 0) window._posstockAviso = resultado.aviso || "";
             const acum = acumuladas.concat(resultado.filas || []);
             const actual = resultado.actual;
             const elementos = resultado.elementos;
@@ -197,7 +198,7 @@ function _posstockRenderLote(filas, periodo, offset) {
                 return;
             }
             if (esPrimerLote) {
-                $("#posstockTablaWrap").html(resultado.html).show();
+                $("#posstockTablaWrap").html((window._posstockAviso || "") + resultado.html).show();
             } else {
                 $("#posstockTabla tbody").append(resultado.html);
             }
