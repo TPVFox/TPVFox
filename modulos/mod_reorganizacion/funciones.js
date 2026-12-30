@@ -302,27 +302,16 @@ function quitarAvisos() {
 // Modal para cerrar stock anual
 
 function modalCerrarStock() {
+  // @ Objetivo: pedir la ventana del cierre y abrirla.
   var parametros = {
     pulsado: "modalCerrarStock",
     titulo: "Cierre Stock Anual",
     dedonde: V_JS.dedonde,
   };
-  $.ajax({
-    data: parametros,
-    url: "tareas.php",
-    type: "post",
-    beforeSend: function () {
-      console.log(
-        "********* envio para mostrar el modal para  cambiar estado albaran **************",
-      );
-    },
-    success: function (response) {
-      console.log("Respuesta de mostrar modal para cerrar stock anual ");
-      var resultado = $.parseJSON(response);
-      var titulo = "Cierre Stock Anual";
-      abrirModalConTitulo(titulo, resultado.html);
-    },
-  });
+  quitarAvisos();
+  ajaxStock(parametros, function (response) {
+    abrirModalConTitulo("Cierre Stock Anual", JSON.parse(response).html);
+  }, "Cerrar Stock");
 }
 
 // Modal configuracion XML
