@@ -51,7 +51,9 @@ class ClaseParchesBase extends TFModelo
         // Que MySQL no cierre la conexión del programa mientras se hace la copia, que va por otra.
         // @ Parametros:
         // $segundos -> (int) Lo que puede estar sin usarse.
-        $this->consultaDML('SET SESSION wait_timeout = ' . (int) $segundos);
+        if ($this->consultaDML('SET SESSION wait_timeout = ' . (int) $segundos) === false) {
+            error_log('Copia de seguridad: ' . $this->getFallo()['descripcion']);
+        }
     }
 
     public function leerFicheros($carpeta)

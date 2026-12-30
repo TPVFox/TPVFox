@@ -20,6 +20,7 @@ set_time_limit(900);
 
 $CVersion = new ClaseVersionTPVFox($URLCom);
 $CParches = new ClaseParchesBase();
+ModeloP::usarConexion($BDTpv);
 $CParches->mantenerConexion(900);
 $carpeta = $URLCom . '/BD/Update/';
 $ficha = prepararFichaCopia($CVersion->leerInstalada(), $CParches->leerFicheros($carpeta), $CParches->leerEstado($carpeta));
