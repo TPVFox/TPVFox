@@ -278,6 +278,7 @@
                     <div class="form-group"><label for="vistaStockAntes">Dos años antes</label>
                         <input type="text" class="form-control" id="vistaStockAntes" value="<?php echo htmlspecialchars($basesVista['antes'], ENT_QUOTES); ?>"></div>
                     <div id="resultadoVistaStock"></div>
+                    <div id="avisoVistaStock" style="display:none"><?php echo $CReorganizar->montarAdvertencia('danger', 'El servidor no ha respondido. Vuelve a lanzarlo.', 'OK'); ?></div>
                     <button type="button" class="btn btn-primary" id="btnActualizarVistaStock" onclick="actualizarVistaStock()">Actualizar</button>
                 </script>
             <?php } ?>

@@ -988,9 +988,24 @@ function actualizarVistaStock() {
     antes: $("#vistaStockAntes").val(),
   };
   $("#btnActualizarVistaStock").prop("disabled", true);
-  ajaxStock(parametros, function (response) {
-    var obj = JSON.parse(response);
-    $("#resultadoVistaStock").html(obj.ok ? obj.html : obj.error);
-    $("#btnActualizarVistaStock").prop("disabled", false);
+  $("#avisoVistaStock").hide();
+  $("#resultadoVistaStock").html("");
+  $.ajax({
+    data: parametros,
+    url: "./tareas.php",
+    type: "post",
+    success: function (response) {
+      $("#btnActualizarVistaStock").prop("disabled", false);
+      if (respuestaLegible(response)) {
+        var obj = JSON.parse(response);
+        $("#resultadoVistaStock").html(obj.ok ? obj.html : obj.error);
+      } else {
+        $("#avisoVistaStock").show();
+      }
+    },
+    error: function () {
+      $("#btnActualizarVistaStock").prop("disabled", false);
+      $("#avisoVistaStock").show();
+    },
   });
 }
