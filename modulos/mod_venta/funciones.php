@@ -979,20 +979,21 @@ function totalesGuardados($total, $ivas, $productos)
 	// 	$productos -> Sus líneas, como en recalculoTotales(): solo se usan si no tiene desglose.
 	// @ Devolvemos: lo mismo que recalculoTotales()
 	if (count($ivas) === 0 || isset($ivas['error'])) {
-		return recalculoTotales($productos);
+		$respuesta = recalculoTotales($productos);
+	} else {
+		$respuesta = array('desglose' => array());
+		$subivas = 0;
+		foreach ($ivas as $fila) {
+			$respuesta['desglose'][number_format($fila['iva'], 2, '.', '')] = array(
+				'base'     => $fila['totalbase'],
+				'iva'      => $fila['importeIva'],
+				'BaseYiva' => number_format($fila['totalbase'] + $fila['importeIva'], 2, '.', '')
+			);
+			$subivas += $fila['importeIva'];
+		}
+		$respuesta['subivas'] = number_format($subivas, 2, '.', '');
+		$respuesta['total'] = number_format($total, 2, '.', '');
 	}
-	$respuesta = array('desglose' => array());
-	$subivas = 0;
-	foreach ($ivas as $fila) {
-		$respuesta['desglose'][number_format($fila['iva'], 2, '.', '')] = array(
-			'base'     => $fila['totalbase'],
-			'iva'      => $fila['importeIva'],
-			'BaseYiva' => number_format($fila['totalbase'] + $fila['importeIva'], 2, '.', '')
-		);
-		$subivas += $fila['importeIva'];
-	}
-	$respuesta['subivas'] = number_format($subivas, 2, '.', '');
-	$respuesta['total'] = number_format($total, 2, '.', '');
 	return $respuesta;
 }
 
