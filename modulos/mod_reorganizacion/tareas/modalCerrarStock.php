@@ -32,10 +32,18 @@ $modos = modosDeTraspaso();
 $html .=        '<p>Traspaso al año nuevo: <strong>' . $modos[modoDeTraspaso($xml)] . '</strong></p>';
 
 $html .=        '<form id="formCierreStock">';
+if ($estaCerrado) {
+    $html .= '<div class="well well-sm shadow-sm" style="background-color: #fcfcfc; border: 1px solid #eee; cursor: pointer;" onclick="document.getElementById(\'modoAlDia\').click()">'
+        . '<div class="radio" style="margin: 10px;"><label>'
+        . '<input type="radio" name="modoCierre" id="modoAlDia" value="2" checked onchange="togglePanelManual()">'
+        . '<strong style="font-size: 1.1em;">Poner al día el cierre</strong>'
+        . '<p class="text-muted small" style="margin-top: 5px;">Este año ya está cerrado. Enseña qué cambia por los documentos atrasados, antes de aplicarlo.</p>'
+        . '</label></div></div>';
+}
 $html .=            '<div class="well well-sm shadow-sm" style="background-color: #fcfcfc; border: 1px solid #eee; cursor: pointer;" onclick="document.getElementById(\'modoBase\').click()">';
 $html .=                '<div class="radio" style="margin: 10px;">';
 $html .=                    '<label>';
-$html .=                        '<input type="radio" name="modoCierre" id="modoBase" value="0" checked onchange="togglePanelManual()">';
+$html .=                        '<input type="radio" name="modoCierre" id="modoBase" value="0" ' . ($estaCerrado ? '' : 'checked') . ' onchange="togglePanelManual()">';
 $html .=                        '<strong style="font-size: 1.1em;">Ejecución Base (XML)</strong>';
 $html .=                        '<p class="text-muted small" style="margin-top: 5px;">Cierre masivo respetando las exclusiones del sistema.</p>';
 $html .=                        '<div style="margin-top: 10px;">';
@@ -120,6 +128,14 @@ $html .=                    '</div>';
 $html .=                '</div>';
 $html .=            '</div>';
 $html .=        '</form>';
+$html .=        '<div id="avisoCambiosCierre" style="display:none">' . $CReorganizar->montarAdvertencia('danger', 'El servidor no ha respondido. Vuelve a lanzarlo.', 'OK') . '</div>';
+$html .=        '<div id="cambiosCierre"></div>';
+if (count($ficherosCambios) > 0) {
+    $html .=    '<p>Cambios ya aplicados este año:</p>';
+    foreach ($ficherosCambios as $fichero) {
+        $html .= htmlDescargaCambiosCierre($fichero);
+    }
+}
 $html .=    '</div>';
 
 $html .=    '<div class="panel-footer clearfix" style="background-color: #fff; border-top: 0; padding-top: 0;">';

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+    <xs:element name="CambiosCierre">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="Cabecera">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Tienda" type="xs:integer"/>
+                            <xs:element name="NIF" type="xs:string"/>
+                            <xs:element name="Ano" type="xs:integer"/>
+                            <xs:element name="FechaHora" type="xs:dateTime"/>
+                            <xs:element name="Modo" type="Modo"/>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="Productos">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="Producto" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="IdArticulo" type="xs:integer"/>
+                                        <xs:element name="Nombre" type="xs:string"/>
+                                        <xs:element name="Albaran" type="xs:string"/>
+                                        <xs:element name="IVA" type="xs:decimal"/>
+                                        <xs:element name="Antes">
+                                            <xs:complexType>
+                                                <xs:sequence>
+                                                    <xs:element name="Coste" type="xs:decimal"/>
+                                                    <xs:element name="Cantidad" type="xs:decimal"/>
+                                                </xs:sequence>
+                                            </xs:complexType>
+                                        </xs:element>
+                                        <xs:element name="Ahora">
+                                            <xs:complexType>
+                                                <xs:sequence>
+                                                    <xs:element name="Coste" type="xs:decimal"/>
+                                                    <xs:element name="Cantidad" type="xs:decimal"/>
+                                                    <xs:element name="Estimado" type="xs:boolean"/>
+                                                </xs:sequence>
+                                            </xs:complexType>
+                                        </xs:element>
+                                    </xs:sequence>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                    </xs:complexType>
+                </xs:element>
+            </xs:sequence>
+        </xs:complexType>
+        <xs:unique name="ProductoUnaVez">
+            <xs:selector xpath="Productos/Producto"/>
+            <xs:field xpath="IdArticulo"/>
+        </xs:unique>
+    </xs:element>
+    <xs:simpleType name="Modo">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="positivos"/>
+            <xs:enumeration value="estimado_escrito"/>
+            <xs:enumeration value="estimados"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

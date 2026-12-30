@@ -166,6 +166,10 @@ function CerrarStockAnoActual(
       $("#avisoCierre").html(obj.error);
       $("#avisoCierre").show();
     } else {
+      if (obj.aviso) {
+        $("#avisoCierre").html(obj.aviso);
+        $("#avisoCierre").show();
+      }
       elementos = obj.elementos;
       actual = obj.actual;
       totalFamilias = obj.totalFamilias;
@@ -197,7 +201,9 @@ function validarProceso(seccion) {
       // Verificamos si modoBase o modoManual estan checked para ejecutar el proceso correspondiente
       var modoBase = $("#modoBase").is(":checked");
       var modoManual = $("#modoManual").is(":checked");
-      if (modoBase) {
+      if ($("#modoAlDia").is(":checked")) {
+        pedirCambiosCierre({ pulsado: "cambiosDelCierre" }, "btnValidarCierre");
+      } else if (modoBase) {
         console.log("Ejecutar proceso cerrar stock anual en modo base");
         // Validar posibles inconsistencias de idPoveedor y familias y abortar el proceso antes de ejecutarlo
         validarDatosXML(seccion);
@@ -213,6 +219,34 @@ function validarProceso(seccion) {
       }
       break;
   }
+}
+
+function aplicarCambiosCierre(resumen) {
+  pedirCambiosCierre({ pulsado: "ponerAlDiaCierre", resumen: resumen }, "btnAplicarCambios");
+}
+
+function pedirCambiosCierre(parametros, boton) {
+  // @ Objetivo: pedir los cambios del cierre, o aplicarlos, y enseñar en la ventana lo que responde el servidor.
+  $("#" + boton).prop("disabled", true);
+  $("#avisoCambiosCierre").hide();
+  $.ajax({
+    data: parametros,
+    url: "./tareas.php",
+    type: "post",
+    success: function (response) {
+      $("#" + boton).prop("disabled", false);
+      if (respuestaLegible(response)) {
+        var obj = JSON.parse(response);
+        $("#cambiosCierre").html((obj.error || "") + (obj.html || ""));
+      } else {
+        $("#avisoCambiosCierre").show();
+      }
+    },
+    error: function () {
+      $("#" + boton).prop("disabled", false);
+      $("#avisoCambiosCierre").show();
+    },
+  });
 }
 
 function ajaxStock(parametros, callback, operacion, boton) {

@@ -3,6 +3,18 @@
 // modulos/mod_reorganizacion/funciones.php
 
 
+function descripcionDeCierre($nombre, $producto, $idFamilia)
+{
+    // @ Objetivo: la descripción de la línea de cierre: el nombre, la familia y, si se calculó, la existencia y el estimado.
+    $final = ' CIERRE ID: ' . $idFamilia;
+    if (isset($producto['estimado'])) {
+        $final .= ' | ' . ClaseComprobacionStockCantidad::comoTexto($producto['stockOn'])
+            . ' [' . ClaseComprobacionStockCantidad::comoTexto($producto['estimado']) . ']';
+    }
+    // Maximo 100 caracters, con el final entero: se recorta por letras, para no dejar media letra con tilde
+    return mb_substr($nombre, 0, min(80, 100 - mb_strlen($final, 'UTF-8')), 'UTF-8') . $final;
+}
+
 // Obtener datos de productos para albaran de cierre
 function obtenerDatosProductoAlbaranCierre($arrayIdsArticulos, $idFamilia = null)
 {
@@ -14,13 +26,7 @@ function obtenerDatosProductoAlbaranCierre($arrayIdsArticulos, $idFamilia = null
             continue;
         }
         if ($idFamilia !== null) {
-            $final = ' CIERRE ID: ' . $idFamilia;
-            if (isset($idArticulo['estimado'])) {
-                $final .= ' | ' . ClaseComprobacionStockCantidad::comoTexto($idArticulo['stockOn'])
-                    . ' [' . ClaseComprobacionStockCantidad::comoTexto($idArticulo['estimado']) . ']';
-            }
-            // Maximo 100 caracters, con el final entero: se recorta por letras, para no dejar media letra con tilde
-            $resultado['cdetalle'] = mb_substr($resultado['cdetalle'], 0, min(80, 100 - mb_strlen($final, 'UTF-8')), 'UTF-8') . $final;
+            $resultado['cdetalle'] = descripcionDeCierre($resultado['cdetalle'], $idArticulo, $idFamilia);
         }
         // El guardado de compras pega el nombre y el código de barras entre comillas en la sentencia de las
         // líneas: se le pasan escapados para que unas comillas no la rompan después de mover las existencias
@@ -463,9 +469,45 @@ function htmlTablaComprobacionStock($composicion, $rama)
     return include __DIR__ . '/template/view_comprobacion_stock.php';
 }
 
+function htmlCambiosCierre($cambios, $resumen)
+{
+    // @ Objetivo: la lista de lo que cambia en el cierre, o que no cambia nada.
+    global $CReorganizar;
+    $html = $CReorganizar->montarAdvertencia('info', 'El cierre está al día: no hay nada que cambiar.', 'OK');
+    if (count($cambios) > 0) {
+        $html = include __DIR__ . '/template/view_cambiosCierre.php';
+    }
+    return $html;
+}
+
+function htmlCierreAlDia($aplicados, $fichero)
+{
+    // @ Objetivo: lo que se ha hecho, con el fichero de los cambios.
+    global $CReorganizar;
+    $html = $CReorganizar->montarAdvertencia('success', 'Cierre al día. Productos cambiados: ' . $aplicados . '.', 'OK');
+    if ($fichero !== null) {
+        $html .= '<p>Si el año nuevo ya está abierto, descarga los cambios para llevarlos allí:</p>' . htmlDescargaCambiosCierre($fichero);
+    }
+    return $html;
+}
+
+function htmlDescargaCambiosCierre($fichero)
+{
+    // @ Objetivo: el botón que descarga un fichero de cambios.
+    return '<form action="./tareas.php" method="post" target="_blank">'
+        . '<input type="hidden" name="pulsado" value="descargarCambiosCierre">'
+        . '<input type="hidden" name="fichero" value="' . htmlspecialchars($fichero, ENT_QUOTES) . '">'
+        . '<button type="submit" class="btn btn-default btn-sm"><i class="glyphicon glyphicon-download-alt"></i> ' . htmlspecialchars($fichero, ENT_QUOTES) . '</button></form>';
+}
+
 function generarAlbaranesConLimite(array $productos, string $identificador, int $limite, int $idProveedor, string $serieAlbaranCierre)
 {
+    global $CReorganizar;
     $total = count($productos);
+    if ($total > 0 && $CReorganizar->yaEstaCerrada($identificador)) {
+        // No se repite un número: lo que falta entra al poner al día el cierre
+        $total = 0;
+    }
     if ($total > $limite) {
         $partes = ceil($total / $limite);
 

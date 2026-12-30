@@ -11,6 +11,7 @@ class ClaseReorganizar extends TFModelo
 
     public $plugins; // (array) de objectos que son los plugins que vamos tener para este modulo.
     public $idTiendaWeb = 0;
+    public $yaCerradas = false; // Si alguna familia no se ha cerrado porque ya lo estaba
     private $traspaso = array('modo' => 'positivos', 'proveedor' => 0); // Cómo pasa el cierre los productos al año nuevo
     public function __construct()
     {
@@ -33,7 +34,7 @@ class ClaseReorganizar extends TFModelo
         $this->consultaDML("DO RELEASE_LOCK(CONCAT('cierre stock ', DATABASE()))");
     }
 
-    private function tiendaDelCierre()
+    public function tiendaDelCierre()
     {
         // @ Objetivo: la tienda cuyas existencias se cierran, la de la sesión
         $idTienda = 1;
@@ -43,7 +44,7 @@ class ClaseReorganizar extends TFModelo
         return $idTienda;
     }
 
-    private function anoDelCierre()
+    public function anoDelCierre()
     {
         // @ Objetivo: el año que se cierra, el de la sesión
         $ano = (int) date('Y');
@@ -51,6 +52,29 @@ class ClaseReorganizar extends TFModelo
             $ano = (int) $_SESSION['tiendaTpv']['ano'];
         }
         return $ano;
+    }
+
+    public function albaranesDelCierre()
+    {
+        // @ Objetivo: los albaranes de cierre del año, sean del proveedor que sean.
+        $albaranes = $this->consulta(
+            'SELECT id, Su_numero, estado FROM albprot WHERE idTienda = ? AND DATE(Fecha) = ? AND Su_numero LIKE "ID-%#%" ORDER BY id',
+            array($this->tiendaDelCierre(), $this->anoDelCierre() . '-12-31')
+        );
+        return (array) $albaranes['datos'];
+    }
+
+    public function yaEstaCerrada($identificador)
+    {
+        // @ Objetivo: si esa familia, entera o en partes, ya tiene albarán de cierre este año. Lo apunta en $yaCerradas.
+        $respuesta = false;
+        foreach ($this->albaranesDelCierre() as $albaran) {
+            if (preg_match('/^ID-' . preg_quote($identificador, '/') . '(-P\d+)?#/', $albaran['Su_numero']) === 1) {
+                $respuesta = true;
+                $this->yaCerradas = true;
+            }
+        }
+        return $respuesta;
     }
 
     public function fijarTraspaso($modo, $idProveedor)

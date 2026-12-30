@@ -50,13 +50,6 @@ $html .= '          </div>'; // Cierre Row interno
 $html .= '        </div>';
 $html .= '      </div>';
 
-// Reescribir
-$html .= '      <div class="col-xs-12 col-sm-4">';
-$html .= '        <div class="checkbox" style="margin-top: 25px;">';
-$html .= '          <label class="fw-bold"><input type="checkbox" name="reescribir_albaran" id="reescribir_albaran" ' . ($xml->ajustes_globales->reescribir_albaran == "true" ? 'checked' : '') . '> Reescribir si existe</label>';
-$html .= '        </div>';
-$html .= '      </div>';
-
 $html .= '    </div>'; // Cierre Row
 
 $html .= '    <div class="row">';

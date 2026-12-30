@@ -32,6 +32,7 @@ include_once './clases/ClaseReorganizar.php';
 include_once '../mod_producto/clases/ClaseArticulos.php';
 include_once '../mod_producto/clases/ClaseArticulosStocks.php';
 include_once 'funciones.php';
+include_once $URLCom . '/modulos/mod_reorganizacion/clases/ClaseCierreAlDia.php';
 
 // Comprobación de existencias en el cambio de año.
 include_once './clases/ClaseComprobacionStockContexto.php';
@@ -323,7 +324,7 @@ switch ($pulsado) {
                     // Simplificamos el array para eliminar productos duplicados
 
                     $idsProductosUnicos = $CReorganizar->conEstimado(normalizarProductos($idsProductos));
-                    if (count($idsProductosUnicos) > 0) {
+                    if (count($idsProductosUnicos) > 0 && !$CReorganizar->yaEstaCerrada($familia_id)) {
                         $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
                         generarCierreAlbaran($productos, $familia_id, $idProveedor, $serieAlbaranCierre);
                     }
@@ -331,6 +332,8 @@ switch ($pulsado) {
                     // Si es la ultima familia hacemos una revisión final
                     if (($inicial + $pagina) >= count($familias)) {
                         $idsProductosPendientes = $CReorganizar->obtenerProductosPendientesCierre($familiasExcluidas);
+                        $CAlDia = new ClaseCierreAlDia($CReorganizar, $xml);
+                        $idsProductosPendientes = $CAlDia->quitarDeFamiliaCerrada($idsProductosPendientes);
                         // Simplificamos el array para eliminar productos duplicados
                         $idsProductosPendientes = $CReorganizar->conEstimado(normalizarProductos($idsProductosPendientes));
                         if (count($idsProductosPendientes) > 0) {
@@ -345,6 +348,9 @@ switch ($pulsado) {
                 $resultado['totalFamilias'] = $subfamiliasProcesar;
                 $resultado['pagina'] = $pagina;
                 $resultado['idProveedor'] = $_POST['idProveedor'];
+                if ($CReorganizar->yaCerradas) {
+                    $resultado['aviso'] = $CReorganizar->montarAdvertencia('warning', 'Había familias ya cerradas. Lo que les falte entra con «Poner al día el cierre».', 'OK');
+                }
                 $BDTpv->commit();
             } catch (\Throwable $e) {
                 $BDTpv->rollback();
@@ -359,12 +365,23 @@ switch ($pulsado) {
 
         echo json_encode($resultado);
         break;
+    // Poner al día un cierre ya hecho: ver qué cambia, aplicarlo y descargar los cambios.
+    case 'cambiosDelCierre':
+    case 'ponerAlDiaCierre':
+    case 'descargarCambiosCierre':
+        include 'tareas/ponerAlDiaCierre.php';
+        echo json_encode($respuesta);
+        return $respuesta;
     // Modal para ampliar la configuración del cierre de stock anual
     case 'modalCerrarStock':
         $ClasesParametros = new ClaseParametros('parametros.xml');
         $titulo = $_POST['titulo'];
         $dedonde = $_POST['dedonde'];
         $xml = $ClasesParametros->getNodeInternBySection('configuracion', 'cierre_stock_anual');
+        $CReorganizar = new ClaseReorganizar();
+        $CAlDia = new ClaseCierreAlDia($CReorganizar, $xml);
+        $estaCerrado = count($CReorganizar->albaranesDelCierre()) > 0;
+        $ficherosCambios = $CAlDia->ficheros($RutaServidor . $rutatmp . '/');
         include_once 'tareas/modalCerrarStock.php';
         echo json_encode($respuesta);
         return $respuesta;
