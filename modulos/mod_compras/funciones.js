@@ -435,7 +435,7 @@ function importarAlbaranCierreAno() {
             }
         },
         error: function () {
-            $('#areaAlbaranCierreSeleccionado').text('Error inesperado al importar el albarán');
+            $('#areaAlbaranCierreSeleccionado').html($('#avisoCambiosApertura').html());
         }
     });
 }
