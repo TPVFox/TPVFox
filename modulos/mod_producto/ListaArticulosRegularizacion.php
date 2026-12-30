@@ -124,6 +124,9 @@ if ($verAjustes) {
         $avisoAplicadoPedido = $CHojas->montarAdvertencia('info', 'No existe ese aplicado. <a href="ListaArticulosRegularizacion.php?ajustes=1">Ver los aplicados abiertos</a>', 'OK');
     }
     $configuracionConteo = $CHojas->configuracionParaPantalla();
+    if (isset($configuracionConteo['error'])) {
+        $avisoLectura = $configuracionConteo['error'];
+    }
     $seEdita = !isset($configuracionConteo['error']) && $configuracionConteo['max_ediciones_conteo'] > 0;
     // De cada aplicado, el albarán temporal sin guardar que lo documenta: se dice cuál y se enlaza; no se marca ni se
     // anula, lo que documenta es guardar ese albarán. Si no se puede leer, el aviso en su fila, y no se marca ni se anula
