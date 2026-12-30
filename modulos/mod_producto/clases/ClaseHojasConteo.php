@@ -1672,6 +1672,26 @@ class ClaseHojasConteo extends TFModelo
         return $respuesta;
     }
 
+    public function corregidosSinHoja($desde, $hasta, $idTienda)
+    {
+        // @ Objetivo
+        // Los productos con el stock corregido a mano en esas fechas, sin hoja de conteo, como se hacía antes de las hojas.
+        // @ Devolvemos
+        //      array idArticulo => «El 13-03-2026 se corrigió a mano y quedó en 12.», de la última.
+        $filas = $this->consulta(
+            'SELECT idArticulo, fechaRegularizacion, stockFinal FROM stocksRegularizacion'
+            . ' WHERE idTienda = ? AND idstocksRegularizaciont IS NULL AND idConteo IS NULL AND estado IN (?, ?)'
+            . ' AND fechaRegularizacion >= ? AND fechaRegularizacion <= ? ORDER BY fechaRegularizacion, id',
+            array((int) $idTienda, K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO, $desde, $hasta)
+        );
+        $respuesta = array();
+        foreach ((array) $filas['datos'] as $fila) {
+            $respuesta[(int) $fila['idArticulo']] = 'El ' . date('d-m-Y', strtotime($fila['fechaRegularizacion']))
+                . ' se corrigió a mano y quedó en ' . self::cantidad($fila['stockFinal']) . '.';
+        }
+        return $respuesta;
+    }
+
     private function cambiosEnLaApertura($aplicados, $apertura, $idProveedor, $idTienda)
     {
         // @ Objetivo

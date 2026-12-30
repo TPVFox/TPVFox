@@ -172,6 +172,7 @@ class ClaseAperturaAlDia extends TFModelo
         $nombres = $this->leerNombres($ids);
         $lineas = $this->leerLineas(array_keys($albaranes), $ids);
         $CHojas = new ClaseHojasConteo();
+        $sinHoja = $CHojas->corregidosSinHoja($this->ano . '-01-01', $this->ano . '-12-31 23:59:59', $this->idTienda);
         foreach ($this->xml->Productos->Producto as $producto) {
             $idArticulo = (int) $producto->IdArticulo;
             $cambio = array(
@@ -208,6 +209,9 @@ class ClaseAperturaAlDia extends TFModelo
                 $respuesta['sinAplicar'][] = $this->sinAplicar($cambio, $motivo);
             } else {
                 $cambio['aviso'] = $CHojas->ultimoConteoCuadrado($idArticulo, $this->ano . '-01-01', $this->ano . '-12-31 23:59:59', $this->idTienda);
+                if ($cambio['aviso'] === '' && isset($sinHoja[$idArticulo])) {
+                    $cambio['aviso'] = $sinHoja[$idArticulo];
+                }
                 $respuesta['cambios'][] = $cambio;
             }
         }
