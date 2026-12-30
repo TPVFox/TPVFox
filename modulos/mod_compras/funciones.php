@@ -1476,3 +1476,9 @@ function htmlAvisoBajasRepetir($ClaseCompras, $bajas, $idTemporal)
         . '<a class="btn btn-primary" href="./pedido.php?tActual=' . intval($idTemporal) . '">Abrir el pedido</a>';
     return $html;
 }
+
+function htmlCambiosApertura($cambios, $sinAplicar, $resumen)
+{
+    // @ Objetivo: la lista de lo que cambia en la apertura y de lo que no se aplica.
+    return include __DIR__ . '/template/view_cambiosApertura.php';
+}

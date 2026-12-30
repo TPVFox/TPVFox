@@ -1635,13 +1635,29 @@ class ClaseHojasConteo extends TFModelo
                 $suyos[] = (int) $aplicado['idConteo'];
             }
         }
+        $conteo = $this->ultimoConteoCuadrado($idArticulo, $ano . '-01-01', $hasta, $idTienda, $suyos);
+        $respuesta = '';
+        if ($conteo !== '') {
+            $respuesta = ' ' . $conteo;
+        }
+        return $respuesta;
+    }
+
+    public function ultimoConteoCuadrado($idArticulo, $desde, $hasta, $idTienda, $excluidos = array(0))
+    {
+        // @ Objetivo
+        // El último conteo de esas fechas que dejó cuadrado el producto, porque coincidía o porque se ajustó.
+        // @ Parametros
+        //      $excluidos -> los id de los conteos que no se miran.
+        // @ Devolvemos
+        //      (string) «El 04-01-2026 se contaron 8 y se ajustó.», o vacío.
         $filas = $this->consulta(
             'SELECT h.fechaFinal, r.stockActual, r.stockFinal FROM stocksRegularizacion r JOIN stocksRegularizaciont h ON h.id = r.idstocksRegularizaciont'
             . ' WHERE r.idArticulo = ? AND h.idTienda = ? AND h.estado = ? AND r.estado = ? AND h.fechaFinal >= ? AND h.fechaFinal <= ?'
-            . ' AND r.id NOT IN (' . implode(',', $suyos) . ')'
+            . ' AND r.id NOT IN (' . implode(',', $excluidos) . ')'
             . ' AND (ABS(r.stockFinal - r.stockActual) < 0.0005 OR EXISTS (SELECT 1 FROM stocksRegularizacion a WHERE a.idConteo = r.id AND a.estado IN (?, ?)))'
             . ' ORDER BY h.fechaFinal DESC, r.id DESC LIMIT 1',
-            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, $ano . '-01-01', $hasta,
+            array((int) $idArticulo, (int) $idTienda, self::HOJA_CONTADA, K_STOCKREGULARIZACION_ESTADO_CONTADO, $desde, $hasta,
                 K_STOCKREGULARIZACION_ESTADO_ACTIVO, K_STOCKREGULARIZACION_ESTADO_DOCUMENTADO)
         );
         $respuesta = '';
@@ -1651,7 +1667,7 @@ class ClaseHojasConteo extends TFModelo
             if (abs((float) $conteo['stockFinal'] - (float) $conteo['stockActual']) < 0.0005) {
                 $final = 'coincidía.';
             }
-            $respuesta = ' El ' . date('d-m-Y', strtotime($conteo['fechaFinal'])) . ' se contaron ' . self::cantidad($conteo['stockFinal']) . ' y ' . $final;
+            $respuesta = 'El ' . date('d-m-Y', strtotime($conteo['fechaFinal'])) . ' se contaron ' . self::cantidad($conteo['stockFinal']) . ' y ' . $final;
         }
         return $respuesta;
     }

@@ -214,7 +214,7 @@ switch ($pulsado) {
 
     case 'modalCambioAno':
         include_once  $URLCom . '/modulos/mod_compras/importarAlbaranes.php';
-        $html = modalCambioAno();
+        $html = modalCambioAno($CAlb->montarAdvertencia('danger', 'El servidor no ha respondido. Vuelve a intentarlo.', 'OK'));
         $respuesta['html'] = $html;;
         break;
     
@@ -225,6 +225,11 @@ switch ($pulsado) {
             break;
         }
         include_once  $URLCom . '/modulos/mod_compras/tareas/importarAlbaranCierreAno.php';
+        break;
+
+    case 'verCambiosApertura':
+    case 'aplicarCambiosApertura':
+        include $URLCom . '/modulos/mod_compras/tareas/cambiosApertura.php';
         break;
 
     case 'htmlAgregarFilaAdjunto':

@@ -368,10 +368,10 @@ class ClaseCierreAlDia extends TFModelo
                     $respuesta = $this->listaDistinta($respuesta);
                 }
             } else {
-                $this->guardar($calculado['cambios']);
+                $guardados = $this->guardar($calculado['cambios']);
                 $fichero = $this->nombreDeFichero($carpeta);
                 $xml = new ClaseIOXML($carpeta . $fichero, __DIR__ . '/../cambios_cierre_v1.xsd');
-                $xml->guardar($this->componerXML($calculado['cambios']));
+                $xml->guardar($this->componerXML($guardados));
                 $BDTpv->commit();
                 $respuesta = array('ok' => true, 'aplicados' => count($ids), 'fichero' => $fichero);
             }
@@ -389,6 +389,8 @@ class ClaseCierreAlDia extends TFModelo
     {
         // @ Objetivo:
         // Las líneas, las existencias y los totales de los albaranes tocados.
+        // @ Devolvemos:
+        // (array) los cambios, cada uno con el texto de su línea.
         $productos = array();
         foreach ($cambios as $cambio) {
             $productos[] = array('idArticulo' => $cambio['idArticulo'], 'stockOn' => $cambio['stock']);
@@ -396,7 +398,7 @@ class ClaseCierreAlDia extends TFModelo
         $estimados = array_column($this->CReorganizar->conEstimado($productos), 'estimado', 'idArticulo');
         $creados = array();
         $tocados = array();
-        foreach ($cambios as $cambio) {
+        foreach ($cambios as $i => $cambio) {
             $idArticulo = $cambio['idArticulo'];
             if ($cambio['idAlbaran'] === 0) {
                 if (!isset($creados[$cambio['albaran']])) {
@@ -409,7 +411,7 @@ class ClaseCierreAlDia extends TFModelo
                 $producto['estimado'] = isset($estimados[$idArticulo]) ? $estimados[$idArticulo] : 0;
             }
             $unidades = $cambio['ahoraEstimado'] ? 0 : $cambio['ahora'];
-            $this->guardarLinea($cambio, $unidades, $producto);
+            $cambios[$i]['texto'] = $this->guardarLinea($cambio, $unidades, $producto);
             // Lo que dicen los documentos menos lo que se lleva el cierre: no queda resto de un stock que no cuadraba
             alArticulosStocks::actualizarStock($idArticulo, $this->idTienda, round($cambio['stock'] - $unidades, 6), K_STOCKARTICULO_REGULARIZA);
             $tocados[$cambio['idAlbaran']] = true;
@@ -417,12 +419,15 @@ class ClaseCierreAlDia extends TFModelo
         foreach ($tocados as $idAlbaran => $tocado) {
             $this->sumarTotales($idAlbaran);
         }
+        return $cambios;
     }
 
     private function guardarLinea($cambio, $unidades, $producto)
     {
         // @ Objetivo:
         // Corregir la línea del producto, o añadirla si es nuevo. Un estimado va en la cantidad, sin unidades.
+        // @ Devolvemos:
+        // (string) el texto de la línea.
         preg_match('/^ID-(.+?)(-P\d+)?#/', $cambio['albaran'], $trozos);
         $detalle = descripcionDeCierre($cambio['nombre'], $producto, $trozos[1]);
         if ($cambio['idLinea'] > 0) {
@@ -440,6 +445,7 @@ class ClaseCierreAlDia extends TFModelo
                     $cambio['costeAhora'], $cambio['iva'], (int) $ultima['datos'][0]['fila'] + 1, 'Activo', '')
             );
         }
+        return $detalle;
     }
 
     private function crearAlbaran($numero)
@@ -515,6 +521,7 @@ class ClaseCierreAlDia extends TFModelo
             $producto->Nombre = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $cambio['nombre']);
             $producto->Albaran = $cambio['albaran'];
             $producto->IVA = ClaseComprobacionStockCantidad::comoTexto($cambio['iva']);
+            $producto->Texto = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $cambio['texto']);
             $antes = $producto->addChild('Antes');
             $antes->Coste = ClaseComprobacionStockCantidad::comoTexto($cambio['costeAntes']);
             $antes->Cantidad = ClaseComprobacionStockCantidad::comoTexto($cambio['antes']);

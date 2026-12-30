@@ -24,6 +24,7 @@
                                         <xs:element name="Nombre" type="xs:string"/>
                                         <xs:element name="Albaran" type="xs:string"/>
                                         <xs:element name="IVA" type="xs:decimal"/>
+                                        <xs:element name="Texto" type="xs:string"/>
                                         <xs:element name="Antes">
                                             <xs:complexType>
                                                 <xs:sequence>

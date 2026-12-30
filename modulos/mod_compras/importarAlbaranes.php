@@ -14,7 +14,7 @@ function modalImportarAlbaranes()
     return $html;
 }
 
-function modalCambioAno()
+function modalCambioAno($avisoSinRespuesta = '')
 {
     $html = '<p>Con este metodo importaras un albaran de cierre del año anterior al actual y se creara un albaran de apertura nuevo en este año.</p>
 
@@ -26,6 +26,18 @@ function modalCambioAno()
                 <button type="button" class="btn btn-primary" id="btnImportarAlbaranCierreAno" onclick="importarAlbaranCierreAno()">Importar Albaran Cierre Año Anterior</button>
             </form>
             <hr>
-            <div id="areaAlbaranCierreSeleccionado"></div>';
+            <div id="areaAlbaranCierreSeleccionado"></div>
+            <h4>Cambios de un cierre ya importado</h4>
+            <p>Si el cierre se puso al día después de importarlo, elige aquí el fichero de los cambios.</p>
+            <form id="formCambiosApertura" name="formCambiosApertura" enctype="multipart/form-data">
+                <div class="mb-3">
+                    <label for="inputCambiosApertura" class="form-label">Cambios del cierre (XML)</label>
+                    <input class="form-control" type="file" id="inputCambiosApertura" name="inputCambiosApertura" accept=".xml">
+                </div>
+                <button type="button" class="btn btn-primary" id="btnVerCambiosApertura" onclick="verCambiosApertura()">Ver los cambios</button>
+            </form>
+            <hr>
+            <div id="avisoCambiosApertura" style="display:none">' . $avisoSinRespuesta . '</div>
+            <div id="areaCambiosApertura"></div>';
     return $html;
 }

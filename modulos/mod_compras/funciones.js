@@ -440,6 +440,48 @@ function importarAlbaranCierreAno() {
     });
 }
 
+function verCambiosApertura() {
+    // @ Objetivo: enseñar qué cambia en la apertura el fichero elegido.
+    var formData = new FormData(document.getElementById('formCambiosApertura'));
+    formData.append('pulsado', 'verCambiosApertura');
+    pedirCambiosApertura(formData, 'btnVerCambiosApertura');
+}
+
+function aplicarCambiosApertura(resumen) {
+    // @ Objetivo: aplicar los productos marcados de la lista que se enseñó.
+    var marcados = [];
+    $('#cambiosApertura input:checked').each(function () {
+        marcados.push(this.value);
+    });
+    var formData = new FormData(document.getElementById('formCambiosApertura'));
+    formData.append('pulsado', 'aplicarCambiosApertura');
+    formData.append('resumen', resumen);
+    formData.append('marcados', JSON.stringify(marcados));
+    pedirCambiosApertura(formData, 'btnAplicarCambiosApertura');
+}
+
+function pedirCambiosApertura(formData, boton) {
+    // @ Objetivo: enviar el fichero de los cambios y enseñar en la ventana lo que responde el servidor.
+    $('#' + boton).prop('disabled', true);
+    $('#avisoCambiosApertura').hide();
+    $.ajax({
+        url: 'tareas.php',
+        type: 'POST',
+        data: formData,
+        processData: false,
+        contentType: false,
+        dataType: 'json',
+        success: function (resultado) {
+            $('#' + boton).prop('disabled', false);
+            $('#areaCambiosApertura').html((resultado.error || '') + (resultado.html || ''));
+        },
+        error: function () {
+            $('#' + boton).prop('disabled', false);
+            $('#avisoCambiosApertura').show();
+        }
+    });
+}
+
 
 
 function formularioEnvioEmail(id, dedonde, idTienda, destinatario){
