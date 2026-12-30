@@ -222,6 +222,7 @@ function validarProceso(seccion) {
 }
 
 function aplicarCambiosCierre(resumen) {
+  // @ Objetivo: poner al día el cierre con los cambios que se han visto.
   pedirCambiosCierre({ pulsado: "ponerAlDiaCierre", resumen: resumen }, "btnAplicarCambios");
 }
 
@@ -250,6 +251,7 @@ function pedirCambiosCierre(parametros, boton) {
 }
 
 function ajaxStock(parametros, callback, operacion, boton) {
+  // @ Objetivo: pedir al servidor una operación de stock. Con su nombre, si no termina se avisa y su botón queda listo.
   $.ajax({
     data: parametros,
     url: "./tareas.php",
@@ -292,6 +294,7 @@ function avisarOperacion(operacion, boton) {
 }
 
 function quitarAvisos() {
+  // @ Objetivo: ocultar los avisos de la operación anterior.
   $("#avisoOperacion").hide();
   $("#avisoCierre").hide();
 }
