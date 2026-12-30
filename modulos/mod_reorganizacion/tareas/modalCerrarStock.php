@@ -28,6 +28,9 @@ $html .=    '</div>';
 $html .=    '<div class="panel-body">';
 $html .=        '<div class="alert alert-warning" style="font-size: 0.9em; margin-bottom: 20px;"><i class="glyphicon glyphicon-exclamation-sign"></i>Este proceso ajustará el stock a <strong>0</strong>. Se recomienda usar un proveedor dedicado.</div>';
 
+$modos = modosDeTraspaso();
+$html .=        '<p>Traspaso al año nuevo: <strong>' . $modos[modoDeTraspaso($xml)] . '</strong></p>';
+
 $html .=        '<form id="formCierreStock">';
 $html .=            '<div class="well well-sm shadow-sm" style="background-color: #fcfcfc; border: 1px solid #eee; cursor: pointer;" onclick="document.getElementById(\'modoBase\').click()">';
 $html .=                '<div class="radio" style="margin: 10px;">';

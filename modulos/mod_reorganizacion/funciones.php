@@ -14,19 +14,30 @@ function obtenerDatosProductoAlbaranCierre($arrayIdsArticulos, $idFamilia = null
             continue;
         }
         if ($idFamilia !== null) {
-            // Maximo 100 caracters: se recorta por letras, para no dejar media letra con tilde
-            $resultado['cdetalle'] = mb_substr($resultado['cdetalle'], 0, 80, 'UTF-8');
-            $resultado['cdetalle'] .= ' CIERRE ID: ' . $idFamilia;
+            $final = ' CIERRE ID: ' . $idFamilia;
+            if (isset($idArticulo['estimado'])) {
+                $final .= ' | ' . ClaseComprobacionStockCantidad::comoTexto($idArticulo['stockOn'])
+                    . ' [' . ClaseComprobacionStockCantidad::comoTexto($idArticulo['estimado']) . ']';
+            }
+            // Maximo 100 caracters, con el final entero: se recorta por letras, para no dejar media letra con tilde
+            $resultado['cdetalle'] = mb_substr($resultado['cdetalle'], 0, min(80, 100 - mb_strlen($final, 'UTF-8')), 'UTF-8') . $final;
         }
         // El guardado de compras pega el nombre y el código de barras entre comillas en la sentencia de las
         // líneas: se le pasan escapados para que unas comillas no la rompan después de mover las existencias
         global $BDTpv;
         $resultado['cdetalle'] = $BDTpv->real_escape_string((string) $resultado['cdetalle']);
         $resultado['ccodbar'] = $BDTpv->real_escape_string((string) $resultado['ccodbar']);
+        $cantidad = $idArticulo['stockOn'];
+        $unidades = $idArticulo['stockOn'];
+        if ($unidades <= 0) {
+            // Pasa con su estimado: sin unidades no mueve el stock de este año, y la apertura toma la cantidad
+            $cantidad = $idArticulo['estimado'];
+            $unidades = 0;
+        }
         $datosProducto = [
             'idArticulo' => $idArticulo['idArticulo'],
-            'ncant' => -$idArticulo['stockOn'],
-            'nunidades' => -$idArticulo['stockOn'],
+            'ncant' => -$cantidad,
+            'nunidades' => -$unidades,
             'nfila' => $key,
             'ccodbar' => $resultado['ccodbar'],
             'cdetalle' => $resultado['cdetalle'],
@@ -55,7 +66,7 @@ function generarCierreAlbaran($productos, $familia_id = null, $idProveedor = 1, 
     $basesYivas = array();
     foreach ($productos as $producto) {
         $iva = $producto['iva'];
-        $precioSinIva = $producto['ultimoCoste'] * $producto['ncant'];
+        $precioSinIva = $producto['ultimoCoste'] * $producto['nunidades'];
         $ivaProducto = $precioSinIva * ($producto['iva'] / 100);
         $totalSinIva += $precioSinIva;
         $totalIva += $ivaProducto;
@@ -200,6 +211,23 @@ function validarXMLCierrreStockAnual($xml, $datos, $seccion)
     guardarConfiguracionXMLCierreStockAnual($xml, $datos);
 }
 
+function modosDeTraspaso()
+{
+    // @ Objetivo: cómo puede pasar el cierre los productos al año nuevo, con el nombre que se enseña.
+    return array(
+        'positivos' => 'Solo positivos',
+        'estimado_escrito' => 'Positivos, con el estimado escrito',
+        'estimados' => 'Positivos y estimados'
+    );
+}
+
+function modoDeTraspaso($xml)
+{
+    // @ Objetivo: el modo de la configuración del cierre. Sin él, o con uno que no existe, solo los positivos.
+    $modo = (string) $xml->ajustes_globales->modo_traspaso;
+    return array_key_exists($modo, modosDeTraspaso()) ? $modo : 'positivos';
+}
+
 function guardarConfiguracionXMLCierreStockAnual($xml, $datos)
 {
     // Comprobamos si el valor de proveedor ha cambiado, si es así actualizamos el XML.
@@ -222,6 +250,10 @@ function guardarConfiguracionXMLCierreStockAnual($xml, $datos)
     }
     if ((string)$xml->ajustes_globales->num_productos !== (string)$datos['numProductos']) {
         $xml->ajustes_globales->num_productos = $datos['numProductos'];
+    }
+    if (isset($datos['modoTraspaso'])) {
+        $modos = modosDeTraspaso();
+        $xml->ajustes_globales->modo_traspaso = isset($modos[$datos['modoTraspaso']]) ? $datos['modoTraspaso'] : 'positivos';
     }
     // Para facilitar el proceso de familias excluidas hacemos unset y creamos el nodo de nuevo con los valores actualizados.
     unset($xml->familias_excluidas);
@@ -450,7 +482,7 @@ function generarAlbaranesConLimite(array $productos, string $identificador, int 
             generarCierreAlbaran($productosParte, $idParte, $idProveedor, $serieAlbaranCierre);
             $offset += $tamanoActual;
         }
-    } else {
+    } elseif ($total > 0) {
         generarCierreAlbaran($productos, $identificador, $idProveedor, $serieAlbaranCierre);
     }
 }

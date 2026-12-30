@@ -9,6 +9,8 @@
                 <num_productos>100</num_productos>
                 <!-- Indica si al hacer un segundo se reecriben albaranes anteriores o se crea uno nuevo -->
                 <reescribir_albaran>true</reescribir_albaran>
+                <!-- Qué productos pasan al año nuevo: positivos, estimado_escrito o estimados -->
+                <modo_traspaso>positivos</modo_traspaso>
                 <!-- Serie del albarán de cierre / apertura -->
                 <serie_albaran>
                     <cierre>C</cierre>

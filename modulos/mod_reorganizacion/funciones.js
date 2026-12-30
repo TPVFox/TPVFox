@@ -817,6 +817,7 @@ function obtenerDatosFormularioCierreStockAnual() {
     numProductos: numProductos,
     serieApertura: serieApertura,
     serieCierre: serieCierre,
+    modoTraspaso: $("#modo_traspaso").val(),
     familiasExcluidas: familiasExcluidas,
   };
 }

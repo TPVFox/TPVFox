@@ -203,6 +203,7 @@ switch ($pulsado) {
             $CReorganizar = new ClaseReorganizar();
             $ClasesParametros = new ClaseParametros('parametros.xml');
             $xml = $ClasesParametros->getNodeInternBySection('configuracion', 'cierre_stock_anual');
+            $CReorganizar->fijarTraspaso(modoDeTraspaso($xml), $xml->ajustes_globales->proveedor['id']);
             // Obtenemos el array de ids del xml attibuto familias dentro de familias_excluidas
             foreach ($xml->familias_excluidas->familia as $familia) {
                 $idsFamiliaExcluidas[] = (string)$familia['id'];
@@ -237,6 +238,7 @@ switch ($pulsado) {
         $xml = $ClasesParametros->getNodeInternBySection('configuracion', 'cierre_stock_anual');
         $limiteProductosAlbaran = (int)$xml->ajustes_globales->num_productos;
         $serieAlbaranCierre = (string)$xml->ajustes_globales->serie_albaran->cierre;
+        $CReorganizar->fijarTraspaso(modoDeTraspaso($xml), $xml->ajustes_globales->proveedor['id']);
         if ($limiteProductosAlbaran < 1) {
             // El reparto en albaranes divide por este número: sin un entero positivo no se cierra nada
             echo json_encode(array('error' => $CReorganizar->montarAdvertencia('danger', 'El número de productos por albarán de la configuración tiene que ser mayor que cero.', 'OK')));
@@ -274,7 +276,7 @@ switch ($pulsado) {
                     } else {
                         $idsProductos = $CReorganizar->obtenerProductosPorIdFamilia($familia_id, $familiasExcluidas);
                     }
-                    $idsProductosUnicos = normalizarProductos($idsProductos);
+                    $idsProductosUnicos = $CReorganizar->conEstimado(normalizarProductos($idsProductos));
                     $subfamiliasProcesar = [$familia_id];
                     if (count($idsProductosUnicos) > 0) {
                         $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
@@ -311,7 +313,7 @@ switch ($pulsado) {
                         foreach ($subfamiliasProcesar as $subfamilia_id) {
                             $idsProductos = $CReorganizar->obtenerProductosPorSubfamilia($subfamilia_id, $familiasExcluidas);
                             // Simplificamos el array para eliminar productos duplicados
-                            $idsProductosUnicos =  normalizarProductos($idsProductos);
+                            $idsProductosUnicos = $CReorganizar->conEstimado(normalizarProductos($idsProductos));
                             $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $subfamilia_id);
                             generarAlbaranesConLimite($productos, $subfamilia_id, $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);
                         }
@@ -320,7 +322,7 @@ switch ($pulsado) {
                     $idsProductos = $CReorganizar->obtenerProductosPorFamilia($familia_id, $subfamiliasProcesar, $familiasExcluidas);
                     // Simplificamos el array para eliminar productos duplicados
 
-                    $idsProductosUnicos = normalizarProductos($idsProductos);
+                    $idsProductosUnicos = $CReorganizar->conEstimado(normalizarProductos($idsProductos));
                     if (count($idsProductosUnicos) > 0) {
                         $productos = obtenerDatosProductoAlbaranCierre($idsProductosUnicos, $familia_id);
                         generarCierreAlbaran($productos, $familia_id, $idProveedor, $serieAlbaranCierre);
@@ -330,7 +332,7 @@ switch ($pulsado) {
                     if (($inicial + $pagina) >= count($familias)) {
                         $idsProductosPendientes = $CReorganizar->obtenerProductosPendientesCierre($familiasExcluidas);
                         // Simplificamos el array para eliminar productos duplicados
-                        $idsProductosPendientes = normalizarProductos($idsProductosPendientes);
+                        $idsProductosPendientes = $CReorganizar->conEstimado(normalizarProductos($idsProductosPendientes));
                         if (count($idsProductosPendientes) > 0) {
                             $productosPendientes = obtenerDatosProductoAlbaranCierre($idsProductosPendientes, "SINID");
                             generarAlbaranesConLimite($productosPendientes, "SINID", $limiteProductosAlbaran, $idProveedor, $serieAlbaranCierre);

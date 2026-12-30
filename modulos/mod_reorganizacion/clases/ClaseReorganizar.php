@@ -11,6 +11,7 @@ class ClaseReorganizar extends TFModelo
 
     public $plugins; // (array) de objectos que son los plugins que vamos tener para este modulo.
     public $idTiendaWeb = 0;
+    private $traspaso = array('modo' => 'positivos', 'proveedor' => 0); // Cómo pasa el cierre los productos al año nuevo
     public function __construct()
     {
         // Cargamos plugin si hay para este modulo.
@@ -40,6 +41,82 @@ class ClaseReorganizar extends TFModelo
             $idTienda = (int) $_SESSION['tiendaTpv']['idTienda'];
         }
         return $idTienda;
+    }
+
+    private function anoDelCierre()
+    {
+        // @ Objetivo: el año que se cierra, el de la sesión
+        $ano = (int) date('Y');
+        if (isset($_SESSION['tiendaTpv']['ano'])) {
+            $ano = (int) $_SESSION['tiendaTpv']['ano'];
+        }
+        return $ano;
+    }
+
+    public function fijarTraspaso($modo, $idProveedor)
+    {
+        // @ Objetivo: con qué modo se cierra y qué proveedor es el de los traspasos, los de la configuración.
+        $this->traspaso = array('modo' => $modo, 'proveedor' => (int) $idProveedor);
+    }
+
+    private function condicionDeStock()
+    {
+        // @ Objetivo: qué productos toma el cierre, según el modo. Lo que ya pasó con su estimado no vuelve a pasar.
+        // @ Devolvemos: (string) la condición, para el WHERE.
+        $cerrados = 'SELECT l.idArticulo FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro'
+            . ' WHERE l.estadoLinea = "Activo" AND c.idTienda = ' . $this->tiendaDelCierre()
+            . ' AND DATE(c.Fecha) = "' . $this->anoDelCierre() . '-12-31" AND c.Su_numero LIKE "ID-%#%"';
+        $condicion = '(s.stockOn > 0 AND s.idArticulo NOT IN (' . $cerrados . ' AND l.nunidades = 0 AND l.ncant <> 0))';
+        if ($this->traspaso['modo'] === 'estimados') {
+            $condicion = '(' . $condicion . ' OR (s.stockOn <= 0 AND s.idArticulo NOT IN (' . $cerrados . ')'
+                . ' AND s.idArticulo IN (SELECT l.idArticulo ' . $this->comprasDelAno() . ' AND l.nunidades > 0)))';
+        }
+        return $condicion;
+    }
+
+    private function comprasDelAno()
+    {
+        // @ Objetivo: las compras del año, sin la apertura ni el cierre, que se conocen por su proveedor o por su número.
+        // @ Devolvemos: (string) el FROM y el WHERE.
+        $inicio = $this->anoDelCierre() . '-01-01';
+        $final = $this->anoDelCierre() . '-12-31';
+        return 'FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro'
+            . ' WHERE l.estadoLinea = "Activo" AND c.estado IN ("Guardado", "Facturado", "Exportado", "Importado")'
+            . ' AND DATE(c.Fecha) BETWEEN "' . $inicio . '" AND "' . $final . '"'
+            . ' AND NOT (DATE(c.Fecha) IN ("' . $inicio . '", "' . $final . '")'
+            . ' AND (c.idProveedor = ' . $this->traspaso['proveedor'] . ' OR c.Su_numero LIKE "ID-%#%"))';
+    }
+
+    public function conEstimado($productos)
+    {
+        // @ Objetivo: poner a cada producto su estimado, el de la comprobación del cambio de año, y quitar los que están a cero
+        // o en negativo y no lo tienen. Con «solo positivos» no hace nada.
+        // @ Parametros: $productos -> (array) con idArticulo y stockOn.
+        // @ Devolvemos: (array) los mismos, con 'estimado'.
+        $respuesta = $productos;
+        if ($this->traspaso['modo'] !== 'positivos') {
+            $respuesta = array();
+            $CMinimo = new ClaseComprobacionStockMinimo();
+            $CConsulta = new ClaseComprobacionStockConsulta();
+            $inicio = $this->anoDelCierre() . '-01-01';
+            $final = $this->anoDelCierre() . '-12-31';
+            foreach ($productos as $producto) {
+                $idArticulo = (int) $producto['idArticulo'];
+                $compras = $this->consulta('SELECT DATE(c.Fecha) AS fecha, l.nunidades ' . $this->comprasDelAno() . ' AND l.idArticulo = ?', array($idArticulo));
+                $movimientos = $CMinimo->componerMovimientos(
+                    isset($compras['datos']) ? $compras['datos'] : array(),
+                    $CConsulta->lineasDeTicket($idArticulo, $inicio, $final),
+                    $CConsulta->lineasDeAlbaranDeCliente($idArticulo, $inicio, $final)
+                );
+                // El tipo solo cambia el margen, que aquí no se usa. Sin compras no hay estimado: cero
+                $justificado = $CMinimo->justificar($movimientos, 'unidad');
+                $producto['estimado'] = (float) $justificado['stockJustificado'];
+                if ($producto['stockOn'] > 0 || $producto['estimado'] > 0) {
+                    $respuesta[] = $producto;
+                }
+            }
+        }
+        return $respuesta;
     }
 
     private function listaDeNumeros($ids)
@@ -126,7 +203,7 @@ class ClaseReorganizar extends TFModelo
                 FROM articulosStocks s
                 JOIN articulosFamilias f ON s.idArticulo = f.idArticulo
                 JOIN vw_jerarquias_familias v ON v.idFamilia = f.idFamilia
-                WHERE s.stockOn > 0
+                WHERE ' . $this->condicionDeStock() . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . '
                 ' . $filtroFamilias . '
                 ORDER BY v.idN1;';
@@ -156,7 +233,7 @@ class ClaseReorganizar extends TFModelo
                 JOIN vw_jerarquias_familias v ON v.idFamilia = f.idFamilia
                 WHERE v.idN1 = ' . (int) $idFamilia . '
                 ' . $filtroExcluidas . '
-                AND s.stockOn > 0
+                AND ' . $this->condicionDeStock() . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . '
                 GROUP BY v.idN2
                 ORDER BY total_articulos DESC;';
@@ -194,7 +271,7 @@ class ClaseReorganizar extends TFModelo
                 WHERE v.idN1 = ' . (int) $idFamilia . '
                 ' . $filtroSubfamilias . '
                 ' . $filtroExcluidas . '
-                AND s.stockOn > 0
+                AND ' . $this->condicionDeStock() . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . ';';
         $resultado = $this->consulta($sql);
         // Devolver array de ids articulos
@@ -224,7 +301,7 @@ class ClaseReorganizar extends TFModelo
                 JOIN vw_jerarquias_familias v ON v.idFamilia = f.idFamilia
                 WHERE v.idFamilia = ' . (int) $idFamilia . '
                 ' . $filtroExcluidas . '
-                AND s.stockOn > 0
+                AND ' . $this->condicionDeStock() . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . ';';
         $resultado = $this->consulta($sql);
         // Devolver array de ids articulos
@@ -251,7 +328,7 @@ class ClaseReorganizar extends TFModelo
                     s.idArticulo,
                     s.stockOn
                 FROM articulosStocks s
-                WHERE s.stockOn > 0
+                WHERE ' . $this->condicionDeStock() . '
                 ' . $filtroExcluidas . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . ';';
         $resultado = $this->consulta($sql);
@@ -282,7 +359,7 @@ class ClaseReorganizar extends TFModelo
                 JOIN vw_jerarquias_familias v ON v.idFamilia = f.idFamilia
                 WHERE v.idN2 = ' . (int) $idSubfamilia . '
                 ' . $filtroExcluidas . '
-                AND s.stockOn > 0
+                AND ' . $this->condicionDeStock() . '
                 AND s.idTienda = ' . $this->tiendaDelCierre() . ';';
         $resultado = $this->consulta($sql);
         // Devolver array de ids articulos

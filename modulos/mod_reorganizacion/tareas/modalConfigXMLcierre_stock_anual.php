@@ -77,6 +77,18 @@ $html .= '        <input type="number" id="num_productos" class="form-control te
 $html .= '      </div>';
 $html .= '    </div>';
 
+// Qué productos pasan al año nuevo
+$html .= '    <div class="row">';
+$html .= '      <div class="col-xs-12 col-sm-8">';
+$html .= '        <label class="small">Traspaso al año nuevo:</label>';
+$html .= '        <select class="form-control input-sm" name="modo_traspaso" id="modo_traspaso">';
+foreach (modosDeTraspaso() as $modo => $nombre) {
+    $html .= '          <option value="' . $modo . '"' . ($modo === modoDeTraspaso($xml) ? ' selected' : '') . '>' . $nombre . '</option>';
+}
+$html .= '        </select>';
+$html .= '      </div>';
+$html .= '    </div>';
+
 $html .= '  </div>'; // Cierre Panel Body
 $html .= '</div>'; // Cierre Panel
 

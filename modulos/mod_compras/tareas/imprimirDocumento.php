@@ -176,7 +176,7 @@ foreach ($productosDEF as $producto) {
         if (strlen($producto['ref_prov']) > 0) {
             $refPro = $producto['ref_prov'];
         }
-        $importe = round($producto['ncant'] * $producto['costeSiva'], 8);
+        $importe = round($producto['nunidades'] * $producto['costeSiva'], 8);
         // La cantidad, con dos decimales, y el tercero cuando lo hay
         $cantidad = number_format($producto['ncant'], 3);
         if (substr($cantidad, -1) === '0') {

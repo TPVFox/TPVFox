@@ -201,7 +201,7 @@ class AlbaranesCompras extends ClaseCompras
                 foreach ($lineasAlbaran as $linea) {
                     $idArticulo = $linea['idArticulo'];
                     $idTienda = $albaran['idTienda'];
-                    $cantidad = $linea['ncant'];
+                    $cantidad = $linea['nunidades'];
                     $stock->actualizarStock($idArticulo, $idTienda, $cantidad, K_STOCKARTICULO_RESTA);
                 }
             }

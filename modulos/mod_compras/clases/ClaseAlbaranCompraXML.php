@@ -158,6 +158,7 @@ class ClaseAlbaranCompraXML
         $albaran['formaPago'] = ''; 
         // Líneas
         $productos = [];
+        $estimados = array();
         foreach ($xml->Lineas->Linea as $linea) {
             $producto = [];
             $producto['id'] = (int) $linea->attributes()->idInterno;
@@ -179,6 +180,12 @@ class ClaseAlbaranCompraXML
                 $producto['cref'] = '';
             }
             $producto['estado'] = 'Activo';
+            if ($producto['nunidades'] == 0 && $producto['ncant'] != 0) {
+                // Un estimado del cierre: empieza el año con la cantidad, y el importe del fichero no lo lleva
+                $producto['nunidades'] = $producto['ncant'];
+                $tipo = (int) $producto['iva'];
+                $estimados[$tipo] = (isset($estimados[$tipo]) ? $estimados[$tipo] : 0) + $producto['ncant'] * $producto['ultimoCoste'];
+            }
             $productos[] = $producto;
             $albaran['total_siniva'] += $producto['ncant'] * $producto['ultimoCoste'];
             $albaran['total'] += $producto['ncant'] * $producto['ultimoCoste'] * (1 + $producto['iva'] / 100);
@@ -197,6 +204,18 @@ class ClaseAlbaranCompraXML
         }
         $albaran['DatosTotales']['subivas'] = abs((float) $xml->Totales->TotalIVA);
         $albaran['DatosTotales']['total'] = abs((float) $xml->Totales->TotalDocumento);
+        foreach ($estimados as $tipo => $base) {
+            if (!isset($albaran['DatosTotales']['desglose'][$tipo])) {
+                $albaran['DatosTotales']['desglose'][$tipo] = array('base' => 0, 'iva' => 0, 'BaseYiva' => 0);
+            }
+            $base = round($base, 2);
+            $cuota = round($base * $tipo / 100, 2);
+            $albaran['DatosTotales']['desglose'][$tipo]['base'] += $base;
+            $albaran['DatosTotales']['desglose'][$tipo]['iva'] += $cuota;
+            $albaran['DatosTotales']['desglose'][$tipo]['BaseYiva'] += $base + $cuota;
+            $albaran['DatosTotales']['subivas'] += $cuota;
+            $albaran['DatosTotales']['total'] += $base + $cuota;
+        }
         return $albaran;
     }
 }
