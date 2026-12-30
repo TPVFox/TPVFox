@@ -287,43 +287,45 @@ function htmlEscandalloReceta($lineas, $ajustePeso, $sePuedeProbar = false, $pru
     //      (string) el html.
     $CAplicacion = new RelacionesAplicacion();
     $calculado = $CAplicacion->escandalloDeLaReceta($lineas, $ajustePeso, $prueba);
+    $conCasillas = $sePuedeProbar && isset($calculado['reales']);
     $boton = '';
-    if ($sePuedeProbar && isset($calculado['reales'])) {
-        if ($prueba !== null) {
-            return htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion);
-        }
+    if ($conCasillas) {
         $boton = '<button type="button" class="btn btn-default btn-sm" onclick="probarPrecios()">Probar otros precios</button>';
     }
-    if (isset($calculado['error'])) {
-        return '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>' . $boton;
-    }
-    $entrada = $calculado['datos']['entrada'];
-    $html = '<p class="help-block">Con los precios de hoy: ' . htmlspecialchars($entrada['articulo']) . ', a '
-        . number_format($entrada['costeUnidad'], 2, ',', '') . ' €/' . htmlspecialchars($entrada['unidad']) . '; cada pieza, a la media de sus proveedores.</p>';
-    foreach ($calculado['avisos'] as $aviso) {
-        $html .= '<p class="text-info">' . htmlspecialchars($aviso['mensaje']) . '</p>';
-    }
-    $html .= '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>';
-    foreach ($calculado['datos']['piezas'] as $pieza) {
-        $unidad = ' €/' . htmlspecialchars($pieza['unidad']);
-        $precio = '—';
-        $margen = '—';
-        $rojo = '';
-        // Sin precio mayor que 0 no hay margen que dar, como al aplicar la relación.
-        if ($pieza['origenPrecio'] !== 'sinUso') {
-            $precio = number_format($pieza['precio'], 2, ',', '') . $unidad;
+    if ($conCasillas && $prueba !== null) {
+        $html = htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion);
+    } elseif (isset($calculado['error'])) {
+        $html = '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>' . $boton;
+    } else {
+        $entrada = $calculado['datos']['entrada'];
+        $html = '<p class="help-block">Con los precios de hoy: ' . htmlspecialchars($entrada['articulo']) . ', a '
+            . number_format($entrada['costeUnidad'], 2, ',', '') . ' €/' . htmlspecialchars($entrada['unidad']) . '; cada pieza, a la media de sus proveedores.</p>';
+        foreach ($calculado['avisos'] as $aviso) {
+            $html .= '<p class="text-info">' . htmlspecialchars($aviso['mensaje']) . '</p>';
         }
-        if ($pieza['precio'] > 0) {
-            $margen = number_format($pieza['precio'] - $pieza['costeUnidad'], 2, ',', '');
-            if ($pieza['costeUnidad'] > $pieza['precio']) {
-                $rojo = ' class="text-danger"';
+        $html .= '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>';
+        foreach ($calculado['datos']['piezas'] as $pieza) {
+            $unidad = ' €/' . htmlspecialchars($pieza['unidad']);
+            $precio = '—';
+            $margen = '—';
+            $rojo = '';
+            // Sin precio mayor que 0 no hay margen que dar, como al aplicar la relación.
+            if ($pieza['origenPrecio'] !== 'sinUso') {
+                $precio = number_format($pieza['precio'], 2, ',', '') . $unidad;
             }
+            if ($pieza['precio'] > 0) {
+                $margen = number_format($pieza['precio'] - $pieza['costeUnidad'], 2, ',', '');
+                if ($pieza['costeUnidad'] > $pieza['precio']) {
+                    $rojo = ' class="text-danger"';
+                }
+            }
+            $html .= '<tr class="pieza"><td>' . htmlspecialchars($pieza['articulo']) . '</td><td>' . $precio . '</td><td>'
+                . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
         }
-        $html .= '<tr class="pieza"><td>' . htmlspecialchars($pieza['articulo']) . '</td><td>' . $precio . '</td><td>'
-            . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
+        $html .= '</tbody></table>' . $boton;
     }
 
-    return $html . '</tbody></table>' . $boton;
+    return $html;
 }
 
 function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
@@ -348,7 +350,12 @@ function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
         $entra = $linea['sentido'] === 'entrada';
         $real = $entra ? $calculado['reales']['coste'] : $calculado['reales']['precios'][$id];
         $valor = $real === null ? '' : number_format($real, 2, ',', '');
-        $escrito = $entra ? $prueba['coste'] : (isset($prueba['precios'][$id]) ? $prueba['precios'][$id] : '');
+        $escrito = '';
+        if ($entra) {
+            $escrito = $prueba['coste'];
+        } elseif (isset($prueba['precios'][$id])) {
+            $escrito = $prueba['precios'][$id];
+        }
         if (trim((string) $escrito) !== '') {
             $valor = $escrito;
         }

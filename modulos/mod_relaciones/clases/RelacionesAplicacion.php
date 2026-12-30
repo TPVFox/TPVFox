@@ -158,48 +158,55 @@ class RelacionesAplicacion extends RelacionesModelo
                 $respuesta['datos']['mermaAnterior'] = $lectura['datos']['mermaAnterior'];
                 $respuesta['datos']['enTemporales'] = $lectura['datos']['enTemporales'];
                 $respuesta['datos']['disponible'] = $lectura['datos']['disponible'];
+                $leidos = array('datos' => null);
                 if ($pideValidar) {
                     $leidos = $this->despiecesDelPeriodo((int) $peticion['idProveedor'], $entrada['idArticulo'], $version['numRelacion'], $periodo, $traspaso);
-                    if (isset($leidos['error'])) {
-                        $respuesta['avisos'][] = $leidos['error'];
-                        return $respuesta;
-                    }
-                    // También al preparar cada entrada: el mismo coste que se enseñó al calcular.
-                    $costesDeLoGuardado = $this->costesDeLasPiezas($leidos['datos']['despieces']);
                 }
-                if ($validar) {
-                    $guardados = $leidos['datos'];
-                    $agotado = $leidos['datos']['delProducto'] && $lectura['datos']['disponible'] <= self::RESTO_DE_REDONDEO;
-                    $restoAMano = $leidos['datos']['aMano'] && !$agotado;
-                    $deLoDespiezado = $this->avisosDeLoDespiezado($guardados, $entrada, $lectura['datos']['disponible'], $periodo, $traspaso, $consultaDeExistencias);
-                    $hayQueRevisar = $deLoDespiezado['deMas'];
-                    foreach ($deLoDespiezado['avisos'] as $avisoDeLoGuardado) {
-                        $respuesta['avisos'][] = $avisoDeLoGuardado;
-                    }
-                }
-                if ($agotado) {
-                    $disponible = 0.0;
-                    if (count($hermanas) === 0) {
-                        // Las recetas con que se hizo lo guardado, sin tener que añadirlas.
-                        $peticion['hermanas'] = $this->recetasDeLosDespieces($guardados['despieces'], $version['numRelacion'], $fechaDeLaVersion);
-                        $leidas = $this->hermanasDeLaPeticion($peticion, $version, $entrada, $fechaDeLaVersion);
-                        if (!isset($leidas['error'])) {
-                            $hermanas = $leidas['datos'];
-                            $leidas = $this->colocarRecetas($version, $entrada, $hermanas);
-                        }
-                        if (isset($leidas['error'])) {
-                            $respuesta['avisos'][] = $leidas['error'];
-                            $disponible = null;
-                        } else {
-                            $arbol = $leidas['datos'];
-                        }
-                    }
-                } elseif ($lectura['datos']['existencias'] <= 0) {
-                    $respuesta['avisos'][] = $this->montarAdvertencia('warning', 'No hay nada que despiezar de «' . $entrada['articulo'] . '» del '
-                        . $this->fechaLegible($periodo['desde']) . ' al ' . $this->fechaLegible($periodo['hasta'])
-                        . ': no entró nada o se vendió todo entero. Elige otro periodo.');
+                if (isset($leidos['error'])) {
+                    $respuesta['avisos'][] = $leidos['error'];
+                    $validar = false;
                 } else {
-                    $disponible = $lectura['datos']['disponible'];
+                    if ($pideValidar) {
+                        // También al preparar cada entrada: el mismo coste que se enseñó al calcular.
+                        $costesDeLoGuardado = $this->costesDeLasPiezas($leidos['datos']['despieces']);
+                    }
+                    if ($validar) {
+                        $guardados = $leidos['datos'];
+                        $agotado = $leidos['datos']['delProducto'] && $lectura['datos']['disponible'] <= self::RESTO_DE_REDONDEO;
+                        $restoAMano = $leidos['datos']['aMano'] && !$agotado;
+                        $deLoDespiezado = $this->avisosDeLoDespiezado($guardados, $entrada, $lectura['datos']['disponible'], $periodo, $traspaso, $consultaDeExistencias);
+                        $hayQueRevisar = $deLoDespiezado['deMas'];
+                        foreach ($deLoDespiezado['avisos'] as $avisoDeLoGuardado) {
+                            $respuesta['avisos'][] = $avisoDeLoGuardado;
+                        }
+                    }
+                    if ($agotado) {
+                        $disponible = 0.0;
+                        if (count($hermanas) === 0) {
+                            // Las recetas con que se hizo lo guardado, sin tener que añadirlas.
+                            $leidas = $this->recetasDeLosDespieces($guardados['despieces'], $version['numRelacion'], $fechaDeLaVersion);
+                            if (!isset($leidas['error'])) {
+                                $peticion['hermanas'] = $leidas['datos'];
+                                $leidas = $this->hermanasDeLaPeticion($peticion, $version, $entrada, $fechaDeLaVersion);
+                            }
+                            if (!isset($leidas['error'])) {
+                                $hermanas = $leidas['datos'];
+                                $leidas = $this->colocarRecetas($version, $entrada, $hermanas);
+                            }
+                            if (isset($leidas['error'])) {
+                                $respuesta['avisos'][] = $leidas['error'];
+                                $disponible = null;
+                            } else {
+                                $arbol = $leidas['datos'];
+                            }
+                        }
+                    } elseif ($lectura['datos']['existencias'] <= 0) {
+                        $respuesta['avisos'][] = $this->montarAdvertencia('warning', 'No hay nada que despiezar de «' . $entrada['articulo'] . '» del '
+                            . $this->fechaLegible($periodo['desde']) . ' al ' . $this->fechaLegible($periodo['hasta'])
+                            . ': no entró nada o se vendió todo entero. Elige otro periodo.');
+                    } else {
+                        $disponible = $lectura['datos']['disponible'];
+                    }
                 }
             }
         }
@@ -485,11 +492,25 @@ class RelacionesAplicacion extends RelacionesModelo
             . ' AND DATE(c.Fecha) BETWEEN ? AND ? AND NOT (c.idProveedor = ? AND DATE(c.Fecha) IN (?, ?))'
             . ' ORDER BY c.Fecha, c.id, l.nfila';
         $lineas = $this->consultaPreparada($sql, array($idProveedor, $periodo['desde'], $periodo['hasta'], $traspaso, $periodo['desde'], $periodo['hasta']));
-        if (isset($lineas['error'])) {
-            return $lineas;
+        $respuesta = $lineas;
+        if (!isset($lineas['error'])) {
+            $respuesta = $this->despiecesDeLasLineas($lineas['datos']);
         }
+        if (!isset($respuesta['error'])) {
+            $respuesta = $this->conSuReceta($this->losQueParten($respuesta['datos'], $idProducto), $numRelacion);
+        }
+
+        return $respuesta;
+    }
+
+    private function despiecesDeLasLineas($lineas)
+    {
+        // @ Objetivo
+        // Agrupar las líneas de los albaranes en despieces, por su albarán y su etiqueta « · REL ».
+        // @ Devolvemos
+        //      ['datos'] con candidatos, los despieces, y mezclados, los grupos con varios a mano; o ['error'].
         $grupos = array();
-        foreach ($lineas['datos'] as $linea) {
+        foreach ($lineas as $linea) {
             $etiqueta = '';
             if (preg_match('/ · REL \d+ v\d+\.\d+( · ENT \d+)?$/u', (string) $linea['cdetalle'], $partes)) {
                 $etiqueta = $partes[0];
@@ -500,6 +521,7 @@ class RelacionesAplicacion extends RelacionesModelo
 
         $candidatos = array();
         $mezclados = array();
+        $error = null;
         foreach ($grupos as $grupo) {
             // Sin nada despiezado o sin piezas no es un despiece.
             if (!isset($grupo['salen']) || !isset($grupo['piezas'])) {
@@ -519,7 +541,8 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $lectura = $this->lecturaDeLaLinea($despiece['idEntrada'], (string) $primera['cdetalle']);
             if (isset($lectura['error'])) {
-                return $lectura;
+                $error = $lectura;
+                break;
             }
             $despiece['cantidad'] = round($despiece['despiezado'] / $lectura['datos']['rendimiento'], 3);
             if (preg_match('/REL (\d+) v\S+( · ENT (\d+))?$/u', $grupo['etiqueta'], $partes)) {
@@ -530,14 +553,28 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $candidatos[] = $despiece;
         }
+        $respuesta = array('datos' => array('candidatos' => $candidatos, 'mezclados' => $mezclados));
+        if ($error !== null) {
+            $respuesta = $error;
+        }
 
-        // Del producto de partida hacia abajo: los que parten de él o de lo que sale de otro que cuenta.
+        return $respuesta;
+    }
+
+    private function losQueParten($leidos, $idProducto)
+    {
+        // @ Objetivo
+        // De los despieces leídos, los que parten de un producto o de lo que sale de otro que cuenta.
+        // @ Parametros
+        //      $leidos -> los datos de despiecesDeLasLineas().
+        // @ Devolvemos
+        //      (array) despieces, sinRepartir, delProducto y aMano, como en despiecesDelPeriodo().
         $productos = array((int) $idProducto => true);
         $cuentan = array();
         $hayCambio = true;
         while ($hayCambio) {
             $hayCambio = false;
-            foreach ($candidatos as $posicion => $despiece) {
+            foreach ($leidos['candidatos'] as $posicion => $despiece) {
                 if (!isset($cuentan[$posicion]) && isset($productos[$despiece['idEntrada']])) {
                     $cuentan[$posicion] = true;
                     $hayCambio = true;
@@ -548,7 +585,7 @@ class RelacionesAplicacion extends RelacionesModelo
             }
         }
         $respuesta = array('despieces' => array(), 'sinRepartir' => array(), 'delProducto' => false, 'aMano' => false);
-        foreach ($candidatos as $posicion => $despiece) {
+        foreach ($leidos['candidatos'] as $posicion => $despiece) {
             if (isset($cuentan[$posicion])) {
                 $respuesta['despieces'][] = $despiece;
                 if ($despiece['idEntrada'] === (int) $idProducto) {
@@ -557,7 +594,7 @@ class RelacionesAplicacion extends RelacionesModelo
                 }
             }
         }
-        foreach ($mezclados as $grupo) {
+        foreach ($leidos['mezclados'] as $grupo) {
             foreach ($grupo['salen'] as $linea) {
                 if (isset($productos[(int) $linea['idArticulo']])) {
                     $respuesta['sinRepartir'][(int) $linea['Numalbpro']] = (int) $linea['Numalbpro'];
@@ -570,7 +607,7 @@ class RelacionesAplicacion extends RelacionesModelo
         }
         $respuesta['sinRepartir'] = array_values($respuesta['sinRepartir']);
 
-        return $this->conSuReceta($respuesta, $numRelacion);
+        return $respuesta;
     }
 
     private function costesDeLasPiezas($despieces)
@@ -609,27 +646,28 @@ class RelacionesAplicacion extends RelacionesModelo
         // añadir, que parte de su producto y da todas sus piezas. Con varias, o con ninguna, va sin receta.
         // @ Devolvemos
         //      ['datos'] con lo que llega y la receta de cada uno; o ['error'].
-        if (!in_array(true, array_column($guardados['despieces'], 'aMano'), true)) {
-            return array('datos' => $guardados);
-        }
-        $validas = $this->hermanas($numRelacion);
-        if (isset($validas['error'])) {
-            return $validas;
-        }
-        foreach ($guardados['despieces'] as $posicion => $despiece) {
-            $explican = array();
-            foreach (array_merge(array($validas['elegida']), $validas['datos']) as $receta) {
-                if ($despiece['aMano'] && $receta['idEntrada'] === $despiece['idEntrada']
-                    && count(array_diff(array_column($despiece['piezas'], 'idArticulo'), $receta['salidas'])) === 0) {
-                    $explican[] = $receta['numRelacion'];
+        $respuesta = array('datos' => $guardados);
+        if (in_array(true, array_column($guardados['despieces'], 'aMano'), true)) {
+            $validas = $this->hermanas($numRelacion);
+            if (isset($validas['error'])) {
+                $respuesta = $validas;
+            } else {
+                foreach ($guardados['despieces'] as $posicion => $despiece) {
+                    $explican = array();
+                    foreach (array_merge(array($validas['elegida']), $validas['datos']) as $receta) {
+                        if ($despiece['aMano'] && $receta['idEntrada'] === $despiece['idEntrada']
+                            && count(array_diff(array_column($despiece['piezas'], 'idArticulo'), $receta['salidas'])) === 0) {
+                            $explican[] = $receta['numRelacion'];
+                        }
+                    }
+                    if (count($explican) === 1) {
+                        $respuesta['datos']['despieces'][$posicion]['numRelacion'] = $explican[0];
+                    }
                 }
-            }
-            if (count($explican) === 1) {
-                $guardados['despieces'][$posicion]['numRelacion'] = $explican[0];
             }
         }
 
-        return array('datos' => $guardados);
+        return $respuesta;
     }
 
     private function recetasDeLosDespieces($despieces, $numRelacion, $fecha)
@@ -638,24 +676,26 @@ class RelacionesAplicacion extends RelacionesModelo
         // Las recetas con que se hicieron unos despieces, sin la elegida, como las manda la pantalla y para
         // que cubran lo vendido. Una que ya no se puede aplicar no se añade.
         // @ Devolvemos
-        //      (array) la lista de recetas añadidas de la petición.
-        $lista = array();
+        //      ['datos'] con la lista de recetas añadidas de la petición; o ['error'].
         $validas = $this->hermanas($numRelacion);
         if (isset($validas['error'])) {
-            return $lista;
-        }
-        $sePuedenAnadir = array_column($validas['datos'], 'numRelacion');
-        foreach ($despieces as $despiece) {
-            $numero = $despiece['numRelacion'];
-            if ($numero !== null && !isset($lista[$numero]) && in_array($numero, $sePuedenAnadir, true)) {
-                $suVersion = $this->versionAplicable($numero, $fecha);
-                if (!isset($suVersion['error'])) {
-                    $lista[$numero] = array('numRelacion' => $numero, 'toma' => 'vendido', 'cantidad' => '');
+            $respuesta = $validas;
+        } else {
+            $lista = array();
+            $sePuedenAnadir = array_column($validas['datos'], 'numRelacion');
+            foreach ($despieces as $despiece) {
+                $numero = $despiece['numRelacion'];
+                if ($numero !== null && !isset($lista[$numero]) && in_array($numero, $sePuedenAnadir, true)) {
+                    $suVersion = $this->versionAplicable($numero, $fecha);
+                    if (!isset($suVersion['error'])) {
+                        $lista[$numero] = array('numRelacion' => $numero, 'toma' => 'vendido', 'cantidad' => '');
+                    }
                 }
             }
+            $respuesta = array('datos' => array_values($lista));
         }
 
-        return array_values($lista);
+        return $respuesta;
     }
 
     private function avisosDeLoDespiezado($guardados, $entrada, $disponible, $periodo, $traspaso, $consultaDeExistencias)
@@ -674,42 +714,43 @@ class RelacionesAplicacion extends RelacionesModelo
         }
         $entradas = $this->entradasDelPeriodo($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso);
         if (isset($entradas['error'])) {
-            return array('avisos' => array_merge($avisos, array($entradas['error'])), 'deMas' => false);
-        }
-        $trajo = array_column($entradas['datos'], 'trajo', 'numero');
-        $citadas = array();
-        $sinCita = $guardados['sinRepartir'];
-        foreach ($guardados['despieces'] as $despiece) {
-            if ($despiece['idEntrada'] === (int) $entrada['idArticulo']) {
-                if ($despiece['entradaCitada'] === null) {
-                    $sinCita[] = $despiece['numero'];
-                } else {
-                    $citadas[$despiece['entradaCitada']]['numeros'][] = $despiece['numero'];
-                    $citadas[$despiece['entradaCitada']]['cantidades'][] = $despiece['cantidad'];
+            $avisos[] = $entradas['error'];
+        } else {
+            $trajo = array_column($entradas['datos'], 'trajo', 'numero');
+            $citadas = array();
+            $sinCita = $guardados['sinRepartir'];
+            foreach ($guardados['despieces'] as $despiece) {
+                if ($despiece['idEntrada'] === (int) $entrada['idArticulo']) {
+                    if ($despiece['entradaCitada'] === null) {
+                        $sinCita[] = $despiece['numero'];
+                    } else {
+                        $citadas[$despiece['entradaCitada']]['numeros'][] = $despiece['numero'];
+                        $citadas[$despiece['entradaCitada']]['cantidades'][] = $despiece['cantidad'];
+                    }
                 }
             }
-        }
-        foreach ($citadas as $numero => $citada) {
-            $consumido = array_sum($citada['cantidades']);
-            $deLaEntrada = 0.0;
-            if (isset($trajo[$numero])) {
-                $deLaEntrada = $trajo[$numero];
+            foreach ($citadas as $numero => $citada) {
+                $consumido = array_sum($citada['cantidades']);
+                $deLaEntrada = 0.0;
+                if (isset($trajo[$numero])) {
+                    $deLaEntrada = $trajo[$numero];
+                }
+                if ($consumido > $deLaEntrada + self::RESTO_DE_REDONDEO) {
+                    $hayDeMas = true;
+                    $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: el albarán ' . implode(', ', array_unique($citada['numeros'])) . ' sacó '
+                        . $this->numeroLegible($consumido) . ' ' . $entrada['unidad'] . ' de la entrada ' . $numero . ', que trae ' . $this->numeroLegible($deLaEntrada)
+                        . '. Revísalos en compras.');
+                }
             }
-            if ($consumido > $deLaEntrada + self::RESTO_DE_REDONDEO) {
-                $hayDeMas = true;
-                $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: el albarán ' . implode(', ', array_unique($citada['numeros'])) . ' sacó '
-                    . $this->numeroLegible($consumido) . ' ' . $entrada['unidad'] . ' de la entrada ' . $numero . ', que trae ' . $this->numeroLegible($deLaEntrada)
-                    . '. Revísalos en compras.');
-            }
-        }
-        if (count($sinCita) > 0 && $disponible < -self::RESTO_DE_REDONDEO) {
-            $movimientos = $this->movimientosDeLaPieza($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
-            $deMas = -$disponible - max(0.0, $movimientos['saldoInicial']);
-            if ($deMas > self::RESTO_DE_REDONDEO) {
-                $hayDeMas = true;
-                $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: ' . $this->numeroLegible($deMas) . ' ' . $entrada['unidad'] . ' de «' . $entrada['articulo']
-                    . '» que no entraron. Revisa en compras los despieces ' . implode(', ', array_unique($sinCita)) . ' y las entradas '
-                    . implode(', ', array_diff(array_keys($trajo), array_keys($citadas))) . '.');
+            if (count($sinCita) > 0 && $disponible < -self::RESTO_DE_REDONDEO) {
+                $movimientos = $this->movimientosDeLaPieza($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
+                $deMas = -$disponible - max(0.0, $movimientos['saldoInicial']);
+                if ($deMas > self::RESTO_DE_REDONDEO) {
+                    $hayDeMas = true;
+                    $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: ' . $this->numeroLegible($deMas) . ' ' . $entrada['unidad'] . ' de «' . $entrada['articulo']
+                        . '» que no entraron. Revisa en compras los despieces ' . implode(', ', array_unique($sinCita)) . ' y las entradas '
+                        . implode(', ', array_diff(array_keys($trajo), array_keys($citadas))) . '.');
+                }
             }
         }
 
@@ -737,49 +778,51 @@ class RelacionesAplicacion extends RelacionesModelo
                 }
             }
         }
-        if (count($deLasCitadas) === 0) {
-            return array('datos' => array());
+        $entradas = array('datos' => array());
+        $citadas = array('datos' => array());
+        if (count($deLasCitadas) > 0) {
+            $entradas = $this->entradasDelPeriodo($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso);
+            // También las que cita un temporal, que aún no es un despiece guardado.
+            $citadas = $this->entradasCitadas($entrada['idArticulo'], $periodo['desde'], $periodo['hasta']);
         }
-        $entradas = $this->entradasDelPeriodo($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso);
         if (isset($entradas['error'])) {
-            return $entradas;
-        }
-        // También las que cita un temporal, que aún no es un despiece guardado.
-        $citadas = $this->entradasCitadas($entrada['idArticulo'], $periodo['desde'], $periodo['hasta']);
-        if (isset($citadas['error'])) {
-            return $citadas;
-        }
-        $lasQueEstan = array_column($entradas['datos'], 'numero');
-        foreach ($deLasCitadas as $numero => $despieces) {
-            if (!in_array($numero, $lasQueEstan, true)) {
-                $entradas['datos'][] = array('numero' => $numero, 'fecha' => $despieces[0]['fecha'], 'trajo' => 0.0);
-            }
-        }
-        $filas = array();
-        foreach ($entradas['datos'] as $una) {
-            $despieces = array();
-            if (isset($deLasCitadas[$una['numero']])) {
-                $despieces = $deLasCitadas[$una['numero']];
-            }
-            $despiezado = round(array_sum(array_column($despieces, 'cantidad')), 3);
-            $estado = 'Sin despiezar';
-            if (count($despieces) > 0) {
-                $estado = 'Despiezada';
-                if (!in_array($una['numero'], $lasQueEstan, true)) {
-                    $estado = 'Ya no está';
-                } elseif ($despiezado > $una['trajo'] + self::RESTO_DE_REDONDEO) {
-                    $estado = 'De más';
+            $respuesta = $entradas;
+        } elseif (isset($citadas['error'])) {
+            $respuesta = $citadas;
+        } else {
+            $lasQueEstan = array_column($entradas['datos'], 'numero');
+            foreach ($deLasCitadas as $numero => $despieces) {
+                if (!in_array($numero, $lasQueEstan, true)) {
+                    $entradas['datos'][] = array('numero' => $numero, 'fecha' => $despieces[0]['fecha'], 'trajo' => 0.0);
                 }
-            } elseif (isset($citadas['datos'][$una['numero']])) {
-                $estado = 'Preparada';
-            } elseif ($hayDelMes) {
-                $estado = 'En un despiece del mes';
             }
-            $filas[] = array('numero' => $una['numero'], 'fecha' => $una['fecha'], 'unidad' => $entrada['unidad'], 'trajo' => $una['trajo'],
-                'despiezado' => $despiezado, 'despieces' => array_values(array_unique(array_column($despieces, 'numero'))), 'estado' => $estado);
+            $filas = array();
+            foreach ($entradas['datos'] as $una) {
+                $despieces = array();
+                if (isset($deLasCitadas[$una['numero']])) {
+                    $despieces = $deLasCitadas[$una['numero']];
+                }
+                $despiezado = round(array_sum(array_column($despieces, 'cantidad')), 3);
+                $estado = 'Sin despiezar';
+                if (count($despieces) > 0) {
+                    $estado = 'Despiezada';
+                    if (!in_array($una['numero'], $lasQueEstan, true)) {
+                        $estado = 'Ya no está';
+                    } elseif ($despiezado > $una['trajo'] + self::RESTO_DE_REDONDEO) {
+                        $estado = 'De más';
+                    }
+                } elseif (isset($citadas['datos'][$una['numero']])) {
+                    $estado = 'Preparada';
+                } elseif ($hayDelMes) {
+                    $estado = 'En un despiece del mes';
+                }
+                $filas[] = array('numero' => $una['numero'], 'fecha' => $una['fecha'], 'unidad' => $entrada['unidad'], 'trajo' => $una['trajo'],
+                    'despiezado' => $despiezado, 'despieces' => array_values(array_unique(array_column($despieces, 'numero'))), 'estado' => $estado);
+            }
+            $respuesta = array('datos' => $filas);
         }
 
-        return array('datos' => $filas);
+        return $respuesta;
     }
 
     private function avisoDeLasEntradasSinDespiezar($filas, $disponible)
@@ -794,11 +837,12 @@ class RelacionesAplicacion extends RelacionesModelo
                 $pendientes[] = $fila['numero'] . ' del ' . $this->fechaLegible($fila['fecha']) . ' (' . $this->numeroLegible($fila['trajo']) . ' ' . $fila['unidad'] . ')';
             }
         }
-        if (count($pendientes) === 0 || $disponible <= self::RESTO_DE_REDONDEO) {
-            return null;
+        $respuesta = null;
+        if (count($pendientes) > 0 && $disponible > self::RESTO_DE_REDONDEO) {
+            $respuesta = $this->montarAdvertencia('warning', 'Hay entradas sin despiezar: ' . implode(', ', $pendientes) . '.');
         }
 
-        return $this->montarAdvertencia('warning', 'Hay entradas sin despiezar: ' . implode(', ', $pendientes) . '.');
+        return $respuesta;
     }
 
     private function avisoDeLoQueEstaSinGuardar($idProveedor, $idArticulos, $periodo)
@@ -810,27 +854,29 @@ class RelacionesAplicacion extends RelacionesModelo
         //      la advertencia; o null si no hay ninguno.
         $temporales = $this->consultaPreparada('SELECT id, DATE(Fecha) AS fecha, Productos FROM albproltemporales WHERE idProveedor = ? AND DATE(Fecha) BETWEEN ? AND ? ORDER BY id',
             array($idProveedor, $periodo['desde'], $periodo['hasta']));
+        $respuesta = null;
         if (isset($temporales['error'])) {
-            return $temporales['error'];
-        }
-        $abiertos = array();
-        foreach ($temporales['datos'] as $temporal) {
-            $productos = json_decode((string) $temporal['Productos'], true);
-            if (is_array($productos)) {
-                foreach ($productos as $producto) {
-                    if (isset($producto['idArticulo']) && in_array((int) $producto['idArticulo'], $idArticulos, true)
-                        && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo')) {
-                        $abiertos[$temporal['id']] = 'temporal ' . $temporal['id'] . ', del ' . $this->fechaLegible($temporal['fecha']);
+            $respuesta = $temporales['error'];
+        } else {
+            $abiertos = array();
+            foreach ($temporales['datos'] as $temporal) {
+                $productos = json_decode((string) $temporal['Productos'], true);
+                if (is_array($productos)) {
+                    foreach ($productos as $producto) {
+                        if (isset($producto['idArticulo']) && in_array((int) $producto['idArticulo'], $idArticulos, true)
+                            && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo')) {
+                            $abiertos[$temporal['id']] = 'temporal ' . $temporal['id'] . ', del ' . $this->fechaLegible($temporal['fecha']);
+                        }
                     }
                 }
             }
-        }
-        if (count($abiertos) === 0) {
-            return null;
+            if (count($abiertos) > 0) {
+                $respuesta = $this->montarAdvertencia('warning', 'Hay un despiece de este periodo sin guardar (' . implode('; ', $abiertos)
+                    . '): guárdalo o elimínalo en compras y vuelve a calcular.');
+            }
         }
 
-        return $this->montarAdvertencia('warning', 'Hay un despiece de este periodo sin guardar (' . implode('; ', $abiertos)
-            . '): guárdalo o elimínalo en compras y vuelve a calcular.');
+        return $respuesta;
     }
 
     private function validacion($recetas, $version, $guardados, $periodo, $traspaso, $consultaDeExistencias)
@@ -1989,44 +2035,63 @@ class RelacionesAplicacion extends RelacionesModelo
             }
         }
         if ($entrada === null || count($salidas) === 0 || !$completas) {
-            return array('error' => $this->montarAdvertencia('info', 'El coste de cada pieza sale con un producto que entra, las piezas que salen y todas sus cantidades.'));
+            $respuesta = array('error' => $this->montarAdvertencia('info', 'El coste de cada pieza sale con un producto que entra, las piezas que salen y todas sus cantidades.'));
+        } else {
+            $respuesta = $this->preciosDeMercado($salidas);
+            if (!isset($respuesta['error'])) {
+                $respuesta = $this->escandalloConEsosPrecios($lineas, $entrada, $respuesta['datos'], $ajustePeso, $prueba);
+            }
         }
+
+        return $respuesta;
+    }
+
+    private function escandalloConEsosPrecios($lineas, $entrada, $precios, $ajustePeso, $prueba)
+    {
+        // @ Objetivo
+        // El escandallo de una relación completa, con los precios de hoy o con los que se prueban.
+        // @ Parametros
+        //      $entrada -> la línea del producto que entra.
+        //      $precios -> los de hoy, de preciosDeMercado().
+        //      $lineas, $ajustePeso y $prueba -> como en escandalloDeLaReceta().
+        // @ Devolvemos
+        //      lo mismo que escandalloDeLaReceta(), siempre con ['reales'].
         $partida = $this->costeDePartida($entrada['idArticulo']);
-        $medias = $this->preciosDeMercado($salidas);
-        if (isset($medias['error'])) {
-            return $medias;
-        }
         $coste = isset($partida['error']) ? null : $partida['datos']['coste'];
-        $reales = array('coste' => $coste, 'precios' => $medias['datos']);
+        $reales = array('coste' => $coste, 'precios' => $precios);
         $escritos = array();
+        $aviso = null;
         if ($prueba !== null) {
             $escritos = $prueba['precios'];
             $costeEscrito = $this->precioEscrito($prueba['coste']);
             if (isset($costeEscrito['error']) || $costeEscrito['datos'] === 0.0) {
-                return array('error' => $this->montarAdvertencia('warning', 'El coste «' . $prueba['coste'] . '» no es un número mayor que 0: escríbelo con cifras, con coma decimal.'), 'reales' => $reales);
-            }
-            if ($costeEscrito['datos'] !== null) {
+                $aviso = $this->montarAdvertencia('warning', 'El coste «' . $prueba['coste'] . '» no es un número mayor que 0: escríbelo con cifras, con coma decimal.');
+            } elseif ($costeEscrito['datos'] !== null) {
                 $coste = $costeEscrito['datos'];
             }
         }
-        if ($coste === null) {
-            return array('error' => $partida['error'], 'reales' => $reales);
+        if ($aviso === null && $coste === null) {
+            $aviso = $partida['error'];
         }
-        if (trim((string) $ajustePeso) === '') {
-            $ajustePeso = 1;
-        }
-        $ajusteValor = is_numeric($ajustePeso) ? 2 - $ajustePeso : '';
-        // Mil veces la cantidad que entra: así el redondeo a gramos o a unidades enteras no mueve el coste.
-        $respuesta = $this->escandallo(array('lineas' => $lineas), 1000 * (float) $entrada['cantidad'], $coste, $escritos, $medias['datos'], $ajustePeso, $ajusteValor);
-        if (isset($respuesta['piezasSinPrecio'])) {
-            $faltan = array();
-            foreach ($respuesta['piezasSinPrecio'] as $pieza) {
-                if ($pieza['precio'] === null) {
-                    $faltan[] = '«' . $pieza['articulo'] . '»';
-                }
+        if ($aviso !== null) {
+            $respuesta = array('error' => $aviso);
+        } else {
+            if (trim((string) $ajustePeso) === '') {
+                $ajustePeso = 1;
             }
-            $respuesta = array('error' => $this->montarAdvertencia('warning', 'Falta el precio de mercado de ' . implode(', ', $faltan)
-                . ': ponle un proveedor con su coste en la ficha del producto.'));
+            $ajusteValor = is_numeric($ajustePeso) ? 2 - $ajustePeso : '';
+            // Mil veces la cantidad que entra: así el redondeo a gramos o a unidades enteras no mueve el coste.
+            $respuesta = $this->escandallo(array('lineas' => $lineas), 1000 * (float) $entrada['cantidad'], $coste, $escritos, $precios, $ajustePeso, $ajusteValor);
+            if (isset($respuesta['piezasSinPrecio'])) {
+                $faltan = array();
+                foreach ($respuesta['piezasSinPrecio'] as $pieza) {
+                    if ($pieza['precio'] === null) {
+                        $faltan[] = '«' . $pieza['articulo'] . '»';
+                    }
+                }
+                $respuesta = array('error' => $this->montarAdvertencia('warning', 'Falta el precio de mercado de ' . implode(', ', $faltan)
+                    . ': ponle un proveedor con su coste en la ficha del producto.'));
+            }
         }
         $respuesta['reales'] = $reales;
 
@@ -2575,11 +2640,13 @@ class RelacionesAplicacion extends RelacionesModelo
         $pedido = array();
         $avisos = array();
         $dudas = array();
+        $error = null;
         foreach ($deAbajoArriba as $posicion) {
             $receta = $hermanas[$posicion];
             $escrita = $this->cantidadEscrita($receta['escrita'], $receta['unidad']);
             if (isset($escrita['error'])) {
-                return $escrita;
+                $error = $escrita;
+                break;
             }
             $cantidad = $escrita['datos'];
             if ($cantidad === null && $receta['toma'] !== 'vendido') {
@@ -2597,12 +2664,14 @@ class RelacionesAplicacion extends RelacionesModelo
                     if ($linea['sentido'] === 'salida' && in_array($posicion, $cubre[$id], true)) {
                         $falta = $this->loQueFalta($id, isset($pedido[$id]) ? $pedido[$id] : 0.0, $periodo, $traspaso, $consultaDeExistencias);
                         if (isset($falta['error'])) {
-                            return $falta;
+                            $error = $falta;
+                            break 2;
                         }
                         if ($falta['datos'] > 0 && count($cubre[$id]) > 1) {
                             $usada = $this->laQueSeUsa($linea, $cubre[$id], $hermanas, $periodo['hasta'], $idProveedor);
                             if (isset($usada['error'])) {
-                                return $usada;
+                                $error = $usada;
+                                break 2;
                             }
                             $cubre[$id] = $usada['datos'];
                             if (isset($usada['duda'])) {
@@ -2625,11 +2694,14 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $pedido[$receta['idEntrada']] += $cantidad;
         }
-        if (count($dudas) > 0) {
-            return array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas) . ' Quita la que no uses o escribe la cantidad de una, y vuelve a calcular.'));
+        $respuesta = array('datos' => $hermanas, 'avisos' => $avisos);
+        if ($error !== null) {
+            $respuesta = $error;
+        } elseif (count($dudas) > 0) {
+            $respuesta = array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas) . ' Quita la que no uses o escribe la cantidad de una, y vuelve a calcular.'));
         }
 
-        return array('datos' => $hermanas, 'avisos' => $avisos);
+        return $respuesta;
     }
 
     private function laQueSeUsa($linea, $posiciones, $hermanas, $hasta, $idProveedor)
@@ -2655,33 +2727,34 @@ class RelacionesAplicacion extends RelacionesModelo
             $nombres[] = '«' . $hermanas[$posicion]['nombre'] . '»';
         }
         if (count($escritas) > 0) {
-            return array('datos' => $escritas);
-        }
-
-        $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.cdetalle FROM albprot c JOIN albprolinea l ON l.idalbpro = c.id'
-            . " WHERE c.idProveedor = ? AND DATE(c.Fecha) <= ? AND l.idArticulo = ? AND l.estadoLinea = 'Activo' ORDER BY c.Fecha DESC, c.id DESC";
-        $lineas = $this->consultaPreparada($sql, array($idProveedor, $hasta, $linea['idArticulo']));
-        if (isset($lineas['error'])) {
-            return $lineas;
-        }
-        $ultimo = null;
-        $usadas = array();
-        foreach ($lineas['datos'] as $fila) {
-            if (preg_match('/ · REL (\d+) v\d+\.\d+( · ENT \d+)?$/u', (string) $fila['cdetalle'], $partes) && isset($posicionDe[(int) $partes[1]])
-                && ($ultimo === null || $ultimo['id'] === $fila['id'])) {
-                $ultimo = $fila;
-                $usadas[(int) $partes[1]] = $posicionDe[(int) $partes[1]];
+            $respuesta = array('datos' => $escritas);
+        } else {
+            $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.cdetalle FROM albprot c JOIN albprolinea l ON l.idalbpro = c.id'
+                . " WHERE c.idProveedor = ? AND DATE(c.Fecha) <= ? AND l.idArticulo = ? AND l.estadoLinea = 'Activo' ORDER BY c.Fecha DESC, c.id DESC";
+            $respuesta = $this->consultaPreparada($sql, array($idProveedor, $hasta, $linea['idArticulo']));
+            if (!isset($respuesta['error'])) {
+                $ultimo = null;
+                $usadas = array();
+                foreach ($respuesta['datos'] as $fila) {
+                    if (preg_match('/ · REL (\d+) v\d+\.\d+( · ENT \d+)?$/u', (string) $fila['cdetalle'], $partes) && isset($posicionDe[(int) $partes[1]])
+                        && ($ultimo === null || $ultimo['id'] === $fila['id'])) {
+                        $ultimo = $fila;
+                        $usadas[(int) $partes[1]] = $posicionDe[(int) $partes[1]];
+                    }
+                }
+                if (count($usadas) === 1) {
+                    $usada = reset($usadas);
+                    $respuesta = array('datos' => array($usada), 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta «' . $hermanas[$usada]['nombre']
+                        . '», como en el albarán ' . $ultimo['Numalbpro'] . ' del ' . $this->fechaLegible($ultimo['fecha']) . '.'));
+                } else {
+                    $ultimaReceta = array_pop($nombres);
+                    $respuesta = array('datos' => array(), 'duda' => '«' . $linea['articulo'] . '» sale de ' . implode(', ', $nombres) . ' y ' . $ultimaReceta
+                        . ', y lo aplicado antes no dice cuál se usa.');
+                }
             }
         }
-        if (count($usadas) !== 1) {
-            $ultimaReceta = array_pop($nombres);
-            return array('datos' => array(), 'duda' => '«' . $linea['articulo'] . '» sale de ' . implode(', ', $nombres) . ' y ' . $ultimaReceta
-                . ', y lo aplicado antes no dice cuál se usa.');
-        }
-        $usada = reset($usadas);
 
-        return array('datos' => array($usada), 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta «' . $hermanas[$usada]['nombre']
-            . '», como en el albarán ' . $ultimo['Numalbpro'] . ' del ' . $this->fechaLegible($ultimo['fecha']) . '.'));
+        return $respuesta;
     }
 
     private function loQueFalta($idArticulo, $pedido, $periodo, $traspaso, $consultaDeExistencias)
@@ -2695,19 +2768,21 @@ class RelacionesAplicacion extends RelacionesModelo
         //      ['datos'] con la cantidad, que puede ser negativa si sobra; o ['error'].
         $movimientos = $this->movimientosDeLaPieza($idArticulo, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
         $falta = $movimientos['salidas'] - $movimientos['saldoInicial'] - $movimientos['entradas'] + $pedido;
+        $respuesta = array('datos' => round($falta, 3));
         if ($pedido > 0) {
             $lectura = $this->loDisponible($idArticulo, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
             if (isset($lectura['error'])) {
-                return $lectura;
+                $respuesta = $lectura;
+            } else {
+                $delPeriodo = 0.0;
+                if ($lectura['datos']['existencias'] > 0 && $lectura['datos']['disponible'] > 0) {
+                    $delPeriodo = $lectura['datos']['disponible'];
+                }
+                $respuesta['datos'] = round(max($falta, $pedido - $delPeriodo), 3);
             }
-            $delPeriodo = 0.0;
-            if ($lectura['datos']['existencias'] > 0 && $lectura['datos']['disponible'] > 0) {
-                $delPeriodo = $lectura['datos']['disponible'];
-            }
-            $falta = max($falta, $pedido - $delPeriodo);
         }
 
-        return array('datos' => round($falta, 3));
+        return $respuesta;
     }
 
     private function avisoDeLoPreparadoAntes($entrada, $desde)
@@ -2722,27 +2797,29 @@ class RelacionesAplicacion extends RelacionesModelo
             . ' JOIN proveedores p ON p.idProveedor = t.idProveedor'
             . " WHERE p.estado = 'Especial' AND DATE(t.Fecha) >= ? AND DATE(t.Fecha) < ? ORDER BY t.Fecha, t.id";
         $temporales = $this->consultaPreparada($sql, array(substr($desde, 0, 4) . '-01-01', $desde));
+        $respuesta = null;
         if (isset($temporales['error'])) {
-            return $temporales['error'];
-        }
-        $fechas = array();
-        foreach ($temporales['datos'] as $temporal) {
-            $productos = json_decode((string) $temporal['Productos'], true);
-            if (is_array($productos)) {
-                foreach ($productos as $producto) {
-                    if (isset($producto['idArticulo']) && (int) $producto['idArticulo'] === (int) $entrada['idArticulo']
-                        && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo')) {
-                        $fechas[$temporal['fecha']] = $this->fechaLegible($temporal['fecha']);
+            $respuesta = $temporales['error'];
+        } else {
+            $fechas = array();
+            foreach ($temporales['datos'] as $temporal) {
+                $productos = json_decode((string) $temporal['Productos'], true);
+                if (is_array($productos)) {
+                    foreach ($productos as $producto) {
+                        if (isset($producto['idArticulo']) && (int) $producto['idArticulo'] === (int) $entrada['idArticulo']
+                            && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo')) {
+                            $fechas[$temporal['fecha']] = $this->fechaLegible($temporal['fecha']);
+                        }
                     }
                 }
             }
-        }
-        if (count($fechas) === 0) {
-            return null;
+            if (count($fechas) > 0) {
+                $respuesta = $this->montarAdvertencia('warning', 'Hay despieces de «' . $entrada['articulo'] . '» sin guardar de antes del periodo ('
+                    . implode(', ', $fechas) . '): guárdalos primero en compras y vuelve a calcular.');
+            }
         }
 
-        return $this->montarAdvertencia('warning', 'Hay despieces de «' . $entrada['articulo'] . '» sin guardar de antes del periodo ('
-            . implode(', ', $fechas) . '): guárdalos primero en compras y vuelve a calcular.');
+        return $respuesta;
     }
 
     private function hermanasDeLaPeticion($peticion, $version, $entrada, $fechaDeLaVersion)
