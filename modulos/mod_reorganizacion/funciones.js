@@ -987,10 +987,12 @@ function validarDatosFormulario(datos, seccion) {
 // La vista de stock
 
 function modalVistaStock() {
+  // @ Objetivo: abrir la ventana para elegir los años de la vista de stock.
   abrirModalConTitulo("Actualizar vista de stock", $("#plantillaModalVistaStock").html());
 }
 
 function actualizarVistaStock() {
+  // @ Objetivo: pedir que se rehaga la vista de stock y poner en la ventana lo que responde el servidor.
   var parametros = {
     pulsado: "actualizarVistaStock",
     anterior: $("#vistaStockAnterior").val(),
