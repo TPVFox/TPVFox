@@ -16,6 +16,12 @@ function modalImportarAlbaranes()
 
 function modalCambioAno($avisoSinRespuesta = '')
 {
+    // @ Objetivo:
+    // La ventana de importar el cierre del año anterior y los cambios de uno ya importado.
+    // @ Parametros:
+    // $avisoSinRespuesta -> (html) El aviso para cuando el servidor no responde.
+    // @ Devolvemos:
+    // (html) El contenido de la ventana.
     $html = '<p>Con este metodo importaras un albaran de cierre del año anterior al actual y se creara un albaran de apertura nuevo en este año.</p>
 
             <form id="formImportarAlbaranCierreAno" name="formImportarAlbaranCierreAno" enctype="multipart/form-data">

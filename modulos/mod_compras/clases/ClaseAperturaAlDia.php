@@ -274,6 +274,7 @@ class ClaseAperturaAlDia extends TFModelo
 
     private function sinAplicar($cambio, $motivo)
     {
+        // @ Objetivo: un cambio que no se aplica, con su motivo.
         return array('idArticulo' => $cambio['idArticulo'], 'nombre' => $cambio['nombre'], 'albaran' => $cambio['albaran'], 'motivo' => $motivo);
     }
 
@@ -391,6 +392,7 @@ class ClaseAperturaAlDia extends TFModelo
 
     private function leerNombres($ids)
     {
+        // @ Objetivo: el nombre de unos productos, por su número.
         $filas = $this->consulta('SELECT idArticulo, articulo_name FROM articulos WHERE idArticulo IN (' . $this->numeros($ids) . ')');
         return array_column((array) $filas['datos'], 'articulo_name', 'idArticulo');
     }
