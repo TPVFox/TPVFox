@@ -16,8 +16,15 @@ try {
         $URLCom . '/modulos/mod_compras/albaran_compra_v1.xsd',
         $RutaServidor . $rutatmp . '/'
     );
+    try {
+        $xml = $io->cargar();
+    } catch (\Throwable $e) {
+        // El detalle lleva la ruta del esquema: queda en el registro de errores
+        error_log('Importar el cierre del año anterior: ' . $e->getMessage());
+        throw new Exception('Ese fichero no es de un cierre.');
+    }
     $albaranXML = new ClaseAlbaranCompraXML();
-    $albaran = $albaranXML->simpleXMLToArrayCambioAno($io->cargar());
+    $albaran = $albaranXML->simpleXMLToArrayCambioAno($xml);
     $albaran['idUsuario'] = $_SESSION['usuarioTpv']['id'];
     $albaran['idTienda'] = $_SESSION['tiendaTpv']['idTienda'];
 
