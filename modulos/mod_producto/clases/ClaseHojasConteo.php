@@ -3472,9 +3472,8 @@ class ClaseHojasConteo extends TFModelo
     private function movimientoDuranteElConteo($idArticulo, $idTienda, $inicio, $fin)
     {
         // @ Objetivo
-        // Saber si el producto tuvo un movimiento —un ticket, un albarán de venta o uno de compra— entre la hora de
-        // inicio y la de fin de la hoja: la diferencia del conteo lo contaría dos veces. Un albarán de compra cuenta
-        // también si se guardó en ese rato, aunque su fecha sea otra. Sin una de las dos horas no hay nada que comprobar.
+        // Saber si el producto se vendió en un ticket entre la hora de inicio y la de fin: la diferencia contaría esa venta
+        // dos veces. Los albaranes no se miran: su fecha no dice cuándo se movió el género. Sin una de las horas no se comprueba.
         // @ Parametros
         //      $idArticulo y $idTienda -> el producto y la tienda; $inicio y $fin -> las horas de la hoja.
         // @ Devolvemos
@@ -3482,15 +3481,9 @@ class ClaseHojasConteo extends TFModelo
         $respuesta = false;
         if (!empty($inicio) && !empty($fin)) {
             $filas = $this->consulta(
-                '(SELECT 1 FROM ticketst t JOIN ticketslinea l ON l.idticketst = t.id'
-                . " WHERE l.idArticulo = ? AND l.estadoLinea = 'Activo' AND t.idTienda = ? AND t.Fecha BETWEEN ? AND ?)"
-                . ' UNION ALL (SELECT 1 FROM albclit c JOIN albclilinea l ON l.idalbcli = c.id'
-                . ' WHERE l.idArticulo = ? AND c.idTienda = ? AND c.Fecha BETWEEN ? AND ?)'
-                . ' UNION ALL (SELECT 1 FROM albprot a JOIN albprolinea l ON l.idalbpro = a.id'
-                . ' WHERE l.idArticulo = ? AND a.idTienda = ? AND (a.Fecha BETWEEN ? AND ? OR a.fechaModificacion BETWEEN ? AND ?))'
-                . ' LIMIT 1',
-                array((int) $idArticulo, (int) $idTienda, $inicio, $fin, (int) $idArticulo, (int) $idTienda, $inicio, $fin,
-                    (int) $idArticulo, (int) $idTienda, $inicio, $fin, $inicio, $fin)
+                'SELECT 1 FROM ticketst t JOIN ticketslinea l ON l.idticketst = t.id'
+                . " WHERE l.idArticulo = ? AND l.estadoLinea = 'Activo' AND t.idTienda = ? AND t.Fecha BETWEEN ? AND ? LIMIT 1",
+                array((int) $idArticulo, (int) $idTienda, $inicio, $fin)
             );
             $respuesta = !empty($filas['datos']);
         }
