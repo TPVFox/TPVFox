@@ -19,6 +19,8 @@ class RelacionesAplicacion extends RelacionesModelo
     const DOCUMENTO_CLIENTE = 'cliente';
     // Lo que puede bailar una cantidad ya guardada por el redondeo a gramos de sus líneas.
     const RESTO_DE_REDONDEO = 0.01;
+    // Lo más que se mueve la primera de dos piezas para cuadrar el albarán, en diezmilésimas de euro por unidad.
+    const CAMBIO_MAXIMO = 60;
 
     public function calcular($peticion, $consultaDeExistencias)
     {
@@ -1846,12 +1848,12 @@ class RelacionesAplicacion extends RelacionesModelo
         return $respuesta;
     }
 
-    public function escandallo($version, $cantidad, $costeDePartida, $escritos, $medias, $ajustePeso, $ajusteValor)
+    public function escandallo($version, $cantidad, $costeDePartida, $escritos, $medias, $ajustePeso, $ajusteValor, $paraElAlbaran = true)
     {
         // @ Objetivo
         // La regla de la forma 1:N: cuánto sale de cada pieza y a qué coste. Se reparte el coste
-        // de lo despiezado mezclando el reparto por peso y el reparto por valor de mercado con
-        // el ajuste; la diferencia entre lo que entra y lo que sale queda como merma del
+        // de lo despiezado por valor de mercado, por precio y escasez, por kilos o entre dos de
+        // ellos, según el ajuste; la diferencia entre lo que entra y lo que sale queda como merma del
         // producto despiezado y no se carga a las piezas. No consulta la base.
         // @ Parametros
         //      $version -> la versión que regía, con sus líneas.
@@ -1859,8 +1861,10 @@ class RelacionesAplicacion extends RelacionesModelo
         //      $costeDePartida -> el coste por unidad del producto despiezado.
         //      $escritos -> precios de mercado escritos a mano, por idArticulo.
         //      $medias -> la media de los proveedores de cada pieza, por idArticulo, o null.
-        //      $ajustePeso, $ajusteValor -> entre 0 y 2, y suman 2. Con 2 y 0 todo se reparte por
-        //                   peso; con 0 y 2, todo por valor de mercado.
+        //      $ajustePeso, $ajusteValor -> entre 0 y 2, y suman 2. Con 0 y 2 se reparte por valor de
+        //                   mercado; con 1 y 1, por precio y escasez; con 2 y 0, por kilos.
+        //      $paraElAlbaran -> si los costes se cuadran para que el albarán quede en 0,00 €; false
+        //                   para ver una receta, que no tiene albarán.
         // @ Devolvemos
         //      ['datos'] con la entrada, las piezas, lo despiezado, la merma y el coste
         //      repartido, y ['avisos']; o ['error'].
@@ -1949,42 +1953,23 @@ class RelacionesAplicacion extends RelacionesModelo
         if (!isset($respuesta['error'])) {
             $costeUnidadDePartida = round((float) $costeDePartida, 4);
             $coste = $despiezado * $costeUnidadDePartida;
-            // Con todo por peso el valor no cuenta; si no hay ningún precio mayor que 0, tampoco.
+            // Con todo por kilos el valor no cuenta; si no hay ningún precio mayor que 0, tampoco.
             $soloPeso = $ajusteValor > 0 && $valor <= 0;
-            $porPeso = $ajusteValor == 0 || $soloPeso;
-
-            // Lo que le toca a cada pieza, antes de redondear.
-            $teorico = array();
-            foreach ($piezas as $posicion => $pieza) {
-                $teorico[$posicion] = 0.0;
-                if ($pieza['cantidad'] > 0) {
-                    if ($porPeso) {
-                        $teorico[$posicion] = $coste * $pieza['cantidad'] / $despiezado;
-                    } else {
-                        $teorico[$posicion] = $coste * ($ajustePeso * $pieza['cantidad'] / $despiezado + $ajusteValor * $pieza['cantidad'] * $pieza['precio'] / $valor) / 2;
-                    }
-                }
+            $cuotas = $this->cuotasPorKilos($piezas);
+            if ($ajusteValor > 0 && !$soloPeso) {
+                $cuotas = $this->cuotasDelAjuste($piezas, $cuotas, $coste, $ajustePeso);
             }
-            // La pieza con menos cantidad, entre las que reciben coste, cierra el total: el
-            // redondeo de su coste es el que menos mueve el importe, y así el albarán queda en
-            // 0,00 € sin IVA. Una pieza que no recibe coste sigue en 0.
-            $cierra = null;
-            foreach ($piezas as $posicion => $pieza) {
-                if ($teorico[$posicion] > 0 && ($cierra === null || $pieza['cantidad'] < $piezas[$cierra]['cantidad'])) {
-                    $cierra = $posicion;
-                }
-            }
-            $repartido = 0.0;
             foreach ($piezas as $posicion => $pieza) {
                 $piezas[$posicion]['costeUnidad'] = 0.0;
-                if ($teorico[$posicion] > 0 && $posicion !== $cierra) {
-                    $piezas[$posicion]['costeUnidad'] = round($teorico[$posicion] / $pieza['cantidad'], 4);
-                    $repartido += $pieza['cantidad'] * $piezas[$posicion]['costeUnidad'];
+                if ($pieza['cantidad'] > 0) {
+                    $piezas[$posicion]['costeUnidad'] = round($coste * $cuotas[$posicion] / $pieza['cantidad'], 4);
                 }
             }
-            // Sin ninguna que reciba coste —el producto entra a 0 €—, todas quedan a 0.
-            if ($cierra !== null) {
-                $piezas[$cierra]['costeUnidad'] = round(($coste - $repartido) / $piezas[$cierra]['cantidad'], 4);
+            $quedan = 0;
+            if ($paraElAlbaran) {
+                $cuadre = $this->cuadrarEnCentimos($piezas, $this->centimosDeLaLinea($despiezado, $costeUnidadDePartida));
+                $piezas = $cuadre['piezas'];
+                $quedan = $cuadre['quedan'];
             }
             foreach ($piezas as $posicion => $pieza) {
                 $piezas[$posicion]['coste'] = round($pieza['cantidad'] * $pieza['costeUnidad'], 4);
@@ -1999,10 +1984,14 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             if (count($sinCoste) > 0) {
                 $avisos[] = $this->montarAdvertencia('info', 'Con este ajuste no reciben coste y salen a 0 €: ' . implode(', ', $sinCoste)
-                    . '. Su precio de mercado es 0 y todo el coste se reparte por valor.');
+                    . '. Su precio de mercado es 0, y solo reciben coste más cerca de «Por kilos».');
             }
             if ($soloPeso) {
                 $avisos[] = $this->montarAdvertencia('info', 'Ninguna pieza tiene precio de mercado mayor que 0: el coste se reparte solo por peso.');
+            }
+            if ($quedan !== 0) {
+                $avisos[] = $this->montarAdvertencia('warning', 'Con esta cantidad el albarán no queda en 0,00 €: quedan ' . number_format(abs($quedan) / 100, 2, ',', '')
+                    . ' €. Aplícala en dos veces.');
             }
             $respuesta = array(
                 'datos' => array(
@@ -2016,6 +2005,245 @@ class RelacionesAplicacion extends RelacionesModelo
                 ),
                 'avisos' => $avisos,
             );
+        }
+
+        return $respuesta;
+    }
+
+    private function cuotasPorKilos($piezas)
+    {
+        // @ Objetivo
+        // La parte del coste de cada pieza repartiendo por kilos: el mismo coste por unidad para todas.
+        // @ Devolvemos
+        //      (array) las partes, que suman 1.
+        $cuotas = array();
+        $suma = array_sum(array_column($piezas, 'cantidad'));
+        foreach ($piezas as $posicion => $pieza) {
+            $cuotas[$posicion] = $pieza['cantidad'] / $suma;
+        }
+
+        return $cuotas;
+    }
+
+    private function cuotasPorPrecio($piezas, $exponente)
+    {
+        // @ Objetivo
+        // La parte del coste de cada pieza según su precio de mercado y sus kilos, elevados al exponente.
+        // Con 1 es el reparto por valor de mercado; cuanto menor, más carga la pieza de la que sale menos.
+        // @ Parametros
+        //      $piezas -> alguna con precio y cantidad mayores que 0.
+        //      $exponente -> entre 0 y 1.
+        // @ Devolvemos
+        //      (array) las partes, que suman 1.
+        $cuotas = array();
+        foreach ($piezas as $posicion => $pieza) {
+            $cuotas[$posicion] = 0.0;
+            if ($pieza['cantidad'] > 0) {
+                $cuotas[$posicion] = pow($pieza['cantidad'], $exponente) * $pieza['precio'];
+            }
+        }
+        $suma = array_sum($cuotas);
+        foreach ($cuotas as $posicion => $cuota) {
+            $cuotas[$posicion] = $cuota / $suma;
+        }
+
+        return $cuotas;
+    }
+
+    private function exponenteDeEscasez($piezas, $coste)
+    {
+        // @ Objetivo
+        // Cuánta escasez cabe en este despiece: el menor exponente con el que ninguna pieza cuesta más que
+        // su precio de mercado. Basta mirar la que tiene menos cantidad, que es la primera que llega.
+        // @ Devolvemos
+        //      (float) entre 0 y 1; 1, el reparto por valor, si con él ya cuestan más que su precio.
+        $ligera = null;
+        foreach ($piezas as $posicion => $pieza) {
+            if ($pieza['cantidad'] > 0 && $pieza['precio'] > 0 && ($ligera === null || $pieza['cantidad'] < $piezas[$ligera]['cantidad'])) {
+                $ligera = $posicion;
+            }
+        }
+        $tope = $piezas[$ligera]['cantidad'] * $piezas[$ligera]['precio'];
+        $exponente = 1.0;
+        if ($coste * $this->cuotasPorPrecio($piezas, 1)[$ligera] < $tope) {
+            $exponente = 0.0;
+            if ($coste * $this->cuotasPorPrecio($piezas, 0)[$ligera] > $tope) {
+                // Con $pasa la pieza supera su precio y con $exponente no: se parte el intervalo por la mitad.
+                $pasa = 0.0;
+                $exponente = 1.0;
+                for ($vuelta = 0; $vuelta < 30; $vuelta++) {
+                    $medio = ($pasa + $exponente) / 2;
+                    if ($coste * $this->cuotasPorPrecio($piezas, $medio)[$ligera] > $tope) {
+                        $pasa = $medio;
+                    } else {
+                        $exponente = $medio;
+                    }
+                }
+            }
+        }
+
+        return $exponente;
+    }
+
+    private function cuotasDelAjuste($piezas, $porKilos, $coste, $ajustePeso)
+    {
+        // @ Objetivo
+        // La parte del coste de cada pieza según el punto del ajuste: 0, por valor de mercado; 1, precio y
+        // escasez, a mitad de camino entre el valor y la escasez que cabe; 2, por kilos. Entre dos puntos, su mezcla.
+        // @ Parametros
+        //      $porKilos -> las partes de cuotasPorKilos().
+        //      $coste -> el de todo lo despiezado.
+        // @ Devolvemos
+        //      (array) las partes, que suman 1.
+        $cuotas = array();
+        $porValor = $this->cuotasPorPrecio($piezas, 1);
+        $porEscasez = $this->cuotasPorPrecio($piezas, $this->exponenteDeEscasez($piezas, $coste));
+        foreach ($porValor as $posicion => $valor) {
+            $centro = ($valor + $porEscasez[$posicion]) / 2;
+            if ($ajustePeso <= 1) {
+                $cuotas[$posicion] = (1 - $ajustePeso) * $valor + $ajustePeso * $centro;
+            } else {
+                $cuotas[$posicion] = (2 - $ajustePeso) * $centro + ($ajustePeso - 1) * $porKilos[$posicion];
+            }
+        }
+
+        return $cuotas;
+    }
+
+    private function centimosDeLaLinea($cantidad, $coste)
+    {
+        // @ Objetivo
+        // El importe de una línea en céntimos, redondeado como lo hace ClaseCompras::recalculoTotales().
+        return (int) round(round(round($cantidad * $coste, 8), 2) * 100);
+    }
+
+    private function cuadrarEnCentimos($piezas, $objetivo)
+    {
+        // @ Objetivo
+        // Que los importes de las piezas, redondeados línea a línea como en compras, sumen el de la entrada:
+        // se cambia el coste de una pieza o, si ninguna puede sola, el de dos. Una pieza a 0 € no se mueve.
+        // @ Parametros
+        //      $objetivo -> (int) el importe de la entrada, en céntimos.
+        // @ Devolvemos
+        //      (array) piezas, y quedan: los céntimos que no se han podido cuadrar.
+        $quedan = $objetivo;
+        $candidatas = array();
+        foreach ($piezas as $posicion => $pieza) {
+            $quedan -= $this->centimosDeLaLinea($pieza['cantidad'], $pieza['costeUnidad']);
+            if ($pieza['costeUnidad'] > 0) {
+                $candidatas[] = $posicion;
+            }
+        }
+        if ($quedan !== 0) {
+            $una = $this->piezaQueAbsorbe($piezas, $candidatas, $quedan);
+            $cambios = array();
+            if ($una !== null) {
+                $cambios[$una['posicion']] = $una['coste'];
+            } else {
+                $cambios = $this->dosQueAbsorben($piezas, $candidatas, $quedan);
+            }
+            foreach ($cambios as $posicion => $costeUnidad) {
+                $piezas[$posicion]['costeUnidad'] = $costeUnidad;
+                $quedan = 0;
+            }
+        }
+
+        return array('piezas' => $piezas, 'quedan' => $quedan);
+    }
+
+    private function piezaQueAbsorbe($piezas, $candidatas, $centimos)
+    {
+        // @ Objetivo
+        // La pieza que, sola, puede cambiar su importe en esos céntimos cambiando menos su coste por unidad.
+        // @ Parametros
+        //      $candidatas -> (array) las posiciones que se pueden mover.
+        // @ Devolvemos
+        //      (array) posicion, coste, el nuevo, y cambio, en diezmilésimas; null si ninguna puede.
+        $respuesta = null;
+        foreach ($candidatas as $posicion) {
+            $pieza = $piezas[$posicion];
+            $importe = $this->centimosDeLaLinea($pieza['cantidad'], $pieza['costeUnidad']) + $centimos;
+            $coste = round($importe / 100 / $pieza['cantidad'], 4);
+            $cambio = (int) round(abs($coste - $pieza['costeUnidad']) * 10000);
+            // Con muchos kilos, el coste a 4 decimales puede no dar ese importe.
+            if ($coste > 0 && $this->centimosDeLaLinea($pieza['cantidad'], $coste) === $importe
+                && ($respuesta === null || $cambio < $respuesta['cambio'])) {
+                $respuesta = array('posicion' => $posicion, 'coste' => $coste, 'cambio' => $cambio);
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function dosQueAbsorben($piezas, $candidatas, $centimos)
+    {
+        // @ Objetivo
+        // Las dos piezas que, juntas, cambian su importe en esos céntimos cambiando menos su coste: se mueve
+        // una poco a poco, hasta CAMBIO_MAXIMO, y se busca otra que absorba lo que falta.
+        // @ Devolvemos
+        //      (array) los dos costes nuevos, por posición; vacío si no hay ninguna pareja.
+        $respuesta = array();
+        $menor = null;
+        for ($paso = 1; $paso <= self::CAMBIO_MAXIMO && ($menor === null || $paso < $menor); $paso++) {
+            foreach ($candidatas as $posicion) {
+                $pieza = $piezas[$posicion];
+                foreach (array($paso, -$paso) as $diezmilesimas) {
+                    $coste = round($pieza['costeUnidad'] + $diezmilesimas / 10000, 4);
+                    if ($coste > 0) {
+                        $absorbe = $this->centimosDeLaLinea($pieza['cantidad'], $coste) - $this->centimosDeLaLinea($pieza['cantidad'], $pieza['costeUnidad']);
+                        $otra = $this->piezaQueAbsorbe($piezas, array_diff($candidatas, array($posicion)), $centimos - $absorbe);
+                        if ($otra !== null && ($menor === null || max($paso, $otra['cambio']) < $menor)) {
+                            $menor = max($paso, $otra['cambio']);
+                            $respuesta = array($posicion => $coste, $otra['posicion'] => $otra['coste']);
+                        }
+                    }
+                }
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function conPvpYFecha($escandallo, $fechas)
+    {
+        // @ Objetivo
+        // Añadir a cada pieza, ya repartido el coste, su PVP y la fecha de su precio de mercado, con lo que
+        // la pantalla señala. No cambian ningún coste.
+        // @ Parametros
+        //      $escandallo -> lo que devuelve escandallo().
+        //      $fechas -> las de preciosDeMercado().
+        // @ Devolvemos
+        //      lo mismo que recibe, con pvp, pvpBajo, fechaPrecio y precioAntiguo en cada pieza; o ['error'].
+        $respuesta = $escandallo;
+        $piezas = array();
+        if (isset($escandallo['datos'])) {
+            $piezas = $escandallo['datos']['piezas'];
+        } elseif (isset($escandallo['piezasSinPrecio'])) {
+            $piezas = $escandallo['piezasSinPrecio'];
+        }
+        if (count($piezas) > 0) {
+            $pvps = $this->pvpSinIva(array_column($piezas, 'idArticulo'));
+            if (isset($pvps['error'])) {
+                $respuesta = $pvps;
+            } else {
+                foreach ($piezas as $posicion => $pieza) {
+                    $pvp = $pvps['datos'][$pieza['idArticulo']];
+                    $fecha = null;
+                    // Un precio escrito a mano no tiene fecha.
+                    if ($pieza['origenPrecio'] === 'media') {
+                        $fecha = $fechas[$pieza['idArticulo']];
+                    }
+                    $piezas[$posicion]['pvp'] = $pvp;
+                    $piezas[$posicion]['pvpBajo'] = $pvp !== null && isset($pieza['costeUnidad']) && $pvp < $pieza['costeUnidad'];
+                    $piezas[$posicion]['fechaPrecio'] = $fecha === null ? null : $fecha['texto'];
+                    $piezas[$posicion]['precioAntiguo'] = $fecha !== null && $fecha['antiguo'];
+                }
+                if (isset($escandallo['datos'])) {
+                    $respuesta['datos']['piezas'] = $piezas;
+                } else {
+                    $respuesta['piezasSinPrecio'] = $piezas;
+                }
+            }
         }
 
         return $respuesta;
@@ -2052,7 +2280,7 @@ class RelacionesAplicacion extends RelacionesModelo
         } else {
             $respuesta = $this->preciosDeMercado($salidas);
             if (!isset($respuesta['error'])) {
-                $respuesta = $this->escandalloConEsosPrecios($lineas, $entrada, $respuesta['datos'], $ajustePeso, $prueba);
+                $respuesta = $this->escandalloConEsosPrecios($lineas, $entrada, $respuesta, $ajustePeso, $prueba);
             }
         }
 
@@ -2065,13 +2293,13 @@ class RelacionesAplicacion extends RelacionesModelo
         // El escandallo de una relación completa, con los precios de hoy o con los que se prueban.
         // @ Parametros
         //      $entrada -> la línea del producto que entra.
-        //      $precios -> los de hoy, de preciosDeMercado().
+        //      $precios -> los de hoy, con sus fechas, de preciosDeMercado().
         //      $lineas, $ajustePeso y $prueba -> como en escandalloDeLaReceta().
         // @ Devolvemos
         //      lo mismo que escandalloDeLaReceta(), siempre con ['reales'].
         $partida = $this->costeDePartida($entrada['idArticulo']);
         $coste = isset($partida['error']) ? null : $partida['datos']['coste'];
-        $reales = array('coste' => $coste, 'precios' => $precios);
+        $reales = array('coste' => $coste, 'precios' => $precios['datos']);
         $escritos = array();
         $aviso = null;
         if ($prueba !== null) {
@@ -2094,7 +2322,8 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $ajusteValor = is_numeric($ajustePeso) ? 2 - $ajustePeso : '';
             // Mil veces la cantidad que entra: así el redondeo a gramos o a unidades enteras no mueve el coste.
-            $respuesta = $this->escandallo(array('lineas' => $lineas), 1000 * (float) $entrada['cantidad'], $coste, $escritos, $precios, $ajustePeso, $ajusteValor);
+            $respuesta = $this->escandallo(array('lineas' => $lineas), 1000 * (float) $entrada['cantidad'], $coste, $escritos, $precios['datos'], $ajustePeso, $ajusteValor, false);
+            $respuesta = $this->conPvpYFecha($respuesta, $precios['fechas']);
             if (isset($respuesta['piezasSinPrecio'])) {
                 $faltan = array();
                 foreach ($respuesta['piezasSinPrecio'] as $pieza) {
@@ -2258,16 +2487,19 @@ class RelacionesAplicacion extends RelacionesModelo
         // El precio de mercado de cada pieza: la media del coste de sus proveedores, sin contar
         // los «Especial» —el del despiece deja allí sus filas al guardar— ni las filas marcadas
         // «inactivo». Las demás cuentan, sea cual sea su estado: la ficha del producto escribe
-        // «Tarifa» y compras «activo».
+        // «Tarifa» y compras «activo». Con ella, la fecha más antigua de esas filas: es antigua si
+        // pasa de tres meses.
         // @ Devolvemos
-        //      ['datos'] con la media por idArticulo, o null si no tiene; o ['error'].
+        //      ['datos'] con la media y ['fechas'] con texto y antiguo, por idArticulo, o null si no
+        //      tiene; o ['error'].
         $ids = array();
         foreach ($idArticulos as $idArticulo) {
             $ids[] = (int) $idArticulo;
         }
-        $respuesta = array('datos' => array());
+        $respuesta = array('datos' => array(), 'fechas' => array());
         if (count($ids) > 0) {
-            $sql = 'SELECT ap.idArticulo, AVG(ap.coste) AS media FROM articulosProveedores ap'
+            $sql = 'SELECT ap.idArticulo, AVG(ap.coste) AS media, MIN(ap.fechaActualizacion) AS fecha,'
+                . ' MIN(ap.fechaActualizacion) < CURDATE() - INTERVAL 3 MONTH AS antiguo FROM articulosProveedores ap'
                 . ' JOIN proveedores p ON p.idProveedor = ap.idProveedor'
                 . ' WHERE ap.idArticulo IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
                 . " AND LOWER(ap.estado) <> 'inactivo' AND p.estado <> 'Especial'"
@@ -2275,14 +2507,46 @@ class RelacionesAplicacion extends RelacionesModelo
             $respuesta = $this->consultaPreparada($sql, $ids);
             if (!isset($respuesta['error'])) {
                 $medias = array();
+                $fechas = array();
                 foreach ($ids as $id) {
                     $medias[$id] = null;
+                    $fechas[$id] = null;
                 }
                 foreach ($respuesta['datos'] as $fila) {
+                    $texto = 'sin fecha';
+                    if ($fila['fecha'] !== '0000-00-00') {
+                        $texto = date('d-m-Y', strtotime($fila['fecha']));
+                    }
                     $medias[(int) $fila['idArticulo']] = (float) $fila['media'];
+                    $fechas[(int) $fila['idArticulo']] = array('texto' => $texto, 'antiguo' => $fila['antiguo'] == 1);
                 }
-                $respuesta = array('datos' => $medias);
+                $respuesta = array('datos' => $medias, 'fechas' => $fechas);
             }
+        }
+
+        return $respuesta;
+    }
+
+    private function pvpSinIva($idArticulos)
+    {
+        // @ Objetivo
+        // El PVP sin IVA de cada pieza en la tienda principal, para compararlo con su coste.
+        // @ Parametros
+        //      $idArticulos -> (array) uno o más.
+        // @ Devolvemos
+        //      ['datos'] con el PVP por idArticulo, o null si no tiene o es 0; o ['error'].
+        $sql = 'SELECT idArticulo, pvpSiva FROM articulosPrecios'
+            . " WHERE idTienda = (SELECT idTienda FROM tiendas WHERE tipoTienda = 'principal' LIMIT 1)"
+            . ' AND idArticulo IN (' . implode(', ', array_fill(0, count($idArticulos), '?')) . ')';
+        $respuesta = $this->consultaPreparada($sql, $idArticulos);
+        if (!isset($respuesta['error'])) {
+            $pvps = array_fill_keys($idArticulos, null);
+            foreach ($respuesta['datos'] as $fila) {
+                if ($fila['pvpSiva'] > 0) {
+                    $pvps[(int) $fila['idArticulo']] = (float) $fila['pvpSiva'];
+                }
+            }
+            $respuesta = array('datos' => $pvps);
         }
 
         return $respuesta;
@@ -2961,6 +3225,7 @@ class RelacionesAplicacion extends RelacionesModelo
                     return $medias;
                 }
                 $escandallo = $this->escandallo($receta['version'], $receta['cantidad'], $costeDePartida, $receta['precios'], $medias['datos'], $receta['ajustePeso'], $receta['ajusteValor']);
+                $escandallo = $this->conPvpYFecha($escandallo, $medias['fechas']);
                 if (isset($escandallo['error'])) {
                     if ($posicion > 0 || $receta['deDerivado'] !== null) {
                         $escandallo['error']['mensaje'] = '«' . $receta['nombre'] . '»: ' . $escandallo['error']['mensaje'];

@@ -383,10 +383,29 @@ function cambiarDatos() {
 
 function pintarAjuste() {
   // @ Objetivo
-  // Las dos partes del ajuste, que suman 2, mientras se mueve el deslizador.
-  var peso = parseFloat($("#ajustePeso").val());
-  $("#textoAjustePeso").text(peso.toFixed(2).replace(".", ","));
-  $("#textoAjusteValor").text((2 - peso).toFixed(2).replace(".", ","));
+  // El nombre del ajuste, mientras se mueve el deslizador.
+  $("#textoAjustePeso").text(textoDelAjuste($("#ajustePeso").val()));
+}
+
+function textoDelAjuste(ajustePeso) {
+  // @ Objetivo
+  // Decir el ajuste por el nombre de su punto o, entre dos, por los dos y el tanto por ciento de cada uno.
+  var peso = parseFloat(ajustePeso);
+  var desde = "Por valor de mercado";
+  var hasta = "Precio y escasez";
+  var parte = Math.round(peso * 100);
+  if (peso >= 1) {
+    desde = "Precio y escasez";
+    hasta = "Por kilos";
+    parte = Math.round((peso - 1) * 100);
+  }
+  var texto = desde + " " + (100 - parte) + " %, " + hasta + " " + parte + " %";
+  if (parte === 0) {
+    texto = desde;
+  } else if (parte === 100) {
+    texto = hasta;
+  }
+  return texto;
 }
 
 // Los precios y el coste que se están probando, por artículo, como se escriben; null, los de hoy. No se guardan.

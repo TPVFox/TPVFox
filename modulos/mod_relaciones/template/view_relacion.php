@@ -122,15 +122,17 @@ $ocultarCantidad = $conCantidad ? '' : ' style="display:none"';
                     <textarea class="form-control" id="descripcion" rows="2" onchange="cambiarDatos()"><?php echo htmlspecialchars($relacion['descripcion']); ?></textarea>
                 </div>
                 <div class="col-md-12" id="bloqueAjuste"<?php echo $conAjuste ? '' : ' style="display: none;"'; ?>>
-                    <label for="ajustePeso">Peso y valor</label>
-                    <div>
-                        Por valor de mercado
-                        <input type="range" id="ajustePeso" min="0" max="2" step="0.05" value="<?php echo (float) $relacion['ajustePeso']; ?>" oninput="pintarAjuste()" onchange="cambiarDatos()" style="display: inline-block; width: 250px; vertical-align: middle;">
-                        Por kilos
+                    <label for="ajustePeso">Reparto del coste</label>
+                    <div style="max-width: 500px;">
+                        <div class="puntosDelAjuste row">
+                            <div class="col-xs-4">Por valor de mercado</div>
+                            <div class="col-xs-4 text-center">Precio y escasez</div>
+                            <div class="col-xs-4 text-right">Por kilos</div>
+                        </div>
+                        <input type="range" id="ajustePeso" min="0" max="2" step="0.05" value="<?php echo (float) $relacion['ajustePeso']; ?>" oninput="pintarAjuste()" onchange="cambiarDatos()">
                     </div>
                     <p class="help-block">
-                        Peso: <strong id="textoAjustePeso"><?php echo $textoPeso; ?></strong>
-                        · Valor de mercado: <strong id="textoAjusteValor"><?php echo $textoValor; ?></strong>.
+                        <strong id="textoAjustePeso" class="textoDelAjuste"><?php echo $textoAjuste; ?></strong>.
                         Cómo se reparte el coste entre las piezas al aplicar la relación.
                     </p>
                     <div id="escandalloReceta"><?php echo $htmlEscandallo; ?></div>
@@ -142,7 +144,7 @@ $ocultarCantidad = $conCantidad ? '' : ' style="display:none"';
                     <strong>Nombre:</strong> <?php echo htmlspecialchars((string) $vigente['nombre']); ?>.
                     <strong>Vida útil:</strong> <?php echo htmlspecialchars((string) $vigente['diasViabilidad']); ?> días.
                     <?php if ($conAjuste) { ?>
-                        <strong>Peso y valor:</strong> <?php echo $textoPesoVigente . ' y ' . $textoValorVigente; ?>.
+                        <strong>Reparto del coste:</strong> <?php echo $textoAjusteVigente; ?>.
                     <?php } ?>
                 </p>
                 <p><strong>Descripción:</strong> <?php echo htmlspecialchars((string) $vigente['descripcion']); ?></p>

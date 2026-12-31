@@ -612,16 +612,17 @@ function pintarEscandallosDeLasRecetas(datos) {
     });
     if (receta.escandallo.piezas.length > 1) {
       var ajuste = $("<div>").addClass("form-group").appendTo(cuerpoDelPanel);
-      $("<h5>").text("Peso y valor").appendTo(ajuste);
+      $("<h5>").text("Reparto del coste").appendTo(ajuste);
       $("<p>").addClass("text-danger avisoDelAjuste").text(avisoDelAjusteAplicacion(receta.escandallo.piezas)).insertBefore(panel);
-      var deslizador = $("<div>").text("Por valor de mercado ").appendTo(ajuste);
+      var deslizador = $("<div>").css("max-width", "500px").appendTo(ajuste);
+      $("#ajusteAplicacion .puntosDelAjuste").clone().appendTo(deslizador);
       if (receta.ajustePeso !== undefined && hermana.ajustePeso === "") {
         hermana.ajusteDeLaReceta = receta.ajustePeso;
       }
       var suAjuste = hermana.ajustePeso !== "" ? hermana.ajustePeso : hermana.ajusteDeLaReceta;
-      var texto = $("<p>").addClass("help-block").text(textoDelAjusteAplicacion(suAjuste)).appendTo(ajuste);
+      var ayuda = $("#ajusteAplicacion .help-block").clone().appendTo(ajuste);
+      var texto = ayuda.find(".textoDelAjuste").removeAttr("id").text(textoDelAjusteAplicacion(suAjuste));
       $("<input>").attr({ type: "range", min: 0, max: 2, step: 0.05 }).addClass("ajusteHermana").val(suAjuste)
-        .css({ display: "inline-block", width: "250px", "vertical-align": "middle" })
         .on("input", function () {
           hermana.ajustePeso = $(this).val();
           texto.text(textoDelAjusteAplicacion(hermana.ajustePeso));
@@ -629,11 +630,10 @@ function pintarEscandallosDeLasRecetas(datos) {
           marcarAjustesCambiadosAplicacion();
         })
         .appendTo(deslizador);
-      deslizador.append(document.createTextNode(" Por kilos"));
     }
     var tabla = $("<table>").addClass("table table-bordered table-hover").appendTo(cuerpoDelPanel);
     var cabecera = $("<tr>").appendTo($("<thead>").appendTo(tabla));
-    $.each(["Pieza", "Cantidad", "Unidad", "Precio de mercado", "De dónde sale el precio", "Coste por unidad", "Coste", "Margen por unidad"], function (posicion, titulo) {
+    $.each(["Pieza", "Cantidad", "Unidad", "Precio de mercado", "De dónde sale el precio", "Coste por unidad", "Coste", "Margen por unidad", "PVP sin IVA", "Precio del"], function (posicion, titulo) {
       $("<th>").text(titulo).appendTo(cabecera);
     });
     pintarPiezasAplicacion($("<tbody>").appendTo(tabla), receta.escandallo.piezas, function (idArticulo, precio) {
@@ -728,16 +728,35 @@ function datosDeLaRecetaAplicacion(receta, datos) {
 }
 
 function textoDelAjusteAplicacion(ajustePeso) {
+  // @ Objetivo
+  // Decir el ajuste por el nombre de su punto o, entre dos, por los dos y el tanto por ciento de cada uno.
   var peso = parseFloat(ajustePeso);
-  return "Peso: " + peso.toFixed(2).replace(".", ",") + " · Valor de mercado: " + (2 - peso).toFixed(2).replace(".", ",")
-    + ". Reparte el coste de la receta entre sus piezas: por kilos, el mismo coste por kg para todas; por valor de mercado, en proporción a lo que vale cada una. Cámbialo y pulsa «Calcular».";
+  var desde = "Por valor de mercado";
+  var hasta = "Precio y escasez";
+  var parte = Math.round(peso * 100);
+  if (peso >= 1) {
+    desde = "Precio y escasez";
+    hasta = "Por kilos";
+    parte = Math.round((peso - 1) * 100);
+  }
+  var texto = desde + " " + (100 - parte) + " %, " + hasta + " " + parte + " %";
+  if (parte === 0) {
+    texto = desde;
+  } else if (parte === 100) {
+    texto = hasta;
+  }
+  return texto;
 }
 
 function avisoDelAjusteAplicacion(piezas) {
   // Las piezas que, con el ajuste calculado, cuestan más que su precio de mercado: suele ser un
-  // subproducto que carga coste por sus kilos.
+  // subproducto que carga coste por sus kilos. Si les pasa a todas, ningún ajuste lo arregla.
   var caras = [];
+  var conPrecio = 0;
   $.each(piezas, function (indice, pieza) {
+    if (pieza.origenPrecio !== "sinUso" && pieza.precio > 0) {
+      conPrecio++;
+    }
     if (pieza.origenPrecio !== "sinUso" && pieza.precio > 0 && pieza.costeUnidad > pieza.precio) {
       caras.push("«" + pieza.articulo + "» cuesta " + numeroLegibleAplicacion(pieza.costeUnidad, 4) + " € y su precio de mercado es "
         + numeroLegibleAplicacion(pieza.precio, 4) + " €");
@@ -745,6 +764,9 @@ function avisoDelAjusteAplicacion(piezas) {
   });
   if (caras.length === 0) {
     return "";
+  }
+  if (caras.length === conPrecio) {
+    return "Todas las piezas cuestan más que su precio de mercado, y ningún ajuste lo evita: revisa el coste del producto que entra y los precios de las piezas.";
   }
   return "Con este ajuste, " + caras.join("; ") + ": se vendería por debajo de su coste. Si es un subproducto, mueve el ajuste hacia el valor de mercado.";
 }
@@ -846,8 +868,7 @@ function cambiarAjusteAplicacion() {
   ajusteMovidoAplicacion = true;
   cambiarDatoDelResultadoAplicacion("el ajuste de la receta elegida");
   marcarAjustesCambiadosAplicacion();
-  $("#ajustePesoTexto").text(peso.toFixed(2).replace(".", ","));
-  $("#ajusteValorTexto").text(valor.toFixed(2).replace(".", ","));
+  $("#ajustePesoTexto").text(textoDelAjusteAplicacion(peso));
 }
 
 function pintarAjusteDeLaRecetaAplicacion(ajustePeso) {
@@ -856,8 +877,7 @@ function pintarAjusteDeLaRecetaAplicacion(ajustePeso) {
     return;
   }
   $("#ajustePesoAplicacion").val(ajustePeso);
-  $("#ajustePesoTexto").text(ajustePeso.toFixed(2).replace(".", ","));
-  $("#ajusteValorTexto").text((2 - ajustePeso).toFixed(2).replace(".", ","));
+  $("#ajustePesoTexto").text(textoDelAjusteAplicacion(ajustePeso));
 }
 
 function cambiarDatoAplicacion(campo) {
@@ -1181,6 +1201,8 @@ function pintarPiezasAplicacion(cuerpo, piezas, alEscribirPrecio) {
       .append($("<td>").text(sinCoste ? "—" : numeroLegibleAplicacion(pieza.costeUnidad, 4)))
       .append($("<td>").text(sinCoste ? "—" : numeroLegibleAplicacion(pieza.coste, 2)))
       .append(celdaDelMargenAplicacion(pieza))
+      .append($("<td>").toggleClass("text-danger", pieza.pvpBajo).text(pieza.pvp === null ? "—" : numeroLegibleAplicacion(pieza.pvp, 2)))
+      .append($("<td>").toggleClass("text-danger", pieza.precioAntiguo).text(pieza.fechaPrecio === null ? "—" : pieza.fechaPrecio))
       .appendTo(cuerpo);
   });
 }

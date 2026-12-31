@@ -121,11 +121,14 @@
                             <div class="panel-body">
                                 <div id="datosAplicacion"></div>
                                 <div id="ajusteAplicacion" class="form-group" style="display: none;">
-                                    <h5>Peso y valor</h5>
-                                    <div>
-                                        Por valor de mercado
-                                        <input type="range" id="ajustePesoAplicacion" min="0" max="2" step="0.05" value="1" list="marcasAjusteAplicacion" oninput="cambiarAjusteAplicacion()" style="display: inline-block; width: 250px; vertical-align: middle;">
-                                        Por kilos
+                                    <h5>Reparto del coste</h5>
+                                    <div style="max-width: 500px;">
+                                        <div class="puntosDelAjuste row">
+                                            <div class="col-xs-4">Por valor de mercado</div>
+                                            <div class="col-xs-4 text-center">Precio y escasez</div>
+                                            <div class="col-xs-4 text-right">Por kilos</div>
+                                        </div>
+                                        <input type="range" id="ajustePesoAplicacion" min="0" max="2" step="0.05" value="1" list="marcasAjusteAplicacion" oninput="cambiarAjusteAplicacion()">
                                     </div>
                                     <datalist id="marcasAjusteAplicacion">
                                         <option value="0"></option>
@@ -133,8 +136,8 @@
                                         <option value="2"></option>
                                     </datalist>
                                     <p class="help-block">
-                                        Peso: <strong id="ajustePesoTexto">1,00</strong> · Valor de mercado: <strong id="ajusteValorTexto">1,00</strong>.
-                                        Reparte el coste de la receta entre sus piezas: por kilos, el mismo coste por kg para todas; por valor de mercado, en proporción a lo que vale cada una, que es lo que conviene si sale un subproducto de poco valor. En el centro, la mitad por cada uno. Cámbialo y pulsa «Calcular».
+                                        <strong id="ajustePesoTexto" class="textoDelAjuste">Precio y escasez</strong>.
+                                        En el centro, lo normal: cada pieza según su precio, y algo más la que sale en poca cantidad. Por valor de mercado, solo según su precio; por kilos, todas al mismo coste. Cámbialo y pulsa «Calcular».
                                     </p>
                                 </div>
                                 <table id="escandalloAplicacion" class="table table-bordered table-hover" style="display: none;">
@@ -148,6 +151,8 @@
                                             <th>Coste por unidad</th>
                                             <th>Coste</th>
                                             <th>Margen por unidad</th>
+                                            <th>PVP sin IVA</th>
+                                            <th>Precio del</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>

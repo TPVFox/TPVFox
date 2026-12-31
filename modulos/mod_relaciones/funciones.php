@@ -275,8 +275,8 @@ function htmlLineasRelacion($numRelacion, $idTipo, $lineas, $datos, $CRelaciones
 function htmlEscandalloReceta($lineas, $ajustePeso, $sePuedeProbar = false, $prueba = null)
 {
     // @ Objetivo
-    // Lo que da el ajuste de peso y valor con los precios de hoy: por pieza, su precio de mercado, su
-    // coste y su margen por unidad, en rojo si cuesta más de lo que vale. Si no se puede calcular, el
+    // Lo que da el ajuste con los precios de hoy: por pieza, su precio de mercado, su coste y su margen por
+    // unidad, en rojo si cuesta más de lo que vale, su PVP y la fecha del precio. Si no se puede calcular, el
     // motivo. Al modificar se pueden probar otros precios y otro coste del que entra, que no se guardan.
     // @ Parametros
     //      $lineas -> (array) las líneas de la relación, con el nombre de cada artículo.
@@ -303,7 +303,7 @@ function htmlEscandalloReceta($lineas, $ajustePeso, $sePuedeProbar = false, $pru
         foreach ($calculado['avisos'] as $aviso) {
             $html .= '<p class="text-info">' . htmlspecialchars($aviso['mensaje']) . '</p>';
         }
-        $html .= '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>';
+        $html .= '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th><th>PVP sin IVA</th><th>Precio del</th></tr></thead><tbody>';
         foreach ($calculado['datos']['piezas'] as $pieza) {
             $unidad = ' €/' . htmlspecialchars($pieza['unidad']);
             $precio = '—';
@@ -320,12 +320,60 @@ function htmlEscandalloReceta($lineas, $ajustePeso, $sePuedeProbar = false, $pru
                 }
             }
             $html .= '<tr class="pieza"><td>' . htmlspecialchars($pieza['articulo']) . '</td><td>' . $precio . '</td><td>'
-                . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
+                . number_format($pieza['costeUnidad'], 2, ',', '') . $unidad . '</td><td' . $rojo . '>' . $margen . '</td>' . htmlPvpYFecha($pieza) . '</tr>';
         }
         $html .= '</tbody></table>' . $boton;
     }
 
     return $html;
+}
+
+function htmlPvpYFecha($pieza)
+{
+    // @ Objetivo
+    // Las dos últimas celdas de una pieza: su PVP sin IVA, en rojo si no cubre el coste, y la fecha de su
+    // precio de mercado, en rojo si es antiguo. Sin dato, una raya.
+    // @ Parametros
+    //      $pieza -> (array) una de las piezas del escandallo.
+    // @ Devolvemos
+    //      (string) el html.
+    $pvp = '—';
+    $fecha = '—';
+    if ($pieza['pvp'] !== null) {
+        $pvp = number_format($pieza['pvp'], 2, ',', '') . ' €/' . htmlspecialchars($pieza['unidad']);
+    }
+    if ($pieza['fechaPrecio'] !== null) {
+        $fecha = $pieza['fechaPrecio'];
+    }
+
+    return '<td' . ($pieza['pvpBajo'] ? ' class="text-danger"' : '') . '>' . $pvp . '</td>'
+        . '<td' . ($pieza['precioAntiguo'] ? ' class="text-danger"' : '') . '>' . $fecha . '</td>';
+}
+
+function textoDelAjuste($ajustePeso)
+{
+    // @ Objetivo
+    // Decir el ajuste por el nombre de su punto o, entre dos, por los dos y el tanto por ciento de cada uno.
+    // @ Parametros
+    //      $ajustePeso -> el ajuste de peso, entre 0 y 2.
+    // @ Devolvemos
+    //      (string) «Precio y escasez», o «Precio y escasez 70 %, Por kilos 30 %».
+    $desde = 'Por valor de mercado';
+    $hasta = 'Precio y escasez';
+    $parte = round($ajustePeso * 100);
+    if ($ajustePeso >= 1) {
+        $desde = 'Precio y escasez';
+        $hasta = 'Por kilos';
+        $parte = round(($ajustePeso - 1) * 100);
+    }
+    $texto = $desde . ' ' . (100 - $parte) . ' %, ' . $hasta . ' ' . $parte . ' %';
+    if ($parte == 0) {
+        $texto = $desde;
+    } elseif ($parte == 100) {
+        $texto = $hasta;
+    }
+
+    return $texto;
 }
 
 function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
@@ -366,7 +414,9 @@ function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
         $coste = '—';
         $margen = '—';
         $rojo = '';
+        $pvpYFecha = '<td>—</td><td>—</td>';
         if (isset($piezas[$id])) {
+            $pvpYFecha = htmlPvpYFecha($piezas[$id]);
             $coste = number_format($piezas[$id]['costeUnidad'], 2, ',', '') . $unidad;
             if ($piezas[$id]['precio'] > 0) {
                 $margen = number_format($piezas[$id]['precio'] - $piezas[$id]['costeUnidad'], 2, ',', '');
@@ -376,9 +426,9 @@ function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
             }
         }
         if ($entra) {
-            $filas['entrada'] .= '<tr class="entrada"><td>Entra: ' . $nombre . '</td><td>—</td><td>' . $casilla . '</td><td>—</td></tr>';
+            $filas['entrada'] .= '<tr class="entrada"><td>Entra: ' . $nombre . '</td><td>—</td><td>' . $casilla . '</td><td>—</td>' . $pvpYFecha . '</tr>';
         } else {
-            $filas['salida'] .= '<tr class="pieza"><td>' . $nombre . '</td><td>' . $casilla . '</td><td>' . $coste . '</td><td' . $rojo . '>' . $margen . '</td></tr>';
+            $filas['salida'] .= '<tr class="pieza"><td>' . $nombre . '</td><td>' . $casilla . '</td><td>' . $coste . '</td><td' . $rojo . '>' . $margen . '</td>' . $pvpYFecha . '</tr>';
         }
     }
     $html = $CAplicacion->montarAdvertencia('warning', 'Precios de prueba: no se guardan. Para aplicarlos, cámbialos en el proveedor, desde la ficha de cada producto.', 'OK');
@@ -386,7 +436,7 @@ function htmlPreciosDePrueba($lineas, $calculado, $prueba, $CAplicacion)
         $html .= '<p class="text-warning">' . htmlspecialchars($calculado['error']['mensaje']) . '</p>';
     }
 
-    return $html . '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th></tr></thead><tbody>'
+    return $html . '<table class="table table-bordered"><thead><tr><th>Pieza</th><th>Precio de mercado</th><th>Coste</th><th>Margen</th><th>PVP sin IVA</th><th>Precio del</th></tr></thead><tbody>'
         . $filas['entrada'] . $filas['salida'] . '</tbody></table>'
         . '<button type="button" class="btn btn-default btn-sm" onclick="volverALosPreciosReales()">Volver a los precios reales</button>';
 }
