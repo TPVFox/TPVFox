@@ -225,7 +225,13 @@ class RelacionesAplicacion extends RelacionesModelo
         }
 
         if ($costeDePartida !== null && $cantidades !== 'escritas' && ($cantidades === 'vendido' || in_array('vendido', array_column($hermanas, 'toma'), true))) {
-            $conLoVendido = $this->conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, (int) $peticion['idProveedor'], $consultaDeExistencias);
+            $partida = array('idArticulo' => (int) $entrada['idArticulo'], 'disponible' => $disponible, 'escrita' => $restoAMano ? 0.0 : null);
+            $enLaElegida = $this->cantidadEscrita(isset($peticion['cantidad']) ? $peticion['cantidad'] : '', $entrada['unidad']);
+            // La que no vale la rechaza después cantidadAplicada().
+            if (isset($enLaElegida['datos'])) {
+                $partida['escrita'] = $enLaElegida['datos'];
+            }
+            $conLoVendido = $this->conLoVendido($version, $hermanas, $arbol, $partida, $periodo, $traspaso, (int) $peticion['idProveedor'], $consultaDeExistencias);
             if (isset($conLoVendido['error'])) {
                 $respuesta['avisos'][] = $conLoVendido['error'];
                 $costeDePartida = null;
@@ -2878,45 +2884,136 @@ class RelacionesAplicacion extends RelacionesModelo
         return $escritas;
     }
 
-    private function conLoVendido($version, $hermanas, $arbol, $periodo, $traspaso, $idProveedor, $consultaDeExistencias)
+    private function conLoVendido($version, $hermanas, $arbol, $partida, $periodo, $traspaso, $idProveedor, $consultaDeExistencias)
     {
         // @ Objetivo
-        // La cantidad que cubre lo vendido, en cada receta añadida que lo toma y no la lleva escrita. Se va de
-        // la última receta hacia el producto de partida, para sumar a lo que falta de cada producto lo
-        // que piden las recetas que parten de él. Un producto que sale de dos recetas lo cubre una
-        // sola, la que dice laQueSeUsa(); una receta sin nada que cubrir queda a 0. La que toma lo generado o
-        // lo disponible no pide nada a la de encima: se sirve de lo que haya.
+        // La cantidad que cubre lo vendido, en cada receta añadida que lo toma y no la lleva escrita. Un producto
+        // que dan varias cuenta con lo que ellas sacan al cubrir los demás; si no alcanza, lo completa la que
+        // dice laQueSeUsa() o, si no se sabe, laQueAlcanza(), y se vuelve a calcular, porque pide más a las de encima.
         // @ Parametros
         //      $version -> la de la relación elegida.
         //      $hermanas -> las recetas añadidas, de hermanasDeLaPeticion().
         //      $arbol -> dónde cuelga cada una, de colocarRecetas().
+        //      $partida -> del producto de partida, idArticulo, lo disponible y la cantidad escrita en la elegida, o null.
         // @ Devolvemos
-        //      ['datos'] con las recetas añadidas y su cantidad en calculada, y ['avisos'] con la que se
-        //      usa de las que dan el mismo producto; o ['error'], también si no se sabe cuál.
-        // Por producto, las recetas que lo dan: solo la elegida, con la marca -1, si sale de ella.
-        $cubre = array();
-        foreach ($version['lineas'] as $linea) {
-            if ($linea['sentido'] === 'salida') {
-                $cubre[(int) $linea['idArticulo']] = array(-1);
-            }
-        }
-        foreach ($hermanas as $posicion => $hermana) {
-            $daAlgo = $hermana['toma'] !== 'escrita' || trim($hermana['escrita']) !== '';
-            foreach ($hermana['version']['lineas'] as $linea) {
-                if ($daAlgo && $linea['sentido'] === 'salida' && (!isset($cubre[(int) $linea['idArticulo']]) || $cubre[(int) $linea['idArticulo']] !== array(-1))) {
-                    $cubre[(int) $linea['idArticulo']][] = $posicion;
-                }
-            }
-        }
+        //      ['datos'] con las recetas añadidas y su cantidad en calculada, y ['avisos'] con la que
+        //      completa un producto; o ['error'], también si falta de alguno y no se sabe cuál.
+        $cubre = $this->recetasQueCubren($version, $hermanas);
         $deAbajoArriba = array();
         foreach (array_reverse($arbol['derivados']) as $grupo) {
             $deAbajoArriba = array_merge($deAbajoArriba, $grupo['posiciones']);
         }
         $deAbajoArriba = array_merge($deAbajoArriba, $arbol['raiz']);
 
-        $pedido = array();
+        $cantidades = array();
+        // Por producto, la receta que lo completa.
+        $completa = array();
         $avisos = array();
         $dudas = array();
+        $error = null;
+        $otraVez = true;
+        while ($otraVez && $error === null) {
+            $otraVez = false;
+            $dudas = array();
+            $vuelta = $this->cantidadesDeLoVendido($deAbajoArriba, $hermanas, $cubre, $completa, $cantidades, $periodo, $traspaso, $consultaDeExistencias);
+            if (isset($vuelta['error'])) {
+                $error = $vuelta;
+                break;
+            }
+            $cantidades = $vuelta['datos'];
+            foreach ($cubre as $id => $posiciones) {
+                if (count($posiciones) > 1 && !isset($completa[$id])) {
+                    $falta = $this->loQueFalta($id, isset($vuelta['pedido'][$id]) ? $vuelta['pedido'][$id] : 0.0, $periodo, $traspaso, $consultaDeExistencias);
+                    if (isset($falta['error'])) {
+                        $error = $falta;
+                        break;
+                    }
+                    $linea = $this->lineaDeLaPieza($hermanas[$posiciones[0]], $id);
+                    if (round($falta['datos'] - $this->loQueDanDe($id, $posiciones, $hermanas, $cantidades), 3) > 0) {
+                        $usada = $this->laQueSeUsa($linea, $posiciones, $hermanas, $periodo['hasta'], $idProveedor);
+                        if (!isset($usada['error']) && $usada['datos'] === null) {
+                            $usada = $this->laQueAlcanza($linea, $posiciones, $falta['datos'], $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias);
+                        }
+                        if (isset($usada['error'])) {
+                            $error = $usada;
+                            break;
+                        }
+                        if ($usada['datos'] === null) {
+                            $dudas[] = $usada['duda'];
+                        } else {
+                            $completa[$id] = $usada['datos'];
+                            $avisos[] = $usada['aviso'];
+                            $otraVez = true;
+                        }
+                    }
+                }
+            }
+        }
+        foreach ($hermanas as $posicion => $hermana) {
+            if ($hermana['toma'] === 'vendido' && trim($hermana['escrita']) === '' && isset($cantidades[$posicion])) {
+                $hermanas[$posicion]['calculada'] = $cantidades[$posicion];
+            }
+        }
+        $respuesta = array('datos' => $hermanas, 'avisos' => $avisos);
+        if ($error !== null) {
+            $respuesta = $error;
+        } elseif (count($dudas) > 0) {
+            $respuesta = array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas)));
+        }
+
+        return $respuesta;
+    }
+
+    private function recetasQueCubren($version, $hermanas)
+    {
+        // @ Objetivo
+        // Por producto, las recetas que toman lo vendido y lo dan. Si sale de la elegida, solo ella, con la
+        // marca -1. Si alguna de las que lo dan lleva una cantidad escrita o toma lo generado o lo disponible,
+        // lo cubre esa, y no hay ninguna que calcular.
+        // @ Devolvemos
+        //      (array) por idArticulo, las posiciones en $hermanas.
+        $cubre = array();
+        $yaCubiertos = array();
+        foreach ($version['lineas'] as $linea) {
+            if ($linea['sentido'] === 'salida') {
+                $cubre[(int) $linea['idArticulo']] = array(-1);
+            }
+        }
+        foreach ($hermanas as $posicion => $hermana) {
+            $calculada = $hermana['toma'] === 'vendido' && trim($hermana['escrita']) === '';
+            $daAlgo = $hermana['toma'] !== 'escrita' || trim($hermana['escrita']) !== '';
+            foreach ($hermana['version']['lineas'] as $linea) {
+                $id = (int) $linea['idArticulo'];
+                if ($daAlgo && $linea['sentido'] === 'salida' && (!isset($cubre[$id]) || $cubre[$id] !== array(-1))) {
+                    $cubre[$id][] = $posicion;
+                    if (!$calculada) {
+                        $yaCubiertos[] = $id;
+                    }
+                }
+            }
+        }
+        foreach ($yaCubiertos as $id) {
+            $cubre[$id] = array();
+        }
+
+        return $cubre;
+    }
+
+    private function cantidadesDeLoVendido($deAbajoArriba, $hermanas, $cubre, $completa, $anteriores, $periodo, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Una vuelta de conLoVendido(): lo que entra en cada receta, de la última hacia el producto de partida,
+        // para sumar a lo que falta de cada producto lo que piden las recetas que parten de él. Una receta sin
+        // nada que cubrir queda a 0. La que toma lo generado o lo disponible no pide nada a la de encima: se
+        // sirve de lo que haya.
+        // @ Parametros
+        //      $cubre -> por producto, las recetas que lo cubren, de recetasQueCubren().
+        //      $completa -> por producto que dan varias, la que pone lo que las demás no dan.
+        //      $anteriores -> las cantidades de la vuelta anterior. Ninguna baja, para que lo completado siga cubierto.
+        // @ Devolvemos
+        //      ['datos'] con la cantidad de cada receta y ['pedido'] con lo que piden de cada producto; o ['error'].
+        $cantidades = array();
+        $pedido = array();
         $error = null;
         foreach ($deAbajoArriba as $posicion) {
             $receta = $hermanas[$posicion];
@@ -2926,56 +3023,188 @@ class RelacionesAplicacion extends RelacionesModelo
                 break;
             }
             $cantidad = $escrita['datos'];
-            if ($cantidad === null && $receta['toma'] !== 'vendido') {
-                $cantidad = 0.0;
-            } elseif ($cantidad === null) {
-                $cantidad = 0.0;
-                $entra = 1.0;
-                foreach ($receta['version']['lineas'] as $linea) {
-                    if ($linea['sentido'] === 'entrada') {
-                        $entra = (float) $linea['cantidad'];
-                    }
-                }
+            if ($cantidad === null) {
+                $cantidad = isset($anteriores[$posicion]) ? $anteriores[$posicion] : 0.0;
                 foreach ($receta['version']['lineas'] as $linea) {
                     $id = (int) $linea['idArticulo'];
-                    if ($linea['sentido'] === 'salida' && in_array($posicion, $cubre[$id], true)) {
+                    $laCubre = $receta['toma'] === 'vendido' && $linea['sentido'] === 'salida'
+                        && ($cubre[$id] === array($posicion) || (isset($completa[$id]) && $completa[$id] === $posicion));
+                    if ($laCubre) {
                         $falta = $this->loQueFalta($id, isset($pedido[$id]) ? $pedido[$id] : 0.0, $periodo, $traspaso, $consultaDeExistencias);
                         if (isset($falta['error'])) {
                             $error = $falta;
                             break 2;
                         }
-                        if ($falta['datos'] > 0 && count($cubre[$id]) > 1) {
-                            $usada = $this->laQueSeUsa($linea, $cubre[$id], $hermanas, $periodo['hasta'], $idProveedor);
-                            if (isset($usada['error'])) {
-                                $error = $usada;
-                                break 2;
-                            }
-                            $cubre[$id] = $usada['datos'];
-                            if (isset($usada['duda'])) {
-                                $dudas[] = $usada['duda'];
-                            }
-                            if (isset($usada['aviso'])) {
-                                $avisos[] = $usada['aviso'];
-                            }
-                            if ($cubre[$id] !== array($posicion)) {
-                                continue;
-                            }
-                        }
-                        $cantidad = max($cantidad, $this->minimoRedondeado($falta['datos'], (float) $linea['cantidad'] / $entra, $linea['unidad']));
+                        $laPieza = $this->lineaDeLaPieza($receta, $id);
+                        $deLasOtras = $this->loQueDanDe($id, array_diff($cubre[$id], array($posicion)), $hermanas, $anteriores);
+                        $cantidad = max($cantidad, $this->minimoRedondeado(round($falta['datos'] - $deLasOtras, 3), $laPieza['porUnidad'], $linea['unidad']));
                     }
                 }
-                $hermanas[$posicion]['calculada'] = $cantidad;
             }
+            $cantidades[$posicion] = $cantidad;
             if (!isset($pedido[$receta['idEntrada']])) {
                 $pedido[$receta['idEntrada']] = 0.0;
             }
             $pedido[$receta['idEntrada']] += $cantidad;
         }
-        $respuesta = array('datos' => $hermanas, 'avisos' => $avisos);
+        $respuesta = array('datos' => $cantidades, 'pedido' => $pedido);
         if ($error !== null) {
             $respuesta = $error;
-        } elseif (count($dudas) > 0) {
-            $respuesta = array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas) . ' Quita la que no uses o escribe la cantidad de una, y vuelve a calcular.'));
+        }
+
+        return $respuesta;
+    }
+
+    private function lineaDeLaPieza($receta, $idArticulo)
+    {
+        // @ Objetivo
+        // La línea de una receta por la que sale un producto, con lo que da por cada unidad que entra.
+        // @ Devolvemos
+        //      (array) la línea y su porUnidad, o null si no sale de ella.
+        $encontrada = null;
+        $entra = 1.0;
+        foreach ($receta['version']['lineas'] as $linea) {
+            if ($linea['sentido'] === 'entrada') {
+                $entra = (float) $linea['cantidad'];
+            } elseif ((int) $linea['idArticulo'] === (int) $idArticulo) {
+                $encontrada = $linea;
+            }
+        }
+        if ($encontrada !== null) {
+            $encontrada['porUnidad'] = (float) $encontrada['cantidad'] / $entra;
+        }
+
+        return $encontrada;
+    }
+
+    private function loQueDanDe($idArticulo, $posiciones, $hermanas, $cantidades)
+    {
+        // @ Objetivo
+        // Lo que dan de un producto entre varias recetas, con la cantidad que entra en cada una.
+        $suma = 0.0;
+        foreach ($posiciones as $posicion) {
+            if (isset($cantidades[$posicion])) {
+                $linea = $this->lineaDeLaPieza($hermanas[$posicion], $idArticulo);
+                $suma += $cantidades[$posicion] * $linea['porUnidad'];
+            }
+        }
+
+        return $suma;
+    }
+
+    private function loQueTomanDe($idArticulo, $hermanas, $cantidades)
+    {
+        // @ Objetivo
+        // Lo que entra de un producto entre todas las recetas añadidas que parten de él.
+        $suma = 0.0;
+        foreach ($hermanas as $posicion => $hermana) {
+            if ($hermana['idEntrada'] === $idArticulo) {
+                $suma += $cantidades[$posicion];
+            }
+        }
+
+        return $suma;
+    }
+
+    private function loQueCabe($posicion, $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Lo más que puede entrar en una receta añadida: lo disponible de su producto en el periodo y lo que pueden
+        // dar de él las recetas que lo generan, menos lo que ya toman las otras.
+        // @ Parametros
+        //      $cantidades -> lo que entra ahora en cada una.
+        //      $partida -> la de conLoVendido().
+        // @ Devolvemos
+        //      ['datos'] con la cantidad; o ['error'].
+        $idEntrada = $hermanas[$posicion]['idEntrada'];
+        $cabe = $cantidades[$posicion] - $this->loQueTomanDe($idEntrada, $hermanas, $cantidades);
+        $error = null;
+        if ($idEntrada === $partida['idArticulo']) {
+            $cabe += $partida['disponible'] - (float) $partida['escrita'];
+        } else {
+            $lectura = $this->loDisponible($idEntrada, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
+            if (isset($lectura['error'])) {
+                $error = $lectura;
+            } elseif ($lectura['datos']['existencias'] > 0 && $lectura['datos']['disponible'] > 0) {
+                $cabe += $lectura['datos']['disponible'];
+            }
+            $enLaElegida = $partida['escrita'];
+            if ($enLaElegida === null) {
+                $enLaElegida = $partida['disponible'] - $this->loQueTomanDe($partida['idArticulo'], $hermanas, $cantidades);
+            }
+            $laPieza = $this->lineaDeLaPieza(array('version' => $version), $idEntrada);
+            if ($laPieza !== null) {
+                $cabe += $enLaElegida * $laPieza['porUnidad'];
+            }
+            foreach ($hermanas as $otra => $hermana) {
+                $laPieza = $this->lineaDeLaPieza($hermana, $idEntrada);
+                if ($laPieza !== null && $error === null) {
+                    $entra = array('datos' => $cantidades[$otra]);
+                    if (trim($hermana['escrita']) === '' && $hermana['toma'] !== 'escrita') {
+                        $entra = $this->loQueCabe($otra, $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias);
+                    }
+                    if (isset($entra['error'])) {
+                        $error = $entra;
+                    } else {
+                        $cabe += $entra['datos'] * $laPieza['porUnidad'];
+                    }
+                }
+            }
+        }
+        $respuesta = array('datos' => round(max(0.0, $cabe), 3));
+        if ($error !== null) {
+            $respuesta = $error;
+        }
+
+        return $respuesta;
+    }
+
+    private function laQueAlcanza($linea, $posiciones, $falta, $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // De varias recetas que dan un producto que no alcanza, sin saber cuál se usa: la única en la que cabe la
+        // cantidad que lo cubre. Si cabe en varias, o en ninguna, lo que se dice para que elija la persona.
+        // @ Parametros
+        //      $linea -> la línea del producto en una de las recetas.
+        //      $falta -> lo que hay que sacar de él entre todas, de loQueFalta().
+        // @ Devolvemos
+        //      ['datos'] con la posición de la única, y ['aviso']; ['datos'] a null y ['duda'] (texto); o ['error'].
+        $dan = $this->loQueDanDe($linea['idArticulo'], $posiciones, $hermanas, $cantidades);
+        $queFalta = $this->numeroLegible(round($falta - $dan, 3)) . ' ' . $linea['unidad'];
+        $todas = array();
+        $alcanzan = array();
+        $opciones = array();
+        $error = null;
+        foreach ($posiciones as $posicion) {
+            $nombre = '«' . $hermanas[$posicion]['nombre'] . '»';
+            $todas[] = $nombre;
+            $laPieza = $this->lineaDeLaPieza($hermanas[$posicion], $linea['idArticulo']);
+            $deLasOtras = $dan - $cantidades[$posicion] * $laPieza['porUnidad'];
+            $necesaria = $this->minimoRedondeado(round($falta - $deLasOtras, 3), $laPieza['porUnidad'], $linea['unidad']);
+            $cabe = $this->loQueCabe($posicion, $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias);
+            if (isset($cabe['error'])) {
+                $error = $cabe;
+                break;
+            }
+            if ($necesaria <= $cabe['datos']) {
+                $alcanzan[$posicion] = $nombre;
+                $opciones[] = $this->numeroLegible($necesaria) . ' ' . $linea['unidad'] . ' en ' . $nombre;
+            }
+        }
+        $respuesta = array('datos' => null);
+        if ($error !== null) {
+            $respuesta = $error;
+        } elseif (count($alcanzan) === 1) {
+            $respuesta = array('datos' => key($alcanzan), 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta ' . reset($alcanzan)
+                . ', la única con producto para los ' . $queFalta . ' que faltan.'));
+        } elseif (count($alcanzan) > 1) {
+            $ultima = array_pop($alcanzan);
+            $respuesta['duda'] = '«' . $linea['articulo'] . '» sale de ' . implode(', ', $alcanzan) . ' y ' . $ultima . ', y faltan ' . $queFalta
+                . '. Escribe ' . implode(' o ', $opciones) . ', o quita la que no uses, y vuelve a calcular.';
+        } else {
+            $ultima = array_pop($todas);
+            $respuesta['duda'] = '«' . $linea['articulo'] . '» sale de ' . implode(', ', $todas) . ' y ' . $ultima . ', y ninguna tiene producto para los ' . $queFalta
+                . ' que faltan. Quita las que no uses, o pon «Lo generado» en las que sí y en las que les dan el producto, y vuelve a calcular.';
         }
 
         return $respuesta;
@@ -2984,50 +3213,36 @@ class RelacionesAplicacion extends RelacionesModelo
     private function laQueSeUsa($linea, $posiciones, $hermanas, $hasta, $idProveedor)
     {
         // @ Objetivo
-        // De varias recetas que dan un mismo producto, cuál lo cubre: la que lleva una cantidad escrita o
-        // toma lo generado o lo disponible y, si no hay, la última que se aplicó. Se lee en el último albarán guardado
+        // De varias recetas que dan un mismo producto, la última que se aplicó. Se lee en el último albarán guardado
         // de ese proveedor, hasta el final del periodo, con el producto y una de ellas en su detalle.
         // @ Parametros
         //      $linea -> la línea del producto en una de las recetas.
         //      $posiciones -> las de esas recetas en $hermanas.
         // @ Devolvemos
-        //      ['datos'] con las posiciones de las que lo cubren —la que se usa, y ninguna si no se
-        //      sabe—, con ['aviso'] si se tomó de un albarán y ['duda'] (texto) si no se sabe; o ['error'].
-        $escritas = array();
+        //      ['datos'] con la posición de la que se usa, o null si no se sabe, y ['aviso'] con el
+        //      albarán del que se tomó; o ['error'].
         $posicionDe = array();
-        $nombres = array();
         foreach ($posiciones as $posicion) {
-            if (trim($hermanas[$posicion]['escrita']) !== '' || $hermanas[$posicion]['toma'] !== 'vendido') {
-                $escritas[] = $posicion;
-            }
             $posicionDe[$hermanas[$posicion]['numRelacion']] = $posicion;
-            $nombres[] = '«' . $hermanas[$posicion]['nombre'] . '»';
         }
-        if (count($escritas) > 0) {
-            $respuesta = array('datos' => $escritas);
-        } else {
-            $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.cdetalle FROM albprot c JOIN albprolinea l ON l.idalbpro = c.id'
-                . " WHERE c.idProveedor = ? AND DATE(c.Fecha) <= ? AND l.idArticulo = ? AND l.estadoLinea = 'Activo' ORDER BY c.Fecha DESC, c.id DESC";
-            $respuesta = $this->consultaPreparada($sql, array($idProveedor, $hasta, $linea['idArticulo']));
-            if (!isset($respuesta['error'])) {
-                $ultimo = null;
-                $usadas = array();
-                foreach ($respuesta['datos'] as $fila) {
-                    if (preg_match('/ · REL (\d+) v\d+\.\d+( · ENT \d+)?$/u', (string) $fila['cdetalle'], $partes) && isset($posicionDe[(int) $partes[1]])
-                        && ($ultimo === null || $ultimo['id'] === $fila['id'])) {
-                        $ultimo = $fila;
-                        $usadas[(int) $partes[1]] = $posicionDe[(int) $partes[1]];
-                    }
+        $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.cdetalle FROM albprot c JOIN albprolinea l ON l.idalbpro = c.id'
+            . " WHERE c.idProveedor = ? AND DATE(c.Fecha) <= ? AND l.idArticulo = ? AND l.estadoLinea = 'Activo' ORDER BY c.Fecha DESC, c.id DESC";
+        $respuesta = $this->consultaPreparada($sql, array($idProveedor, $hasta, $linea['idArticulo']));
+        if (!isset($respuesta['error'])) {
+            $ultimo = null;
+            $usadas = array();
+            foreach ($respuesta['datos'] as $fila) {
+                if (preg_match('/ · REL (\d+) v\d+\.\d+( · ENT \d+)?$/u', (string) $fila['cdetalle'], $partes) && isset($posicionDe[(int) $partes[1]])
+                    && ($ultimo === null || $ultimo['id'] === $fila['id'])) {
+                    $ultimo = $fila;
+                    $usadas[(int) $partes[1]] = $posicionDe[(int) $partes[1]];
                 }
-                if (count($usadas) === 1) {
-                    $usada = reset($usadas);
-                    $respuesta = array('datos' => array($usada), 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta «' . $hermanas[$usada]['nombre']
-                        . '», como en el albarán ' . $ultimo['Numalbpro'] . ' del ' . $this->fechaLegible($ultimo['fecha']) . '.'));
-                } else {
-                    $ultimaReceta = array_pop($nombres);
-                    $respuesta = array('datos' => array(), 'duda' => '«' . $linea['articulo'] . '» sale de ' . implode(', ', $nombres) . ' y ' . $ultimaReceta
-                        . ', y lo aplicado antes no dice cuál se usa.');
-                }
+            }
+            $respuesta = array('datos' => null);
+            if (count($usadas) === 1) {
+                $usada = reset($usadas);
+                $respuesta = array('datos' => $usada, 'aviso' => $this->montarAdvertencia('info', '«' . $linea['articulo'] . '»: con la receta «' . $hermanas[$usada]['nombre']
+                    . '», como en el albarán ' . $ultimo['Numalbpro'] . ' del ' . $this->fechaLegible($ultimo['fecha']) . '.'));
             }
         }
 
