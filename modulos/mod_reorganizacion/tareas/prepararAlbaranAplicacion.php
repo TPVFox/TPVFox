@@ -41,6 +41,8 @@ if ($ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion'
             $peticion[$campo] = (string) $_POST[$campo];
         }
     }
+    $ClasesParametros = new ClaseParametros($URLCom . '/modulos/mod_reorganizacion/parametros.xml');
+    $peticion['entradasAnteriores'] = entradasAnterioresDeAplicar($ClasesParametros->getRoot());
     // Con toda la cadena, las cantidades según lo vendido. Es el único valor que se admite de fuera.
     if (isset($_POST['cantidades']) && $_POST['cantidades'] === 'vendido') {
         $peticion['cantidades'] = 'vendido';

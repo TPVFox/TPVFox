@@ -644,3 +644,45 @@ function htmlRecetasQueAlcanzan($opciones)
 
     return $html;
 }
+
+function entradasAnterioresDeAplicar($raizXml)
+{
+    // @ Objetivo:
+    // De cuántas entradas anteriores se resta una venta al aplicar una relación, según la configuración.
+    // @ Parametros:
+    // $raizXml -> (SimpleXMLElement) La raíz de parametros.xml.
+    // @ Devolvemos:
+    // (int) De 1 a 12; 3 si falta o no vale.
+    $escrito = (string) $raizXml->configuracion->aplicar_relacion->entradas_anteriores;
+    $anteriores = 3;
+    if (ctype_digit($escrito) && (int) $escrito >= 1 && (int) $escrito <= 12) {
+        $anteriores = (int) $escrito;
+    }
+
+    return $anteriores;
+}
+
+function guardarEntradasAnterioresDeAplicar($raizXml, $datos)
+{
+    // @ Objetivo:
+    // Poner en la configuración de cuántas entradas anteriores se resta una venta. No escribe el fichero.
+    // @ Parametros:
+    // $raizXml -> (SimpleXMLElement) La raíz de parametros.xml, que puede ser una copia sin esa sección.
+    // $datos -> (array) entradasAnteriores, como se escribió.
+    // @ Devolvemos:
+    // (array) ok y, si no vale, motivo.
+    $escrito = '';
+    if (isset($datos['entradasAnteriores'])) {
+        $escrito = trim((string) $datos['entradasAnteriores']);
+    }
+    $respuesta = array('ok' => false, 'motivo' => 'Escribe un número entero de 1 a 12.');
+    if (ctype_digit($escrito) && (int) $escrito >= 1 && (int) $escrito <= 12) {
+        if (!isset($raizXml->configuracion->aplicar_relacion)) {
+            $raizXml->configuracion->addChild('aplicar_relacion');
+        }
+        $raizXml->configuracion->aplicar_relacion->entradas_anteriores = $escrito;
+        $respuesta = array('ok' => true);
+    }
+
+    return $respuesta;
+}

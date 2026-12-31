@@ -392,7 +392,7 @@ switch ($pulsado) {
         $dedonde = $_POST['dedonde'];
         $xml = $ClasesParametros->getNodeInternBySection('configuracion', $seccion);
         $vistaUrl = 'tareas/modalConfigXML' . $seccion . '.php';
-        include_once $vistaUrl;
+        include $vistaUrl;
         // $respuesta['html'] se genera dentro del archivo incluido
         echo json_encode($respuesta);
         return $respuesta;
@@ -406,6 +406,11 @@ switch ($pulsado) {
     case 'guardarConfiguracionXML':
         $seccion = $_POST['seccion'];
         $datos = json_decode($_POST['datos'], true);
+        if ($seccion === 'aplicar_relacion') {
+            include 'tareas/guardarConfiguracionAplicacion.php';
+            echo json_encode($respuesta);
+            return $respuesta;
+        }
         $ClasesParametros = new ClaseParametros('parametros.xml');
         $xml = $ClasesParametros->getNodeInternBySection('configuracion', $seccion);
         guardarConfiguracionXML($xml, $datos, $seccion);

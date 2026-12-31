@@ -8,7 +8,7 @@
 // resultado, que no se edita: los avisos, una tabla con lo que salió, lo que hizo falta y lo que queda de cada
 // pieza, y el botón de preparar.
 // @ Parametros (de AplicarRelacion.php)
-//      $avisos, $especiales, $relacionesAplicables, $proveedores y $puedePreparar.
+//      $avisos, $especiales, $relacionesAplicables, $proveedores, $puedePreparar y $puedeConfigurar.
 ?>
 <div class="container">
     <div class="row">
@@ -87,10 +87,17 @@
                                         <input type="checkbox" id="porEntradasAplicacion" onchange="cambiarDatoAplicacion('un albarán por cada albarán de entrada')">
                                         Un albarán por cada albarán de entrada
                                     </label>
-                                    <p class="help-block">Solo al aplicar un mes: lo que se aplica se reparte entre los albaranes de entrada del producto del mes, en proporción a lo que trajo cada uno, y se prepara un albarán por entrada, con su fecha. Una entrada ya aplicada así no se reparte de nuevo.</p>
+                                    <p class="help-block">Solo al aplicar un mes: lo que se aplica se reparte entre los albaranes de entrada del producto del mes, según lo que queda por despiezar de cada uno, y se prepara un albarán por entrada, con su fecha. Una entrada ya aplicada así no se reparte de nuevo.</p>
                                 </div>
                                 <div id="entradasAplicacion" class="col-md-12"></div>
                                 <div id="zonaDestinoAplicacion" class="form-group col-md-12"></div>
+                                <?php if ($puedeConfigurar) { ?>
+                                    <div class="col-md-12">
+                                        <button id="btnConfigurarAplicacion" type="button" class="btn btn-default btn-sm pull-right" onclick="abrirConfiguracionAplicacion()">
+                                            <span class="glyphicon glyphicon-cog"></span> Configuración
+                                        </button>
+                                    </div>
+                                <?php } ?>
                             </div>
                         </div>
                     </div>
@@ -194,6 +201,8 @@
                                     <th>Entrada</th>
                                     <th>Fecha</th>
                                     <th>Trajo</th>
+                                    <th>Vendido entero</th>
+                                    <th>Le toca</th>
                                     <th>Despiezado</th>
                                     <th>Su despiece</th>
                                     <th>Estado</th>

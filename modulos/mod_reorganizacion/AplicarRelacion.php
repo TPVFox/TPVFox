@@ -48,6 +48,7 @@ if (isset($estructura['error']) || $estructura['datos'] !== 'instalada') {
     }
 }
 $puedePreparar = $ClasePermisos->getAccion('Preparar') == 1;
+$puedeConfigurar = $ClasePermisos->getAccion('Configurar') == 1;
 ?>
 <!DOCTYPE html>
 <html>
@@ -61,6 +62,10 @@ $puedePreparar = $ClasePermisos->getAccion('Preparar') == 1;
     <?php
     include_once $URLCom . '/modulos/mod_menu/menu.php';
     include __DIR__ . '/template/view_aplicar_relacion.php';
+    if ($puedeConfigurar) {
+        echo '<script src="' . $HostNombre . '/plugins/modal/func_modal.js?v=' . filemtime($URLCom . '/plugins/modal/func_modal.js') . '"></script>';
+        include $URLCom . '/plugins/modal/ventanaModal.php';
+    }
     ?>
 </body>
 

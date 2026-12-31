@@ -13,6 +13,7 @@
     <vista nombre="AplicarRelacion.php" descripcion="Aplicar una relación a un periodo" permiso="0">
         <accion nombre="ver" descripcion="Calcular la aplicación de una relación" permiso="0"></accion>
         <accion nombre="Preparar" descripcion="Preparar el albarán de compras de la aplicación" permiso="0"></accion>
+        <accion nombre="Configurar" descripcion="Cambiar cuántas entradas se miran al aplicar una relación" permiso="0"></accion>
     </vista>
     <vista nombre="SinMovimientos.php" descripcion="Los que no tienen movimientos en el año" permiso="0">
         <accion nombre="ver" descripcion="Buscar productos, clientes y proveedores sin movimientos" permiso="0"></accion>

@@ -25,6 +25,10 @@
                 <familia id="42">Packaging</familia>
             </familias_excluidas>
         </cierre_stock_anual>
+        <aplicar_relacion>
+            <!-- De cuántas entradas anteriores se resta una venta que no cabe en la última: de 1 a 12 -->
+            <entradas_anteriores>3</entradas_anteriores>
+        </aplicar_relacion>
     </configuracion>
     <cajas_input data-obj="id_input">
         <caja_input>

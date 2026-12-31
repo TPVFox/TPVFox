@@ -888,6 +888,34 @@ function cambiarDatoAplicacion(campo) {
   limpiarResultadoAplicacion();
 }
 
+function abrirConfiguracionAplicacion() {
+  // La ventana la compone el servidor.
+  console.log("Aplicar relación: abrir la configuración");
+  ajaxAplicarRelacion({ pulsado: "abrirConfiguracionXML", seccion: "aplicar_relacion", dedonde: "aplicarRelacion" }, function (respuesta) {
+    var obj = JSON.parse(respuesta);
+    if (obj.error) {
+      $("#avisosAplicacion").html(obj.error);
+    } else {
+      abrirModal("Configuración de aplicar una relación", obj.html);
+    }
+  });
+}
+
+function guardarConfiguracionAplicacion() {
+  // Guardada, lo calculado con la anterior ya no vale.
+  var datos = { entradasAnteriores: $("#entradasAnterioresAplicacion").val() };
+  console.log("Aplicar relación: guardar la configuración", datos);
+  ajaxAplicarRelacion({ pulsado: "guardarConfiguracionXML", seccion: "aplicar_relacion", datos: JSON.stringify(datos) }, function (respuesta) {
+    var obj = JSON.parse(respuesta);
+    if (obj.error) {
+      $("#avisoConfiguracionAplicacion").html(obj.error);
+    } else {
+      cerrarPopUp();
+      cambiarDatoAplicacion("la configuración");
+    }
+  });
+}
+
 function marcarOpcionesCambiadasAplicacion() {
   // El título de «Más opciones» dice si alguna no es la de partida, aunque el panel esté cerrado.
   var destino = $("#destinoAplicacion").val();
@@ -972,8 +1000,8 @@ function pintarResultadoAplicacion(obj) {
 }
 
 function pintarEntradasDelDespieceAplicacion(validacion) {
-  // De un mes aplicado por entradas, una fila por albarán de entrada: lo que trajo, lo que se despiezó y en qué
-  // quedó. Sin ninguno hecho así, no hay panel.
+  // De un mes aplicado por entradas, una fila por albarán de entrada: lo que trajo, lo que se vendió entero, lo
+  // que le toca, lo que se despiezó y en qué quedó. Sin ninguno hecho así, no hay panel.
   if (!validacion || validacion.porEntrada.length === 0) {
     return;
   }
@@ -981,12 +1009,16 @@ function pintarEntradasDelDespieceAplicacion(validacion) {
   $.each(validacion.porEntrada, function (indice, entrada) {
     var estado = entrada.estado;
     if (estado === "De más") {
-      estado += ": " + cantidadLegibleAplicacion(entrada.despiezado - entrada.trajo) + " " + entrada.unidad;
+      estado += ": " + cantidadLegibleAplicacion(entrada.despiezado - entrada.toca) + " " + entrada.unidad;
+    } else if (estado === "De menos") {
+      estado += ": " + cantidadLegibleAplicacion(entrada.toca - entrada.despiezado) + " " + entrada.unidad;
     }
     $("<tr>")
       .append($("<td>").text(entrada.numero))
       .append($("<td>").text(fechaLegibleAplicacion(entrada.fecha)))
       .append($("<td>").text(cantidadLegibleAplicacion(entrada.trajo) + " " + entrada.unidad))
+      .append($("<td>").text(cantidadLegibleAplicacion(entrada.vendido) + " " + entrada.unidad))
+      .append($("<td>").text(cantidadLegibleAplicacion(entrada.toca) + " " + entrada.unidad))
       .append($("<td>").text(cantidadLegibleAplicacion(entrada.despiezado) + " " + entrada.unidad))
       .append($("<td>").text(entrada.despieces.join(", ")))
       .append($("<td>").text(estado))
@@ -1087,7 +1119,7 @@ function pintarDatosAplicacion(datos) {
     if (datos.primeraEntrada) {
       desde = ", desde la primera entrada del " + fechaLegibleAplicacion(datos.primeraEntrada);
     }
-    lineas.push("Movimientos del periodo: " + cantidadLegibleAplicacion(datos.cantidadADespiezar) + " " + unidad + desde);
+    lineas.push("Sin despiezar de las entradas del periodo: " + cantidadLegibleAplicacion(datos.cantidadADespiezar) + " " + unidad + desde);
   }
   if (datos.disponible !== undefined) {
     var descontado = "";
