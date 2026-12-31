@@ -132,12 +132,12 @@ dos veces, y no puede usar `DELIMITER`, que es del cliente de MySQL.
 Sin número en el nombre, un parche no se aplica desde la pantalla. El usuario de MySQL tiene que poder crear y cambiar tablas y
 vistas.
 
-**El único que se apunta a sí mismo es `install_update_migraciones.sql`:** crea lo que usan los apuntes, mira qué parches anteriores
+**El único que se apunta a sí mismo es `install_update_v0.4.5.36.sql`:** crea lo que usan los apuntes, mira qué parches anteriores
 tiene la base y los apunta, sin `start_time`. El programa lo aplica el primero. Su nombre está en `PARCHE_APUNTES`, en
-`modulos/mod_copia_seguridad/clases/ClaseParchesBase.php`: al darle número, se cambia también ahí.
+`modulos/mod_copia_seguridad/clases/ClaseParchesBase.php`.
 
 Una base sin filas en esta tabla **no está sin migrar: está sin registrar**. Hay que aplicarle
-`install_update_migraciones.sql`.
+`install_update_v0.4.5.36.sql`.
 
 La pantalla de copias de seguridad compara esta tabla con los ficheros de `BD/Update` y dice qué parches faltan.
 

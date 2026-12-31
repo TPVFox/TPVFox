@@ -12,8 +12,8 @@ class ClaseParchesBase extends TFModelo
     // Los parches hasta este número ya van dentro del esquema base, BD/BDtpv/tpvfox_V_0_4-2.84.sql
     const ESQUEMA_BASE = '0.4.2.84';
 
-    // Crea lo que usan los apuntes y reconoce los parches que la base ya tiene: va el primero. Cambia al darle número
-    const PARCHE_APUNTES = 'install_update_migraciones.sql';
+    // Crea lo que usan los apuntes y reconoce los parches que la base ya tiene: va el primero
+    const PARCHE_APUNTES = 'install_update_v0.4.5.36.sql';
 
     public function leerEstado($carpeta)
     {

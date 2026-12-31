@@ -1,13 +1,7 @@
 -- La vista de stock: una fila por cada movimiento del año en curso, que es el de la tienda principal. No toca datos.
--- Va detrás de install_update_v0.4.4.300.sql, que trae los conteos, y de install_update_migraciones.sql.
+-- Va detrás de install_update_v0.4.4.300.sql, que trae los conteos.
 -- Repetible. Los años anteriores se añaden desde Reorganización: si se repite, hay que volver a añadirlos.
--- 4005062 es la versión 0.4.5.62, con tres cifras por parte y sin los ceros de delante: la línea del último tag y los
--- commits desde él. Es provisional: se cambia al unir la rama a desarrollo.
 SET NAMES utf8mb4;
-
-INSERT INTO `migraciones` (`version`, `migration_name`, `start_time`)
-VALUES (4005062, 'install_update_vistaStock.sql', NOW())
-ON DUPLICATE KEY UPDATE `migration_name` = VALUES(`migration_name`), `start_time` = NOW(), `end_time` = NULL;
 
 CREATE OR REPLACE SQL SECURITY INVOKER VIEW `vw_movimientos_stock` AS
 SELECT l.idArticulo, (SELECT CAST(ano AS SIGNED) FROM tiendas WHERE tipoTienda = 'principal' LIMIT 1) AS ejercicio, d.idTienda,
@@ -37,8 +31,3 @@ SELECT r.idArticulo, (SELECT CAST(ano AS SIGNED) FROM tiendas WHERE tipoTienda =
 FROM stocksRegularizacion r LEFT JOIN stocksRegularizacion c ON c.id = r.idConteo
   LEFT JOIN stocksRegularizaciont h ON h.id = c.idstocksRegularizaciont
 WHERE r.idstocksRegularizaciont IS NULL AND r.estado = 'Activo';
-
-SET SESSION group_concat_max_len = 16777216;
-UPDATE `migraciones`
-SET `end_time` = NOW(), `estructura` = (SELECT `estructura` FROM `vw_estado_tablas`)
-WHERE `version` = 4005062;

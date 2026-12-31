@@ -4,7 +4,7 @@
 -- Si después se aplica uno de los parches que faltaban, se repite este para apuntarlo.
 
 INSERT INTO `migraciones` (`version`, `migration_name`, `start_time`)
-VALUES (4005036, 'install_update_migraciones.sql', NOW())
+VALUES (4005036, 'install_update_v0.4.5.36.sql', NOW())
 ON DUPLICATE KEY UPDATE `migration_name` = VALUES(`migration_name`), `start_time` = NOW(), `end_time` = NULL;
 
 ALTER TABLE `migraciones` ADD COLUMN IF NOT EXISTS `estructura` longtext DEFAULT NULL;
@@ -91,7 +91,7 @@ FROM (
     (SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
       AND TABLE_NAME = 'permisos' AND INDEX_NAME = 'permisos_usuario_modulo_vista_accion') = 1
   UNION ALL
-  SELECT 4005029, 'install_update_relacionesAjuste.sql',
+  SELECT 4005029, 'install_update_v0.4.5.29.sql',
     (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
       AND TABLE_NAME IN ('relaciones', 'relacionesTemporales') AND COLUMN_NAME = 'ajustePeso') = 2
 ) p
