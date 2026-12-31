@@ -2897,7 +2897,8 @@ class RelacionesAplicacion extends RelacionesModelo
         //      $partida -> del producto de partida, idArticulo, lo disponible y la cantidad escrita en la elegida, o null.
         // @ Devolvemos
         //      ['datos'] con las recetas añadidas y su cantidad en calculada, y ['avisos'] con la que
-        //      completa un producto; o ['error'], también si falta de alguno y no se sabe cuál.
+        //      completa un producto; o ['error'], también si falta de alguno y no se sabe cuál: entonces lleva
+        //      opciones, las recetas en las que cabe, con la cantidad que lo cubre.
         $cubre = $this->recetasQueCubren($version, $hermanas);
         $deAbajoArriba = array();
         foreach (array_reverse($arbol['derivados']) as $grupo) {
@@ -2910,11 +2911,13 @@ class RelacionesAplicacion extends RelacionesModelo
         $completa = array();
         $avisos = array();
         $dudas = array();
+        $opciones = array();
         $error = null;
         $otraVez = true;
         while ($otraVez && $error === null) {
             $otraVez = false;
             $dudas = array();
+            $opciones = array();
             $vuelta = $this->cantidadesDeLoVendido($deAbajoArriba, $hermanas, $cubre, $completa, $cantidades, $periodo, $traspaso, $consultaDeExistencias);
             if (isset($vuelta['error'])) {
                 $error = $vuelta;
@@ -2940,6 +2943,10 @@ class RelacionesAplicacion extends RelacionesModelo
                         }
                         if ($usada['datos'] === null) {
                             $dudas[] = $usada['duda'];
+                            foreach ($usada['opciones'] as $posicion => $cantidad) {
+                                // La que sirve para varios productos, con la cantidad que los cubre todos.
+                                $opciones[$posicion] = isset($opciones[$posicion]) ? max($opciones[$posicion], $cantidad) : $cantidad;
+                            }
                         } else {
                             $completa[$id] = $usada['datos'];
                             $avisos[] = $usada['aviso'];
@@ -2959,6 +2966,10 @@ class RelacionesAplicacion extends RelacionesModelo
             $respuesta = $error;
         } elseif (count($dudas) > 0) {
             $respuesta = array('error' => $this->montarAdvertencia('warning', implode(' ', $dudas)));
+            foreach ($opciones as $posicion => $cantidad) {
+                $respuesta['error']['opciones'][] = array('numRelacion' => $hermanas[$posicion]['numRelacion'], 'nombre' => $hermanas[$posicion]['nombre'],
+                    'cantidad' => $this->numeroLegible($cantidad), 'unidad' => $hermanas[$posicion]['unidad']);
+            }
         }
 
         return $respuesta;
@@ -3168,11 +3179,13 @@ class RelacionesAplicacion extends RelacionesModelo
         //      $linea -> la línea del producto en una de las recetas.
         //      $falta -> lo que hay que sacar de él entre todas, de loQueFalta().
         // @ Devolvemos
-        //      ['datos'] con la posición de la única, y ['aviso']; ['datos'] a null y ['duda'] (texto); o ['error'].
+        //      ['datos'] con la posición de la única, y ['aviso']; ['datos'] a null, ['duda'] (texto) y
+        //      ['opciones'], por posición, la cantidad en las que cabe; o ['error'].
         $dan = $this->loQueDanDe($linea['idArticulo'], $posiciones, $hermanas, $cantidades);
         $queFalta = $this->numeroLegible(round($falta - $dan, 3)) . ' ' . $linea['unidad'];
         $todas = array();
         $alcanzan = array();
+        $necesarias = array();
         $opciones = array();
         $error = null;
         foreach ($posiciones as $posicion) {
@@ -3188,10 +3201,11 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             if ($necesaria <= $cabe['datos']) {
                 $alcanzan[$posicion] = $nombre;
+                $necesarias[$posicion] = $necesaria;
                 $opciones[] = $this->numeroLegible($necesaria) . ' ' . $linea['unidad'] . ' en ' . $nombre;
             }
         }
-        $respuesta = array('datos' => null);
+        $respuesta = array('datos' => null, 'opciones' => $necesarias);
         if ($error !== null) {
             $respuesta = $error;
         } elseif (count($alcanzan) === 1) {

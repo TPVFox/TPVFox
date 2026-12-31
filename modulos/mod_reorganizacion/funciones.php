@@ -627,3 +627,20 @@ function marcarSinMovimientos($busqueda, $ids, $marcar)
 
     return $respuesta;
 }
+
+function htmlRecetasQueAlcanzan($opciones)
+{
+    // @ Objetivo:
+    // Los botones para elegir, al aplicar una relación, de qué receta salió un producto que pueden dar varias.
+    // @ Parametros:
+    // $opciones -> (array) Por receta, numRelacion, nombre, cantidad (como se teclea) y unidad.
+    // @ Devolvemos:
+    // (string) El html, un botón por receta.
+    $html = '';
+    foreach ($opciones as $opcion) {
+        $html .= '<button type="button" class="btn btn-default btn-xs elegirReceta" data-num="' . intval($opcion['numRelacion']) . '" data-cantidad="'
+            . htmlspecialchars($opcion['cantidad']) . '">' . htmlspecialchars($opcion['cantidad'] . ' ' . $opcion['unidad'] . ' en «' . $opcion['nombre'] . '»') . '</button> ';
+    }
+
+    return $html;
+}

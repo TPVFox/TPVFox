@@ -56,4 +56,9 @@ if ($ClasePermisos->getAccion('ver', array('modulo' => 'mod_reorganizacion', 'vi
     }
 
     $respuesta = $CAplicacion->calcular($peticion, new ClaseComprobacionStockConsulta());
+    foreach ($respuesta['avisos'] as $indice => $aviso) {
+        if (isset($aviso['opciones'])) {
+            $respuesta['avisos'][$indice]['botones'] = htmlRecetasQueAlcanzan($aviso['opciones']);
+        }
+    }
 }

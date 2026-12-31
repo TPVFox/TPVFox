@@ -1027,7 +1027,7 @@ function prepararAlbaranAplicacion() {
 
 function pintarAvisosAplicacion(avisos) {
   // Cada aviso con el color de su gravedad; el texto, como texto. El que trae un resumen enseña esa frase, y
-  // el mensaje entero al pulsar «Ver más».
+  // el mensaje entero al pulsar «Ver más». Los botones para elegir una receta llegan compuestos.
   var gravedades = ["success", "info", "warning", "danger"];
   $("#avisosAplicacion").empty();
   $.each(avisos, function (indice, aviso) {
@@ -1048,7 +1048,21 @@ function pintarAvisosAplicacion(avisos) {
     } else {
       caja.text(aviso.mensaje);
     }
+    if (aviso.botones) {
+      $("<div>").html(aviso.botones).appendTo(caja);
+      caja.find(".elegirReceta").on("click", function () {
+        elegirRecetaAplicacion($(this).attr("data-num"), $(this).attr("data-cantidad"));
+      });
+    }
   });
+}
+
+function elegirRecetaAplicacion(numRelacion, cantidad) {
+  // Lo mismo que escribir la cantidad en su receta y pulsar «Calcular».
+  var receta = buscarHermanaAplicacion(numRelacion);
+  receta.toma = "escrita";
+  receta.cantidad = cantidad;
+  calcularAplicacion();
 }
 
 function pintarDatosAplicacion(datos) {
