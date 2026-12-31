@@ -2486,9 +2486,9 @@ class RelacionesAplicacion extends RelacionesModelo
         // @ Objetivo
         // El precio de mercado de cada pieza: la media del coste de sus proveedores, sin contar
         // los «Especial» —el del despiece deja allí sus filas al guardar— ni las filas marcadas
-        // «inactivo». Las demás cuentan, sea cual sea su estado: la ficha del producto escribe
-        // «Tarifa» y compras «activo». Con ella, la fecha más antigua de esas filas: es antigua si
-        // pasa de tres meses.
+        // «inactivo» o con el coste a 0 €, que es un coste que no se conoce. Las demás cuentan, sea
+        // cual sea su estado: la ficha del producto escribe «Tarifa» y compras «activo». Con ella, la
+        // fecha más antigua de esas filas: es antigua si pasa de tres meses.
         // @ Devolvemos
         //      ['datos'] con la media y ['fechas'] con texto y antiguo, por idArticulo, o null si no
         //      tiene; o ['error'].
@@ -2502,7 +2502,7 @@ class RelacionesAplicacion extends RelacionesModelo
                 . ' MIN(ap.fechaActualizacion) < CURDATE() - INTERVAL 3 MONTH AS antiguo FROM articulosProveedores ap'
                 . ' JOIN proveedores p ON p.idProveedor = ap.idProveedor'
                 . ' WHERE ap.idArticulo IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
-                . " AND LOWER(ap.estado) <> 'inactivo' AND p.estado <> 'Especial'"
+                . " AND LOWER(ap.estado) <> 'inactivo' AND p.estado <> 'Especial' AND ap.coste > 0"
                 . ' GROUP BY ap.idArticulo';
             $respuesta = $this->consultaPreparada($sql, $ids);
             if (!isset($respuesta['error'])) {
