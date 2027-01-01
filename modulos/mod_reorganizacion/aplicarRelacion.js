@@ -1001,18 +1001,13 @@ function pintarResultadoAplicacion(obj) {
 
 function pintarEntradasDelDespieceAplicacion(validacion) {
   // De un mes aplicado por entradas, una fila por albarán de entrada: lo que trajo, lo que se vendió entero, lo
-  // que le toca, lo que se despiezó y en qué quedó. Sin ninguno hecho así, no hay panel.
+  // que le toca, lo que se despiezó, la diferencia y en qué quedó; y abajo, lo que suman. El botón de ajustar, o por
+  // qué no se puede, llega compuesto. Sin ninguno hecho así, no hay panel.
   if (!validacion || validacion.porEntrada.length === 0) {
     return;
   }
   var cuerpo = $("#panelEntradasAplicacion").show().find("tbody");
   $.each(validacion.porEntrada, function (indice, entrada) {
-    var estado = entrada.estado;
-    if (estado === "De más") {
-      estado += ": " + cantidadLegibleAplicacion(entrada.despiezado - entrada.toca) + " " + entrada.unidad;
-    } else if (estado === "De menos") {
-      estado += ": " + cantidadLegibleAplicacion(entrada.toca - entrada.despiezado) + " " + entrada.unidad;
-    }
     $("<tr>")
       .append($("<td>").text(entrada.numero))
       .append($("<td>").text(fechaLegibleAplicacion(entrada.fecha)))
@@ -1020,9 +1015,49 @@ function pintarEntradasDelDespieceAplicacion(validacion) {
       .append($("<td>").text(cantidadLegibleAplicacion(entrada.vendido) + " " + entrada.unidad))
       .append($("<td>").text(cantidadLegibleAplicacion(entrada.toca) + " " + entrada.unidad))
       .append($("<td>").text(cantidadLegibleAplicacion(entrada.despiezado) + " " + entrada.unidad))
+      .append($("<td>").text(cantidadLegibleAplicacion(entrada.diferencia) + " " + entrada.unidad))
       .append($("<td>").text(entrada.despieces.join(", ")))
-      .append($("<td>").text(estado))
+      .append($("<td>").text(entrada.estado))
+      .append($("<td>").html(entrada.ajuste))
       .appendTo(cuerpo);
+  });
+  var unidad = validacion.porEntrada[0].unidad;
+  var suma = $("<tr>").append($("<th>").attr("colspan", 2).text("Total"));
+  $.each(["trajo", "vendido", "toca", "despiezado", "diferencia"], function (indice, campo) {
+    $("<th>").text(cantidadLegibleAplicacion(validacion.totales[campo]) + " " + unidad).appendTo(suma);
+  });
+  suma.append($("<th>").attr("colspan", 3)).appendTo($("#panelEntradasAplicacion tfoot").empty());
+}
+
+function verAjusteAplicacion(entrada) {
+  // La ventana la compone el servidor.
+  console.log("Aplicar relación: ver el ajuste de la entrada " + entrada);
+  var parametros = peticionDeAplicacion("verAjusteAplicacion");
+  parametros.entrada = entrada;
+  ajaxAplicarRelacion(parametros, function (respuesta) {
+    var obj = JSON.parse(respuesta);
+    if (obj.ok) {
+      abrirModal("Ajustar el despiece de una entrada", obj.html);
+    } else {
+      pintarAvisosAplicacion(obj.avisos);
+    }
+  });
+}
+
+function ajustarDespieceAplicacion(entrada, huella) {
+  // Con la huella de lo que se ha visto: si algo cambió, el servidor no sigue.
+  console.log("Aplicar relación: ajustar el despiece de la entrada " + entrada);
+  var parametros = peticionDeAplicacion("ajustarDespieceAplicacion");
+  parametros.entrada = entrada;
+  parametros.huella = huella;
+  ajaxAplicarRelacion(parametros, function (respuesta) {
+    var obj = JSON.parse(respuesta);
+    if (obj.ok) {
+      window.location.href = "../mod_compras/albaran.php?tActual=" + obj.datos.idTemporal;
+    } else {
+      cerrarPopUp();
+      pintarAvisosAplicacion(obj.avisos);
+    }
   });
 }
 

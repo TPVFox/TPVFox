@@ -192,6 +192,9 @@ if ($ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion'
                     if (isset($modificado['error'])) {
                         $fallo = json_encode($modificado);
                         $idTemporal = 0;
+                    } elseif (isset($temporal['Numalbpro']) && $temporal['Numalbpro'] > 0) {
+                        // Si era un ajuste abierto, desde ahora cuenta el temporal, que lleva también estas líneas.
+                        $CAlbaranes->modEstadoAlbaran($temporal['Numalbpro'], 'Sin Guardar');
                     }
                 } elseif ($fallo === '') {
                     $fallo = 'no se pudo leer el albarán ' . $destino;

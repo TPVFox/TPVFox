@@ -204,11 +204,14 @@
                                     <th>Vendido entero</th>
                                     <th>Le toca</th>
                                     <th>Despiezado</th>
+                                    <th>Diferencia</th>
                                     <th>Su despiece</th>
                                     <th>Estado</th>
+                                    <th></th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
+                            <tfoot></tfoot>
                         </table>
                     </div>
                 </div>

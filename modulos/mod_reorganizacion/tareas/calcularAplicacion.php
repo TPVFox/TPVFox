@@ -63,4 +63,10 @@ if ($ClasePermisos->getAccion('ver', array('modulo' => 'mod_reorganizacion', 'vi
             $respuesta['avisos'][$indice]['botones'] = htmlRecetasQueAlcanzan($aviso['opciones']);
         }
     }
+    if (isset($respuesta['datos']['validacion'])) {
+        $puedePreparar = $ClasePermisos->getAccion('Preparar', array('modulo' => 'mod_reorganizacion', 'vista' => 'AplicarRelacion.php')) == 1;
+        foreach ($respuesta['datos']['validacion']['porEntrada'] as $indice => $fila) {
+            $respuesta['datos']['validacion']['porEntrada'][$indice]['ajuste'] = htmlAjusteDeLaFila($fila, $puedePreparar);
+        }
+    }
 }

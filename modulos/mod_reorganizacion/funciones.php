@@ -645,6 +645,91 @@ function htmlRecetasQueAlcanzan($opciones)
     return $html;
 }
 
+function peticionDeAjuste($post, $entradasAnteriores)
+{
+    // @ Objetivo:
+    // La petición para ajustar el despiece de una entrada, con lo que se eligió en la pantalla para calcular el periodo.
+    // @ Parametros:
+    // $post -> (array) Lo recibido.
+    // $entradasAnteriores -> (int) Las de la configuración.
+    // @ Devolvemos:
+    // (array) La petición de RelacionesAplicacion::ajusteDeLaEntrada().
+    $peticion = array('precios' => array(), 'ajustePeso' => '', 'ajusteValor' => '', 'cantidad' => '', 'hermanas' => array(), 'porEntradas' => '',
+        'cantidades' => '', 'entradasAnteriores' => $entradasAnteriores);
+    foreach (array('idProveedor', 'numRelacion', 'tipoPeriodo', 'periodo', 'version', 'idProveedorTraspaso', 'entrada') as $campo) {
+        $peticion[$campo] = '';
+        if (isset($post[$campo])) {
+            $peticion[$campo] = (string) $post[$campo];
+        }
+    }
+
+    return $peticion;
+}
+
+function htmlAjusteDeLaFila($fila, $puedePreparar)
+{
+    // @ Objetivo:
+    // Lo que lleva al final la fila de una entrada: el botón de ajustar su despiece, o por qué no se puede.
+    // @ Parametros:
+    // $fila -> (array) La de RelacionesAplicacion, con numero, ajustable y motivo.
+    // $puedePreparar -> (bool) Si el usuario tiene el permiso: sin él no hay botón.
+    // @ Devolvemos:
+    // (string) El html; vacío si no hay nada que ajustar.
+    $html = htmlspecialchars($fila['motivo']);
+    if ($fila['ajustable'] && $puedePreparar) {
+        $html = '<button type="button" class="btn btn-default btn-xs" onclick="verAjusteAplicacion(' . intval($fila['numero']) . ')">Ajustar</button>';
+    }
+
+    return $html;
+}
+
+function htmlAjusteDeLaEntrada($ajuste)
+{
+    // @ Objetivo:
+    // La ventana con lo que cambiaría en el albarán del despiece de una entrada.
+    // @ Parametros:
+    // $ajuste -> (array) Los datos de RelacionesAplicacion::ajusteDeLaEntrada().
+    // @ Devolvemos:
+    // (string) El html.
+    $fila = $ajuste['fila'];
+    $cual = 'sin guardar';
+    if ($ajuste['documento']['numero'] > 0) {
+        $cual = $ajuste['documento']['numero'];
+    }
+    $enNegativo = array();
+    $filas = '';
+    foreach ($ajuste['lineas'] as $linea) {
+        $clase = '';
+        if ($linea['quedaria'] < -0.01) {
+            $clase = ' class="text-danger"';
+            $enNegativo[$linea['idArticulo']] = $linea['articulo'];
+        }
+        $filas .= '<tr><td>' . htmlspecialchars($linea['articulo']) . '</td>';
+        foreach (array('tiene', 'tendria') as $campo) {
+            $filas .= '<td>' . cantidadDelAjuste($linea[$campo], $linea['unidad']) . '</td>';
+        }
+        $filas .= '<td' . $clase . '>' . cantidadDelAjuste($linea['quedaria'], $linea['unidad']) . '</td></tr>';
+    }
+    $html = '<p>Albarán ' . $cual . ', de la entrada ' . intval($fila['numero']) . ' del ' . date('d-m-Y', strtotime($fila['fecha'])) . ': se despiezaron '
+        . cantidadDelAjuste($fila['despiezado'], $fila['unidad']) . ' y le tocan ' . cantidadDelAjuste($fila['toca'], $fila['unidad']) . '.</p>';
+    if (count($enNegativo) > 0) {
+        $html .= '<div class="alert alert-warning">Quedaría en negativo: ' . htmlspecialchars(implode(', ', $enNegativo)) . '.</div>';
+    }
+    $html .= '<table class="table table-bordered table-hover"><thead><tr><th>Producto</th><th>Tiene</th><th>Tendría</th><th>Quedaría en el periodo</th></tr></thead>'
+        . '<tbody>' . $filas . '</tbody></table>';
+    $html .= '<p class="help-block">Se abre en compras para revisarlo. Hasta que lo guardes, no cambia nada.</p>';
+    $html .= '<button type="button" class="btn btn-primary" onclick="ajustarDespieceAplicacion(' . intval($fila['numero']) . ', \'' . $ajuste['huella'] . '\')">Ajustar</button>';
+
+    return $html;
+}
+
+function cantidadDelAjuste($cantidad, $unidad)
+{
+    // @ Objetivo:
+    // Una cantidad como se enseña en la ventana del ajuste.
+    return str_replace('.', ',', (string) round($cantidad, 3)) . ' ' . $unidad;
+}
+
 function entradasAnterioresDeAplicar($raizXml)
 {
     // @ Objetivo:

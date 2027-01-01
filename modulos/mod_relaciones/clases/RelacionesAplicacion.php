@@ -21,7 +21,6 @@ class RelacionesAplicacion extends RelacionesModelo
     const RESTO_DE_REDONDEO = 0.01;
     // Las entradas anteriores de las que se resta una venta que no cabe en la última, si no llega otro número.
     const ENTRADAS_ANTERIORES = 3;
-    const COMO_REHACER = ' Para rehacerlo, quítale las líneas en compras, guárdalo aunque avise de que no tiene productos y vuelve a aplicar el mes por entradas.';
     // Lo más que se mueve la primera de dos piezas para cuadrar el albarán, en diezmilésimas de euro por unidad.
     const CAMBIO_MAXIMO = 60;
 
@@ -274,11 +273,14 @@ class RelacionesAplicacion extends RelacionesModelo
                 $respuesta['avisos'][] = $aviso['error'];
             } else {
                 $respuesta['datos']['aviso'] = $aviso['datos'];
-                $avisoDeDuplicado = $this->advertenciaDeDuplicado($aviso['datos'], $entrada['articulo'], $periodo['desde']);
-                if ($validar && count($aviso['datos']['documentos']) > 0) {
-                    $avisoDeDuplicado['resumen'] = 'Hay despieces de «' . $entrada['articulo'] . '» en el periodo o después.';
+                if ($validar) {
+                    $avisoDeDuplicado = $this->avisoDeLosDespiecesSinGuardar((int) $entrada['idArticulo'], $periodo);
+                } else {
+                    $avisoDeDuplicado = $this->advertenciaDeDuplicado($aviso['datos'], $entrada['articulo'], $periodo['desde']);
                 }
-                $respuesta['avisos'][] = $avisoDeDuplicado;
+                if ($avisoDeDuplicado !== null) {
+                    $respuesta['avisos'][] = $avisoDeDuplicado;
+                }
                 $escrita = '';
                 if (isset($peticion['cantidad'])) {
                     $escrita = $peticion['cantidad'];
@@ -468,15 +470,22 @@ class RelacionesAplicacion extends RelacionesModelo
 
         if ($validar && isset($respuesta['datos']['disponible'])) {
             $respuesta['datos']['validacion'] = $this->validacion($recetas, $version, $guardados, $periodo, $traspaso, $consultaDeExistencias);
-            $porEntrada = $this->entradasDeLosDespieces($guardados, $entrada, $lectura['datos']['entradas']);
+            $porEntrada = $this->entradasDeLosDespieces($guardados, $entrada, $lectura['datos']['entradas'], $periodo, $traspaso);
+            if (isset($porEntrada['error'])) {
+                $respuesta['avisos'][] = $porEntrada['error'];
+                $hayQueRevisar = true;
+                $porEntrada = array('datos' => array());
+            }
+            $porEntrada = $porEntrada['datos'];
             $respuesta['datos']['validacion']['porEntrada'] = $porEntrada;
+            $respuesta['datos']['validacion']['totales'] = $this->totalesDeLasEntradas($porEntrada);
             foreach ($this->avisosDeLasEntradas($porEntrada) as $avisoDeLasEntradas) {
                 $respuesta['avisos'][] = $avisoDeLasEntradas;
                 $hayQueRevisar = true;
             }
             // Solo con el cálculo hecho se sabe si lo que falta se puede aplicar.
             if (count($guardados['despieces']) > 0 && isset($respuesta['datos']['recetas'])) {
-                $avisoDeLaValidacion = $this->avisoDeLaValidacion($respuesta['datos']['validacion']['filas'], count($respuesta['datos']['lineas']) > 0, $hayQueRevisar);
+                $avisoDeLaValidacion = $this->avisoDeLaValidacion($respuesta['datos']['validacion']['filas'], count($respuesta['datos']['lineas']) > 0, $hayQueRevisar, $porEntrada);
                 if ($avisoDeLaValidacion !== null) {
                     $respuesta['avisos'][] = $avisoDeLaValidacion;
                 }
@@ -737,8 +746,8 @@ class RelacionesAplicacion extends RelacionesModelo
     {
         // @ Objetivo
         // Los avisos de los despieces guardados: los albaranes con varios a mano, que no se pueden repartir, y
-        // lo despiezado de más. El que cita su entrada se compara con lo que a esa le toca hoy; los demás, en
-        // total, con lo que les toca a las otras del periodo y lo que había al empezarlo.
+        // lo despiezado de más por los que no citan su entrada: en total, frente a lo que les toca a las entradas
+        // del periodo que no cita ninguno y lo que había al empezarlo. Los que la citan, en avisosDeLasEntradas().
         // @ Parametros
         //      $cuenta -> la de cuentaPorEntrada().
         // @ Devolvemos
@@ -757,22 +766,8 @@ class RelacionesAplicacion extends RelacionesModelo
                 if ($despiece['entradaCitada'] === null) {
                     $sinCita[] = $despiece['numero'];
                 } else {
-                    $citadas[$despiece['entradaCitada']]['numeros'][] = $despiece['numero'];
-                    $citadas[$despiece['entradaCitada']]['cantidades'][] = $despiece['cantidad'];
+                    $citadas[$despiece['entradaCitada']] = true;
                 }
-            }
-        }
-        foreach ($citadas as $numero => $citada) {
-            $consumido = array_sum($citada['cantidades']);
-            $deLaEntrada = 0.0;
-            if (isset($toca[$numero])) {
-                $deLaEntrada = $toca[$numero];
-            }
-            if ($consumido > $deLaEntrada + self::RESTO_DE_REDONDEO) {
-                $hayDeMas = true;
-                $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: el albarán ' . implode(', ', array_unique($citada['numeros'])) . ' sacó '
-                    . $this->numeroLegible($consumido) . ' ' . $entrada['unidad'] . ' de la entrada ' . $numero . ', y le tocan ' . $this->numeroLegible($deLaEntrada)
-                    . '.' . self::COMO_REHACER);
             }
         }
         if (count($sinCita) > 0 && $cuenta['disponible'] < -self::RESTO_DE_REDONDEO) {
@@ -789,91 +784,267 @@ class RelacionesAplicacion extends RelacionesModelo
         return array('avisos' => $avisos, 'deMas' => $hayDeMas);
     }
 
-    private function entradasDeLosDespieces($guardados, $entrada, $entradas)
+    private function entradasDeLosDespieces($guardados, $entrada, $entradas, $periodo, $traspaso)
     {
         // @ Objetivo
-        // Si algún despiece guardado del producto de partida cita su entrada, las entradas del periodo con lo que
-        // trajo cada una, lo que le toca hoy, lo que se despiezó de ella —con su merma— y en qué quedó. La citada
-        // que ya no está sale también, con la fecha de su despiece.
+        // Si algún despiece del producto de partida cita su entrada, las entradas del periodo con lo que trajo cada
+        // una, lo que le toca hoy, lo que se despiezó de ella —con su merma, guardado o sin guardar—, en qué quedó y
+        // si se puede ajustar. La citada que ya no está sale también, con la fecha de su despiece.
         // @ Parametros
+        //      $guardados -> los de despiecesDelPeriodo().
         //      $entradas -> las del periodo, de cuentaPorEntrada().
         // @ Devolvemos
-        //      (array) por entrada, numero, fecha, unidad, trajo, vendido, toca, despiezado, despieces y estado;
-        //      vacío si ninguno cita la suya.
-        $deLasCitadas = array();
-        // Un despiece sin cita, o que no se puede repartir, no dice de qué entradas salió.
-        $hayDelMes = count($guardados['sinRepartir']) > 0;
-        foreach ($guardados['despieces'] as $despiece) {
-            if ($despiece['idEntrada'] === (int) $entrada['idArticulo']) {
-                if ($despiece['entradaCitada'] === null) {
+        //      ['datos'] con, por entrada, numero, fecha, unidad, trajo, vendido, toca, despiezado, diferencia,
+        //      despieces, estado, documentos, ajustable y motivo, por qué no se ajusta la que no coincide; vacío si
+        //      ninguno cita la suya; o ['error'].
+        $respuesta = $this->documentosDeCadaEntrada((int) $entrada['idArticulo'], $periodo, $traspaso);
+        if (!isset($respuesta['error']) && count($respuesta['datos']) > 0) {
+            $deLasCitadas = $respuesta['datos'];
+            // Un despiece sin cita, o que no se puede repartir, no dice de qué entradas salió.
+            $hayDelMes = count($guardados['sinRepartir']) > 0;
+            foreach ($guardados['despieces'] as $despiece) {
+                if ($despiece['idEntrada'] === (int) $entrada['idArticulo'] && $despiece['entradaCitada'] === null) {
                     $hayDelMes = true;
-                } else {
-                    $deLasCitadas[$despiece['entradaCitada']][] = $despiece;
+                }
+            }
+            $lasQueEstan = array_column($entradas, 'numero');
+            foreach ($deLasCitadas as $numero => $documentos) {
+                if (!in_array($numero, $lasQueEstan, true)) {
+                    $entradas[] = array('numero' => $numero, 'fecha' => $documentos[0]['fecha'], 'trajo' => 0.0, 'vendido' => 0.0, 'toca' => 0.0);
+                }
+            }
+            $filas = array();
+            foreach ($entradas as $una) {
+                $documentos = array();
+                if (isset($deLasCitadas[$una['numero']])) {
+                    $documentos = $deLasCitadas[$una['numero']];
+                }
+                $despiezado = round(array_sum(array_column($documentos, 'cantidad')), 3);
+                $fila = array('numero' => $una['numero'], 'fecha' => $una['fecha'], 'unidad' => $entrada['unidad'], 'trajo' => $una['trajo'],
+                    'vendido' => $una['vendido'], 'toca' => $una['toca'], 'despiezado' => $despiezado, 'diferencia' => round($despiezado - $una['toca'], 3),
+                    'despieces' => array(), 'documentos' => $documentos, 'estaLaEntrada' => in_array($una['numero'], $lasQueEstan, true));
+                foreach ($documentos as $documento) {
+                    if ($documento['numero'] > 0) {
+                        $fila['despieces'][] = $documento['numero'];
+                    }
+                }
+                $fila['estado'] = $this->estadoDeLaEntrada($fila, $hayDelMes);
+                $fila['motivo'] = $this->porQueNoSeAjusta($fila, $hayDelMes);
+                $fila['ajustable'] = $this->noCoincide($fila) && $fila['motivo'] === '';
+                $filas[] = $fila;
+            }
+            $respuesta = array('datos' => $filas);
+        }
+
+        return $respuesta;
+    }
+
+    private function documentosDeCadaEntrada($idArticulo, $periodo, $traspaso)
+    {
+        // @ Objetivo
+        // Los albaranes y los temporales de proveedores «Especial» del periodo que citan de qué entrada sacaron el
+        // producto. De uno que compras tiene reabierto y «Sin Guardar» cuenta su temporal; de un ajuste abierto, su
+        // albarán, que sigue guardado.
+        // @ Devolvemos
+        //      ['datos'] con, por número de entrada, una lista de id, idTemporal (0 si no tiene), numero (0 en un
+        //      temporal nuevo), fecha, estado, conPedidos y cantidad, con su merma; o ['error'].
+        $limites = array($periodo['desde'], $periodo['hasta'], $traspaso, $periodo['desde'], $periodo['hasta']);
+        $sql = 'SELECT c.id, c.Numalbpro AS numero, DATE(c.Fecha) AS fecha, c.estado, l.nunidades, l.cdetalle,'
+            . ' (SELECT MAX(t.id) FROM albproltemporales t WHERE t.Numalbpro = c.id) AS idTemporal,'
+            . ' (SELECT COUNT(*) FROM pedproAlb pa WHERE pa.idAlbaran = c.id) AS pedidos'
+            . ' FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro JOIN proveedores p ON p.idProveedor = c.idProveedor'
+            . " WHERE p.estado = 'Especial' AND l.idArticulo = ? AND l.estadoLinea = 'Activo' AND l.nunidades < 0 AND l.cdetalle LIKE '% · ENT %'"
+            . " AND c.estado IN ('Guardado', 'Facturado', 'Exportado', 'Importado', 'Sin Guardar')"
+            . ' AND DATE(c.Fecha) BETWEEN ? AND ? AND NOT (c.idProveedor = ? AND DATE(c.Fecha) IN (?, ?)) ORDER BY c.Fecha, c.id, l.nfila';
+        $albaranes = $this->consultaPreparada($sql, array_merge(array($idArticulo), $limites));
+        $sql = 'SELECT t.id, t.Numalbpro AS numero, DATE(t.Fecha) AS fecha, t.Productos, t.Pedidos, a.id AS idAlbaran'
+            . ' FROM albproltemporales t JOIN proveedores p ON p.idProveedor = t.idProveedor LEFT JOIN albprot a ON a.id = t.Numalbpro'
+            . " WHERE p.estado = 'Especial' AND (a.id IS NULL OR a.estado = 'Sin Guardar')"
+            . ' AND DATE(t.Fecha) BETWEEN ? AND ? AND NOT (t.idProveedor = ? AND DATE(t.Fecha) IN (?, ?)) ORDER BY t.Fecha, t.id';
+        $temporales = $this->consultaPreparada($sql, $limites);
+        $respuesta = array('datos' => array());
+        $lineas = array();
+        if (isset($albaranes['error'])) {
+            $respuesta = $albaranes;
+        } elseif (isset($temporales['error'])) {
+            $respuesta = $temporales;
+        } else {
+            foreach ($albaranes['datos'] as $linea) {
+                if ($linea['estado'] !== 'Sin Guardar' || $linea['idTemporal'] === null) {
+                    $lineas[] = array('id' => (int) $linea['id'], 'idTemporal' => (int) $linea['idTemporal'], 'numero' => (int) $linea['numero'], 'fecha' => $linea['fecha'],
+                        'estado' => $linea['estado'], 'conPedidos' => (int) $linea['pedidos'] > 0, 'nunidades' => (float) $linea['nunidades'], 'cdetalle' => (string) $linea['cdetalle']);
+                }
+            }
+            foreach ($temporales['datos'] as $temporal) {
+                $estado = 'Nuevo';
+                if ($temporal['idAlbaran'] !== null) {
+                    $estado = 'Sin Guardar';
+                }
+                $pedidos = json_decode((string) $temporal['Pedidos'], true);
+                $conPedidos = is_array($pedidos) && count($pedidos) > 0;
+                foreach ($this->lineasActivas($temporal['Productos'], $idArticulo) as $producto) {
+                    if ((float) $producto['nunidades'] < 0) {
+                        $lineas[] = array('id' => (int) $temporal['idAlbaran'], 'idTemporal' => (int) $temporal['id'], 'numero' => (int) $temporal['numero'], 'fecha' => $temporal['fecha'],
+                            'estado' => $estado, 'conPedidos' => $conPedidos, 'nunidades' => (float) $producto['nunidades'], 'cdetalle' => (string) $producto['cdetalle']);
+                    }
                 }
             }
         }
-        $filas = array();
-        if (count($deLasCitadas) > 0) {
-            $lasQueEstan = array_column($entradas, 'numero');
-            foreach ($deLasCitadas as $numero => $despieces) {
-                if (!in_array($numero, $lasQueEstan, true)) {
-                    $entradas[] = array('numero' => $numero, 'fecha' => $despieces[0]['fecha'], 'trajo' => 0.0, 'vendido' => 0.0, 'toca' => 0.0, 'citada' => true);
+        $documentos = array();
+        foreach ($lineas as $linea) {
+            if (!isset($respuesta['error']) && preg_match('/ · ENT (\d+)$/u', $linea['cdetalle'], $partes)) {
+                $lectura = $this->lecturaDeLaLinea($idArticulo, $linea['cdetalle']);
+                if (isset($lectura['error'])) {
+                    $respuesta = $lectura;
+                } else {
+                    // Las líneas de una entrada en un mismo albarán, una por receta, se suman.
+                    $documento = $linea['id'] . '-' . $linea['idTemporal'];
+                    if (!isset($documentos[(int) $partes[1]][$documento])) {
+                        $documentos[(int) $partes[1]][$documento] = array('id' => $linea['id'], 'idTemporal' => $linea['idTemporal'], 'numero' => $linea['numero'],
+                            'fecha' => $linea['fecha'], 'estado' => $linea['estado'], 'conPedidos' => $linea['conPedidos'], 'cantidad' => 0.0);
+                    }
+                    $documentos[(int) $partes[1]][$documento]['cantidad'] += -$linea['nunidades'] / $lectura['datos']['rendimiento'];
                 }
             }
-            foreach ($entradas as $una) {
-                $despieces = array();
-                if (isset($deLasCitadas[$una['numero']])) {
-                    $despieces = $deLasCitadas[$una['numero']];
-                }
-                $despiezado = round(array_sum(array_column($despieces, 'cantidad')), 3);
-                $estado = 'Sin despiezar';
-                if (count($despieces) > 0) {
-                    $estado = 'Despiezada';
-                    if (!in_array($una['numero'], $lasQueEstan, true)) {
-                        $estado = 'Ya no está';
-                    } elseif ($despiezado > $una['toca'] + self::RESTO_DE_REDONDEO) {
-                        $estado = 'De más';
-                    } elseif ($despiezado < $una['toca'] - self::RESTO_DE_REDONDEO) {
-                        $estado = 'De menos';
-                    }
-                } elseif ($una['citada']) {
-                    // La cita un temporal, que aún no es un despiece guardado.
-                    $estado = 'Preparada';
-                } elseif ($hayDelMes) {
-                    $estado = 'En un despiece del mes';
-                }
-                $filas[] = array('numero' => $una['numero'], 'fecha' => $una['fecha'], 'unidad' => $entrada['unidad'], 'trajo' => $una['trajo'],
-                    'vendido' => $una['vendido'], 'toca' => $una['toca'], 'despiezado' => $despiezado,
-                    'despieces' => array_values(array_unique(array_column($despieces, 'numero'))), 'estado' => $estado);
+        }
+        if (!isset($respuesta['error'])) {
+            foreach ($documentos as $numero => $suyos) {
+                $respuesta['datos'][$numero] = array_values($suyos);
             }
         }
 
-        return $filas;
+        return $respuesta;
+    }
+
+    private function noCoincide($fila)
+    {
+        // @ Objetivo
+        // Si lo que se despiezó de una entrada no es lo que le toca hoy, fuera del redondeo.
+        // @ Devolvemos
+        //      (bool) false también si no se despiezó nada de ella.
+        return count($fila['documentos']) > 0 && abs($fila['diferencia']) > self::RESTO_DE_REDONDEO;
+    }
+
+    private function estadoDeLaEntrada($fila, $hayDelMes)
+    {
+        // @ Objetivo
+        // En qué quedó una entrada de un mes aplicado por entradas.
+        // @ Parametros
+        //      $hayDelMes -> (bool) si en el periodo hay algún despiece que no dice de qué entrada salió.
+        // @ Devolvemos
+        //      (string) el estado.
+        $estados = array_column($fila['documentos'], 'estado');
+        $estado = 'Despiezada';
+        if (count($estados) === 0) {
+            $estado = 'Sin despiezar';
+            if ($hayDelMes) {
+                $estado = 'En un despiece del mes';
+            }
+        } elseif (in_array('Sin Guardar', $estados, true)) {
+            $estado = 'Sin guardar';
+        } elseif (in_array('Nuevo', $estados, true)) {
+            $estado = 'Preparada';
+        } elseif (!$fila['estaLaEntrada']) {
+            $estado = 'Ya no está';
+        } elseif ($fila['diferencia'] > self::RESTO_DE_REDONDEO) {
+            $estado = 'De más';
+        } elseif ($fila['diferencia'] < -self::RESTO_DE_REDONDEO) {
+            $estado = 'De menos';
+        }
+
+        return $estado;
+    }
+
+    private function porQueNoSeAjusta($fila, $hayDelMes)
+    {
+        // @ Objetivo
+        // Por qué no se puede ajustar el despiece de una entrada que no coincide, o que compras dejó sin guardar.
+        // @ Devolvemos
+        //      (string) el motivo; vacío si se puede, o si no hay nada que ajustar.
+        $motivo = '';
+        $documentos = $fila['documentos'];
+        if (count($documentos) > 0 && $documentos[0]['estado'] === 'Sin Guardar' && $documentos[0]['idTemporal'] === 0) {
+            $motivo = 'Sin guardar en compras: ábrelo y guárdalo.';
+        } elseif ($this->noCoincide($fila)) {
+            if (count($documentos) > 1) {
+                $motivo = 'Está en los albaranes ' . implode(', ', $fila['despieces']) . ': corrígelo en compras.';
+                if (count($fila['despieces']) < count($documentos)) {
+                    $motivo = 'Está en los albaranes de varios despieces, alguno sin guardar: corrígelo en compras.';
+                }
+            } elseif ($documentos[0]['estado'] !== 'Nuevo' && $documentos[0]['idTemporal'] > 0) {
+                $motivo = 'Abierto en compras: guárdalo o cancélalo.';
+            } elseif (!in_array($documentos[0]['estado'], array('Guardado', 'Nuevo'), true)) {
+                $motivo = 'El albarán está ' . mb_strtolower($documentos[0]['estado']) . '.';
+            } elseif ($documentos[0]['conPedidos']) {
+                $motivo = 'El albarán lleva pedidos: corrígelo en compras.';
+            } elseif (!$fila['estaLaEntrada']) {
+                $motivo = 'La entrada ya no está: quítale las líneas en compras.';
+            } elseif ($fila['toca'] <= self::RESTO_DE_REDONDEO) {
+                $motivo = 'No le toca nada: quítale las líneas en compras.';
+            } elseif ($fila['diferencia'] < 0 && $hayDelMes) {
+                $motivo = 'Hay un despiece del periodo sin entrada, y lo que falta puede ser suyo.';
+            }
+        }
+
+        return $motivo;
+    }
+
+    private function totalesDeLasEntradas($filas)
+    {
+        // @ Objetivo
+        // Lo que suman las entradas de un periodo.
+        // @ Devolvemos
+        //      (array) trajo, vendido, toca, despiezado y diferencia.
+        $totales = array();
+        foreach (array('trajo', 'vendido', 'toca', 'despiezado', 'diferencia') as $campo) {
+            $totales[$campo] = round(array_sum(array_column($filas, $campo)), 3);
+        }
+
+        return $totales;
     }
 
     private function avisosDeLasEntradas($filas)
     {
         // @ Objetivo
-        // Nombrar las entradas sin despiezar a las que les toca algo, y las despiezadas de menos.
+        // Nombrar las entradas sin despiezar a las que les toca algo; y si lo despiezado de las demás no cuadra en
+        // total, decir cuánto sobra o falta y solo las entradas que lo explican.
         // @ Devolvemos
         //      (array) las advertencias; vacío si no hay ninguna.
         $pendientes = array();
-        $deMenos = array();
+        $diferencias = array();
+        $nombres = array();
         foreach ($filas as $fila) {
             $nombre = $fila['numero'] . ' del ' . $this->fechaLegible($fila['fecha']);
             if ($fila['estado'] === 'Sin despiezar' && $fila['toca'] > self::RESTO_DE_REDONDEO) {
                 $pendientes[] = $nombre . ' (' . $this->numeroLegible($fila['toca']) . ' ' . $fila['unidad'] . ')';
-            } elseif ($fila['estado'] === 'De menos') {
-                $deMenos[] = 'de la entrada ' . $nombre . ' faltan ' . $this->numeroLegible($fila['toca'] - $fila['despiezado']) . ' ' . $fila['unidad']
-                    . ' en el albarán ' . implode(', ', $fila['despieces']);
+            } elseif (count($fila['documentos']) > 0) {
+                $diferencias[$fila['numero']] = $fila['diferencia'];
+                $nombres[$fila['numero']] = $nombre;
             }
         }
         $avisos = array();
         if (count($pendientes) > 0) {
             $avisos[] = $this->montarAdvertencia('warning', 'Hay entradas sin despiezar: ' . implode(', ', $pendientes) . '.');
         }
-        if (count($deMenos) > 0) {
-            $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de menos: ' . implode('; ', $deMenos) . '.' . self::COMO_REHACER);
+        $total = round(array_sum($diferencias), 3);
+        if (abs($total) > self::RESTO_DE_REDONDEO * count($diferencias)) {
+            $comienzo = 'Se despiezó de más, ';
+            arsort($diferencias);
+            if ($total < 0) {
+                $comienzo = 'Se despiezó de menos, ';
+                asort($diferencias);
+            }
+            // De la que más se aparta a la que menos, hasta explicar el total.
+            $explicado = 0.0;
+            $partes = array();
+            foreach ($diferencias as $numero => $diferencia) {
+                if (abs($total) - $explicado > self::RESTO_DE_REDONDEO) {
+                    $partes[] = 'de la entrada ' . $nombres[$numero] . ', ' . $this->numeroLegible(abs($diferencia)) . ' ' . $filas[0]['unidad'];
+                    $explicado += abs($diferencia);
+                }
+            }
+            $avisos[] = $this->montarAdvertencia('warning', $comienzo . $this->numeroLegible(abs($total)) . ' ' . $filas[0]['unidad'] . ' en total: '
+                . implode('; ', $partes) . '. Se ajusta en «Por albarán de entrada».');
         }
 
         return $avisos;
@@ -915,7 +1086,7 @@ class RelacionesAplicacion extends RelacionesModelo
         // guardan no cuentan en lo que salió, y lo que falta se prepararía otra vez.
         // @ Devolvemos
         //      la advertencia; o null si no hay ninguno.
-        $temporales = $this->consultaPreparada('SELECT id, DATE(Fecha) AS fecha, Productos FROM albproltemporales WHERE idProveedor = ? AND DATE(Fecha) BETWEEN ? AND ? ORDER BY id',
+        $temporales = $this->consultaPreparada('SELECT id, Productos FROM albproltemporales WHERE idProveedor = ? AND DATE(Fecha) BETWEEN ? AND ? ORDER BY id',
             array($idProveedor, $periodo['desde'], $periodo['hasta']));
         $respuesta = null;
         if (isset($temporales['error'])) {
@@ -928,18 +1099,77 @@ class RelacionesAplicacion extends RelacionesModelo
                     foreach ($productos as $producto) {
                         if (isset($producto['idArticulo']) && in_array((int) $producto['idArticulo'], $idArticulos, true)
                             && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo')) {
-                            $abiertos[$temporal['id']] = 'temporal ' . $temporal['id'] . ', del ' . $this->fechaLegible($temporal['fecha']);
+                            $abiertos[$temporal['id']] = true;
                         }
                     }
                 }
             }
             if (count($abiertos) > 0) {
-                $respuesta = $this->montarAdvertencia('warning', 'Hay un despiece de este periodo sin guardar (' . implode('; ', $abiertos)
-                    . '): guárdalo o elimínalo en compras y vuelve a calcular.');
+                $respuesta = $this->montarAdvertencia('warning', 'Para aplicar lo que falta, guarda o elimina antes en compras lo que está sin guardar ('
+                    . count($abiertos) . ') y vuelve a calcular.');
             }
         }
 
         return $respuesta;
+    }
+
+    private function avisoDeLosDespiecesSinGuardar($idArticulo, $periodo)
+    {
+        // @ Objetivo
+        // Decir cuántos despieces del producto hay sin guardar en el periodo, sin enumerarlos: los temporales de
+        // proveedores «Especial» y los albaranes que compras dejó «Sin Guardar» y sin temporal.
+        // @ Devolvemos
+        //      la advertencia; o null si no hay ninguno.
+        $sql = 'SELECT t.Productos FROM albproltemporales t JOIN proveedores p ON p.idProveedor = t.idProveedor'
+            . " WHERE p.estado = 'Especial' AND DATE(t.Fecha) BETWEEN ? AND ?";
+        $temporales = $this->consultaPreparada($sql, array($periodo['desde'], $periodo['hasta']));
+        $sql = 'SELECT DISTINCT c.id FROM albprot c JOIN proveedores p ON p.idProveedor = c.idProveedor'
+            . ' JOIN albprolinea l ON l.idalbpro = c.id'
+            . " WHERE p.estado = 'Especial' AND c.estado = 'Sin Guardar' AND l.idArticulo = ? AND l.estadoLinea = 'Activo'"
+            . ' AND DATE(c.Fecha) BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM albproltemporales t WHERE t.Numalbpro = c.id)';
+        $sueltos = $this->consultaPreparada($sql, array($idArticulo, $periodo['desde'], $periodo['hasta']));
+        $respuesta = null;
+        if (isset($temporales['error'])) {
+            $respuesta = $temporales['error'];
+        } elseif (isset($sueltos['error'])) {
+            $respuesta = $sueltos['error'];
+        } else {
+            $cuantos = count($sueltos['datos']);
+            foreach ($temporales['datos'] as $temporal) {
+                if (count($this->lineasActivas($temporal['Productos'], $idArticulo)) > 0) {
+                    $cuantos++;
+                }
+            }
+            if ($cuantos === 1) {
+                $respuesta = $this->montarAdvertencia('warning', 'Hay 1 despiece de este periodo sin guardar: guárdalo o elimínalo en compras.');
+            } elseif ($cuantos > 1) {
+                $respuesta = $this->montarAdvertencia('warning', 'Hay ' . $cuantos . ' despieces de este periodo sin guardar: guárdalos o elimínalos en compras.');
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function lineasActivas($productos, $idArticulo)
+    {
+        // @ Objetivo
+        // Las líneas activas de un producto en las de un temporal de compras.
+        // @ Parametros
+        //      $productos -> (string) las líneas, en JSON.
+        // @ Devolvemos
+        //      (array) las líneas.
+        $lineas = array();
+        $leidas = json_decode((string) $productos, true);
+        if (is_array($leidas)) {
+            foreach ($leidas as $linea) {
+                if (isset($linea['idArticulo']) && (int) $linea['idArticulo'] === (int) $idArticulo
+                    && (!isset($linea['estado']) || strtolower($linea['estado']) === 'activo')) {
+                    $lineas[] = $linea;
+                }
+            }
+        }
+
+        return $lineas;
     }
 
     private function validacion($recetas, $version, $guardados, $periodo, $traspaso, $consultaDeExistencias)
@@ -1002,11 +1232,14 @@ class RelacionesAplicacion extends RelacionesModelo
         return array('despieces' => $guardados['despieces'], 'filas' => $filas);
     }
 
-    private function avisoDeLaValidacion($filas, $hayLineas, $hayQueRevisar)
+    private function avisoDeLaValidacion($filas, $hayLineas, $hayQueRevisar, $porEntrada)
     {
         // @ Objetivo
         // Decir en una frase si un periodo ya aplicado cuadra, o de qué falta. Con algo despiezado de más o
-        // una entrada sin despiezar no se dice que cuadra: ya hay un aviso.
+        // una entrada sin despiezar no se dice que cuadra: ya hay un aviso. Por entradas, dice los kilos y si
+        // alguna no coincide, aunque el total sí.
+        // @ Parametros
+        //      $porEntrada -> las filas de entradasDeLosDespieces().
         // @ Devolvemos
         //      la advertencia; o null si no falta nada y hay algo que revisar.
         $aviso = null;
@@ -1021,10 +1254,256 @@ class RelacionesAplicacion extends RelacionesModelo
         } elseif ($hayLineas) {
             $aviso = $this->montarAdvertencia('info', 'El periodo ya tiene despieces guardados: se aplica solo lo que falta.');
         } elseif (!$hayQueRevisar) {
-            $aviso = $this->montarAdvertencia('success', 'Todo cuadra: lo que salió cubre lo que hizo falta.');
+            $texto = 'Todo cuadra: lo que salió cubre lo que hizo falta.';
+            $noCoinciden = 0;
+            foreach ($porEntrada as $fila) {
+                if ($this->noCoincide($fila)) {
+                    $noCoinciden++;
+                }
+            }
+            if (count($porEntrada) > 0) {
+                $totales = $this->totalesDeLasEntradas($porEntrada);
+                $texto .= ' Se despiezaron ' . $this->numeroLegible($totales['despiezado']) . ' ' . $porEntrada[0]['unidad'] . ' y tocaban '
+                    . $this->numeroLegible($totales['toca']) . '.';
+            }
+            if ($noCoinciden > 0) {
+                $texto .= ' Alguna entrada no coincide: se ve en «Por albarán de entrada».';
+            }
+            $aviso = $this->montarAdvertencia('success', $texto);
         }
 
         return $aviso;
+    }
+
+    public function ajusteDeLaEntrada($peticion, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Lo que cambiaría en el albarán del despiece de una entrada para dejarlo en lo que le toca hoy. No escribe.
+        // @ Parametros
+        //      $peticion -> la de calcular(), con entrada, el número del albarán de entrada.
+        //      $consultaDeExistencias -> el de calcular().
+        // @ Devolvemos
+        //      ['ok'] true, con ['datos']: fila, la de la entrada; documento, su albarán o temporal; lineas, las que
+        //      cambian, con idArticulo, articulo, unidad, tiene, tendria y quedaria, lo que habría de él al final del
+        //      periodo; productos, todas las del albarán ya ajustadas; y huella, que cambia si cambia algo de ello.
+        //      ['ok'] false con ['motivo'] si no se puede ajustar; o ['error'].
+        $peticion['validar'] = '1';
+        $calculo = $this->calcular($peticion, $consultaDeExistencias);
+        $fila = null;
+        if (isset($calculo['datos']['validacion'])) {
+            foreach ($calculo['datos']['validacion']['porEntrada'] as $una) {
+                if ((string) $una['numero'] === (string) $peticion['entrada']) {
+                    $fila = $una;
+                }
+            }
+        }
+        if ($fila === null) {
+            $respuesta = array('ok' => false, 'motivo' => 'Esa entrada ya no tiene un despiece en el periodo: vuelve a calcular.');
+        } elseif ($fila['motivo'] !== '') {
+            $respuesta = array('ok' => false, 'motivo' => $fila['motivo']);
+        } elseif (!$fila['ajustable']) {
+            $respuesta = array('ok' => false, 'motivo' => 'Esa entrada ya coincide con lo que le toca: vuelve a calcular.');
+        } else {
+            $documento = $fila['documentos'][0];
+            $respuesta = $this->lineasDelDocumento($documento);
+            if (!isset($respuesta['error'])) {
+                $productos = $respuesta['datos'];
+                $unidades = $this->unidadesDeLasRecetas($productos);
+                $respuesta = $unidades;
+            }
+            if (!isset($respuesta['error'])) {
+                $ajustados = $this->lineasAjustadas($productos, $fila['numero'], $fila['toca'] / $fila['despiezado'], array_keys($unidades['datos'], 'ud', true));
+                $traspaso = (int) $peticion['idProveedorTraspaso'];
+                $lineas = $this->lineasQueCambian($productos, $ajustados, $unidades['datos'], $documento, $calculo['datos']['periodo'], $traspaso, $consultaDeExistencias);
+                $respuesta = array('ok' => true, 'datos' => array('fila' => $fila, 'documento' => $documento, 'lineas' => $lineas, 'productos' => $ajustados,
+                    'huella' => md5(json_encode(array($documento, $fila['toca'], $productos)))));
+            }
+        }
+
+        return $respuesta;
+    }
+
+    public function lineasAjustadas($lineas, $numEntrada, $proporcion, $porUnidades)
+    {
+        // @ Objetivo
+        // Las líneas de un albarán con las de una entrada cambiadas en la misma proporción. Su coste por unidad no
+        // cambia, salvo lo que haga falta para que cada receta que sumaba cero lo siga sumando.
+        // @ Parametros
+        //      $lineas -> (array) las de compras, con idArticulo, cdetalle, estado, nunidades y ultimoCoste.
+        //      $numEntrada -> (int) la entrada que citan las que cambian.
+        //      $proporcion -> (float) lo que le toca entre lo que se despiezó.
+        //      $porUnidades -> (array) los artículos que van en unidades enteras.
+        // @ Devolvemos
+        //      (array) todas las líneas, en su orden.
+        $recetas = array();
+        foreach ($lineas as $posicion => $linea) {
+            if (strtolower($linea['estado']) === 'activo' && preg_match('/ · REL \d+ v\d+\.\d+ · ENT ' . (int) $numEntrada . '$/u', $linea['cdetalle'], $partes)) {
+                $recetas[$partes[0]][] = $posicion;
+            }
+        }
+        foreach ($recetas as $posiciones) {
+            $lineas = $this->recetaAjustada($lineas, $posiciones, $proporcion, $porUnidades);
+        }
+
+        return $lineas;
+    }
+
+    private function recetaAjustada($lineas, $posiciones, $proporcion, $porUnidades)
+    {
+        // @ Objetivo
+        // Cambiar en la misma proporción las líneas de una receta. Lo que falta por el redondeo lo lleva la pieza que
+        // más pesa, para que las piezas guarden con lo despiezado la relación que tenían.
+        // @ Parametros
+        //      $posiciones -> (array) cuáles de $lineas son de la receta.
+        // @ Devolvemos
+        //      (array) todas las líneas.
+        $antes = 0.0;
+        $pesaban = 0.0;
+        $importe = 0;
+        $piezas = array();
+        $objetivo = 0;
+        $despiezado = 0.0;
+        $laMayor = null;
+        foreach ($posiciones as $posicion) {
+            $cantidad = (float) $lineas[$posicion]['nunidades'];
+            $coste = (float) $lineas[$posicion]['ultimoCoste'];
+            $enUnidades = in_array((int) $lineas[$posicion]['idArticulo'], $porUnidades, true);
+            $importe += $this->centimosDeLaLinea($cantidad, $coste);
+            $nueva = round($cantidad * $proporcion, 3);
+            if ($enUnidades) {
+                $nueva = round($cantidad * $proporcion);
+            }
+            if ($cantidad < 0) {
+                $antes -= $cantidad;
+                $despiezado -= $nueva;
+                $objetivo -= $this->centimosDeLaLinea($nueva, $coste);
+            } else {
+                $piezas[$posicion] = array('cantidad' => $nueva, 'costeUnidad' => $coste);
+                if (!$enUnidades) {
+                    $pesaban += $cantidad;
+                    if ($laMayor === null || $cantidad > (float) $lineas[$laMayor]['nunidades']) {
+                        $laMayor = $posicion;
+                    }
+                }
+            }
+            $lineas[$posicion]['nunidades'] = $nueva;
+        }
+        if ($laMayor !== null && $antes > 0) {
+            $pesan = 0.0;
+            foreach ($piezas as $posicion => $pieza) {
+                if (!in_array((int) $lineas[$posicion]['idArticulo'], $porUnidades, true)) {
+                    $pesan += $pieza['cantidad'];
+                }
+            }
+            $piezas[$laMayor]['cantidad'] = round($piezas[$laMayor]['cantidad'] + $pesaban * $despiezado / $antes - $pesan, 3);
+        }
+        // Una receta que no sumaba cero se corrigió a mano: se queda con sus costes.
+        if ($importe === 0) {
+            $cuadradas = $this->cuadrarEnCentimos($piezas, $objetivo);
+            $piezas = $cuadradas['piezas'];
+        }
+        foreach ($piezas as $posicion => $pieza) {
+            $lineas[$posicion]['nunidades'] = $pieza['cantidad'];
+            $lineas[$posicion]['ultimoCoste'] = $pieza['costeUnidad'];
+        }
+        foreach ($posiciones as $posicion) {
+            $lineas[$posicion]['ncant'] = $lineas[$posicion]['nunidades'];
+            $lineas[$posicion]['importe'] = $lineas[$posicion]['nunidades'] * $lineas[$posicion]['ultimoCoste'];
+        }
+
+        return $lineas;
+    }
+
+    private function lineasDelDocumento($documento)
+    {
+        // @ Objetivo
+        // Las líneas de un albarán guardado o de un temporal, con la forma de las de compras.
+        // @ Parametros
+        //      $documento -> uno de documentosDeCadaEntrada().
+        // @ Devolvemos
+        //      ['datos'] con las líneas; o ['error'].
+        if ($documento['estado'] === 'Nuevo') {
+            $respuesta = $this->consultaPreparada('SELECT Productos FROM albproltemporales WHERE id = ?', array($documento['idTemporal']));
+            if (!isset($respuesta['error'])) {
+                $respuesta = array('datos' => json_decode($respuesta['datos'][0]['Productos'], true));
+            }
+        } else {
+            $sql = 'SELECT id, idalbpro, Numalbpro, idArticulo, cref, ccodbar, cdetalle, ncant, nunidades, costeSiva AS ultimoCoste, iva, nfila,'
+                . ' estadoLinea AS estado, ref_prov, idpedpro, nunidades * costeSiva AS importe FROM albprolinea WHERE idalbpro = ? ORDER BY nfila';
+            $respuesta = $this->consultaPreparada($sql, array($documento['id']));
+        }
+
+        return $respuesta;
+    }
+
+    private function unidadesDeLasRecetas($lineas)
+    {
+        // @ Objetivo
+        // En qué va cada artículo de un albarán, según la receta que cita su línea.
+        // @ Devolvemos
+        //      ['datos'] con 'ud' o 'kg' por idArticulo; o ['error'].
+        $unidades = array();
+        $leidas = array();
+        $respuesta = array();
+        foreach ($lineas as $linea) {
+            if (!isset($respuesta['error']) && preg_match('/ · REL (\d+) v(\d+\.\d+)/u', $linea['cdetalle'], $partes) && !in_array($partes[0], $leidas, true)) {
+                $leidas[] = $partes[0];
+                $sql = 'SELECT l.idArticulo, l.unidad FROM relaciones r JOIN relacionesLineas l ON l.idRelacion = r.id'
+                    . " WHERE r.numRelacion = ? AND r.version = ? AND l.estado = 'Activo'";
+                $respuesta = $this->consultaPreparada($sql, array((int) $partes[1], $partes[2]));
+                if (!isset($respuesta['error'])) {
+                    foreach ($respuesta['datos'] as $articulo) {
+                        $unidades[(int) $articulo['idArticulo']] = $articulo['unidad'];
+                    }
+                }
+            }
+        }
+        if (!isset($respuesta['error'])) {
+            $respuesta = array('datos' => $unidades);
+        }
+
+        return $respuesta;
+    }
+
+    private function lineasQueCambian($antes, $despues, $unidades, $documento, $periodo, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Las líneas que cambia un ajuste, con lo que tienen, lo que tendrían y lo que habría de cada producto al
+        // final del periodo con el ajuste guardado.
+        // @ Devolvemos
+        //      (array) las líneas.
+        $cambia = array();
+        $lineas = array();
+        foreach ($antes as $posicion => $linea) {
+            $idArticulo = (int) $linea['idArticulo'];
+            $tiene = (float) $linea['nunidades'];
+            $tendria = (float) $despues[$posicion]['nunidades'];
+            if (!isset($cambia[$idArticulo])) {
+                $cambia[$idArticulo] = 0.0;
+            }
+            if (strtolower($linea['estado']) === 'activo') {
+                $cambia[$idArticulo] += $tendria;
+                // Lo que tiene un albarán guardado ya está en sus movimientos; lo de un temporal, no.
+                if ($documento['estado'] !== 'Nuevo') {
+                    $cambia[$idArticulo] -= $tiene;
+                }
+            }
+            if ($tendria !== $tiene) {
+                $lineas[] = array('idArticulo' => $idArticulo, 'articulo' => preg_replace('/ · REL .*$/u', '', $linea['cdetalle']), 'unidad' => $unidades[$idArticulo],
+                    'tiene' => $tiene, 'tendria' => $tendria);
+            }
+        }
+        $quedarian = array();
+        foreach ($lineas as $posicion => $linea) {
+            $idArticulo = $linea['idArticulo'];
+            if (!isset($quedarian[$idArticulo])) {
+                $movimientos = $this->movimientosDeLaPieza($idArticulo, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
+                $quedarian[$idArticulo] = round($movimientos['saldoInicial'] + $movimientos['entradas'] - $movimientos['salidas'] + $cambia[$idArticulo], 3);
+            }
+            $lineas[$posicion]['quedaria'] = $quedarian[$idArticulo];
+        }
+
+        return $lineas;
     }
 
     public function numeroDelAlbaran($nombreDelTipo)
@@ -1501,7 +1980,8 @@ class RelacionesAplicacion extends RelacionesModelo
     {
         // @ Objetivo
         // Lo que sacaron de un producto, con su merma, los albaranes guardados de proveedores «Especial» y los
-        // temporales sin guardar, desde un día del periodo; sin los del proveedor de traspaso de los dos bordes.
+        // temporales sin guardar, desde un día del periodo; sin los del proveedor de traspaso de los dos bordes. De un
+        // ajuste abierto cuenta su albarán, que sigue guardado, y no el temporal.
         // @ Devolvemos
         //      ['datos'] con, por línea, cantidad, la merma que va en ella, enTemporal y entradaCitada, o null;
         //      o ['error'].
@@ -1516,6 +1996,7 @@ class RelacionesAplicacion extends RelacionesModelo
             . ' JOIN proveedores p ON p.idProveedor = t.idProveedor'
             . ' LEFT JOIN albprot a ON a.id = t.Numalbpro'
             . " WHERE (p.estado = 'Especial' OR a.estado = 'Sin Guardar')"
+            . " AND (a.id IS NULL OR a.estado = 'Sin Guardar')"
             . ' AND DATE(t.Fecha) BETWEEN ? AND ? AND NOT (t.idProveedor = ? AND DATE(t.Fecha) IN (?, ?))';
         $temporales = $this->consultaPreparada($sql, array($primera, $hasta, $traspaso, $desde, $hasta));
         $respuesta = array('datos' => array());

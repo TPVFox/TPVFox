@@ -472,6 +472,14 @@ switch ($pulsado) {
         include 'tareas/prepararAlbaranAplicacion.php';
         echo json_encode($respuesta);
         return $respuesta;
+    case 'verAjusteAplicacion':
+        include 'tareas/verAjusteAplicacion.php';
+        echo json_encode($respuesta);
+        return $respuesta;
+    case 'ajustarDespieceAplicacion':
+        include 'tareas/ajustarDespieceAplicacion.php';
+        echo json_encode($respuesta);
+        return $respuesta;
     case 'periodosAplicacion':
         include 'tareas/periodosAplicacion.php';
         echo json_encode($respuesta);
