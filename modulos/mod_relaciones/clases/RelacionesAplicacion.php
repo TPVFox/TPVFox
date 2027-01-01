@@ -44,7 +44,8 @@ class RelacionesAplicacion extends RelacionesModelo
         //                   prepara por entradas añade citaDeLaEntrada, que va tras la relación en el
         //                   detalle de cada línea, y con lo vendido manda cantidades 'escritas': cada
         //                   receta toma la suya, y vacía, nada; y loQueSobro, por producto, lo del mes
-        //                   anterior que aún pueden usar sus recetas. validar ('1') compara el periodo con sus
+        //                   anterior que aún pueden usar sus recetas, y deAntes, por receta, lo que pasó de
+        //                   las entradas de antes. validar ('1') compara el periodo con sus
         //                   despieces guardados y deja aplicar lo que falta de uno ya aplicado.
         //                   entradasAnteriores, las que se miran en cuentaPorEntrada().
         //      $consultaDeExistencias -> el objeto que lee los movimientos de un producto en un
@@ -345,6 +346,9 @@ class RelacionesAplicacion extends RelacionesModelo
             if ($cita !== '') {
                 // El mes ya contó lo que sobró: cada entrada usa lo que le mandan.
                 $loQueSobro = isset($peticion['loQueSobro']) ? $peticion['loQueSobro'] : array();
+                foreach ($hermanas as $posicion => $hermana) {
+                    $hermanas[$posicion]['deAntes'] = isset($peticion['deAntes'][$hermana['numRelacion']]) ? $peticion['deAntes'][$hermana['numRelacion']] : 0.0;
+                }
             }
             foreach ($arbol['derivados'] as $grupo) {
                 if (!isset($calculadas['error'])) {
@@ -2499,9 +2503,15 @@ class RelacionesAplicacion extends RelacionesModelo
         // @ Objetivo
         // Lo que le toca a cada entrada de una cantidad del mes: en proporción a lo que queda por despiezar
         // de ella, a tres decimales o, en unidades, hacia abajo; la última de la que queda algo lleva lo que
-        // falta para sumar la cantidad. No consulta la base.
+        // falta para sumar la cantidad. A la que no le queda más que el resto del redondeo no le toca nada.
+        // No consulta la base.
         // @ Devolvemos
         //      (array) la parte de cada entrada, en el orden en que llegan.
+        foreach ($quedan as $posicion => $queda) {
+            if ($queda <= self::RESTO_DE_REDONDEO) {
+                $quedan[$posicion] = 0.0;
+            }
+        }
         $total = array_sum($quedan);
         $ultima = count($quedan) - 1;
         foreach ($quedan as $posicion => $queda) {
@@ -2563,8 +2573,8 @@ class RelacionesAplicacion extends RelacionesModelo
         // receta del mes se reparte entre ellas con repartoEntreEntradas(), y cada entrada se calcula
         // como un mes con esas cantidades, con su cita en el detalle de cada línea. Si alguna receta toma lo
         // vendido o todo lo disponible, que ya son del mes entero, cada entrada lleva su parte escrita y no se
-        // vuelven a calcular; lo que no cabe en una, por el redondeo, pasa a la siguiente. Se calculan todas
-        // antes de devolver nada: si una no se puede, no se devuelve ninguna.
+        // vuelven a calcular; lo que no cabe en una, o no pasa del resto del redondeo, pasa a la siguiente.
+        // Se calculan todas antes de devolver nada: si una no se puede, no se devuelve ninguna.
         // @ Devolvemos
         //      la respuesta de calcular() del mes, con ['datos']['porEntrada']: por entrada, numero,
         //      fecha y lineas.
@@ -2583,6 +2593,7 @@ class RelacionesAplicacion extends RelacionesModelo
             $quedan[] = $mes['datos']['quedan'][$entrada['numero']];
         }
         $delMes = isset($peticion['cantidades']) && $peticion['cantidades'] === 'vendido';
+        $elegida = $mes['datos']['recetas'][0]['numRelacion'];
         // Las partes de cada receta: la elegida y cada añadida, por su número.
         $partes = array();
         $pendiente = array();
@@ -2617,18 +2628,40 @@ class RelacionesAplicacion extends RelacionesModelo
             $suya['porEntradas'] = '';
             $suya['loQueSobro'] = $loQueSobro;
             $suya['citaDeLaEntrada'] = ' · ENT ' . $entrada['numero'];
+            // De una entrada que se vendió entera no hay nada que preparar.
+            if (array_sum(array_column($partes, $posicion)) <= 0) {
+                continue;
+            }
             $suyas = array();
+            $deAntes = array();
             foreach ($partes as $numero => $parte) {
                 $suyas[$numero] = round($parte[$posicion] + $pendiente[$numero], 3);
+                $deAntes[$numero] = $pendiente[$numero];
+                $pendiente[$numero] = 0.0;
             }
-            // De una entrada que se vendió entera no hay nada que preparar.
+            // Si una espera, esperan también las casi iguales: la de encima daría una pieza que nadie gasta.
+            $hasta = self::RESTO_DE_REDONDEO;
+            foreach ($suyas as $cantidad) {
+                if ($cantidad > 0 && $cantidad <= self::RESTO_DE_REDONDEO && $posicion < count($restantes) - 1) {
+                    $hasta = 2 * self::RESTO_DE_REDONDEO;
+                }
+            }
+            foreach ($partes as $numero => $parte) {
+                // La elegida, sin lo vendido, no puede ir a cero.
+                if ($suyas[$numero] <= $hasta && ($delMes || $numero !== $elegida)) {
+                    $pendiente[$numero] = $suyas[$numero];
+                    $suyas[$numero] = 0.0;
+                }
+            }
+            // Si todo espera a la siguiente, de esta no se prepara nada.
             if (array_sum($suyas) <= 0) {
                 continue;
             }
             if ($delMes) {
                 $suya['cantidades'] = 'escritas';
             }
-            $suya['cantidad'] = (string) $suyas[$mes['datos']['recetas'][0]['numRelacion']];
+            $suya['deAntes'] = $deAntes;
+            $suya['cantidad'] = (string) $suyas[$elegida];
             $suya['hermanas'] = array();
             foreach ($anadidas as $anadida) {
                 $numero = $anadida['numRelacion'];
@@ -2644,9 +2677,10 @@ class RelacionesAplicacion extends RelacionesModelo
                     . $this->fechaLegible($entrada['fecha']) . ': no se prepara ninguno.'));
                 return array('ok' => false, 'datos' => $mes['datos'], 'avisos' => array_merge($avisos, $calculo['avisos']));
             }
-            if ($delMes) {
-                foreach ($calculo['datos']['recetas'] as $receta) {
-                    $pendiente[$receta['numRelacion']] = max(0.0, round($suyas[$receta['numRelacion']] - $receta['cantidad'], 3));
+            foreach ($calculo['datos']['recetas'] as $receta) {
+                $numero = $receta['numRelacion'];
+                if (!isset($vacias[$numero]) && $suyas[$numero] > 0) {
+                    $pendiente[$numero] = max(0.0, round($suyas[$numero] - $receta['cantidad'], 3));
                 }
             }
             foreach ($calculo['datos']['derivados'] as $derivado) {
@@ -3723,13 +3757,39 @@ class RelacionesAplicacion extends RelacionesModelo
     {
         // @ Objetivo
         // Las cantidades de las recetas de un producto: la escrita o, si no hay, la calculada, sin
-        // pasar de lo que queda disponible; si no alcanza, se queda corta la última. Una receta sin
-        // cantidad calculada sigue como está.
+        // pasar de lo que queda disponible; si no alcanza, se queda corta la última. Lo que no pasa del resto
+        // del redondeo no entra. Una receta sin cantidad calculada sigue como está.
         $queda = $disponible - array_sum($escritas);
         foreach ($escritas as $posicion => $escrita) {
             if ($escrita === null && isset($recetas[$posicion]['calculada'])) {
-                $escritas[$posicion] = max(0.0, min($recetas[$posicion]['calculada'], round($queda, 3)));
+                $escritas[$posicion] = min($recetas[$posicion]['calculada'], round($queda, 3));
+                if ($escritas[$posicion] <= self::RESTO_DE_REDONDEO) {
+                    $escritas[$posicion] = 0.0;
+                }
                 $queda -= $escritas[$posicion];
+            }
+        }
+
+        return $escritas;
+    }
+
+    private function sinElResto($escritas, $disponible, $margen)
+    {
+        // @ Objetivo
+        // Las cantidades escritas de las recetas de un producto en una entrada: si entre todas pasan de lo
+        // disponible solo por el redondeo, se recorta desde la última.
+        // @ Parametros
+        //      $margen -> hasta cuánto es redondeo: el resto de esta entrada y lo que pasó de las de antes.
+        // @ Devolvemos
+        //      (array) las cantidades, en el orden en que llegan; null en la que no la lleva escrita.
+        $deMas = round(array_sum($escritas) - $disponible, 3);
+        if ($deMas > 0 && $deMas <= round($margen, 3)) {
+            foreach (array_reverse(array_keys($escritas)) as $posicion) {
+                $quita = min($deMas, (float) $escritas[$posicion]);
+                if ($quita > 0) {
+                    $escritas[$posicion] = round($escritas[$posicion] - $quita, 3);
+                    $deMas = round($deMas - $quita, 3);
+                }
             }
         }
 
@@ -3806,7 +3866,7 @@ class RelacionesAplicacion extends RelacionesModelo
                         break;
                     }
                     $linea = $this->lineaDeLaPieza($hermanas[$posiciones[0]], $id);
-                    if (round($falta['datos'] - $this->loQueDanDe($id, $posiciones, $hermanas, $cantidades), 3) > 0) {
+                    if (round($falta['datos'] - $this->loQueDanDe($id, $posiciones, $hermanas, $cantidades), 3) > self::RESTO_DE_REDONDEO) {
                         $usada = array('datos' => null, 'opciones' => array());
                         if (!isset($agotadas[$id])) {
                             $usada = $this->laQueSeUsa($linea, $posiciones, $hermanas, $periodo['hasta'], $idProveedor);
@@ -4783,6 +4843,7 @@ class RelacionesAplicacion extends RelacionesModelo
             $escritas[] = $escrita['datos'];
             $suyas[] = $anadidas[$posicion];
         }
+        $aMano = $escritas;
         // Lo que se vendió del derivado tal cual no entra en las recetas que toman lo vendido.
         $libre = $disponible;
         if (in_array('vendido', array_column($suyas, 'toma'), true)) {
@@ -4812,9 +4873,17 @@ class RelacionesAplicacion extends RelacionesModelo
                 $escritas[$orden] = 0.0;
             }
         }
+        if ($loQueSobro !== null) {
+            $escritas = $this->sinElResto($escritas, $disponible, array_sum(array_column($suyas, 'deAntes')) + self::RESTO_DE_REDONDEO);
+        }
         $reparto = $this->repartoDelDerivado($escritas, $generado, $disponible, $derivado);
         if (isset($reparto['error'])) {
             return $reparto;
+        }
+        foreach ($reparto['datos'] as $orden => $cantidad) {
+            if ($aMano[$orden] === null && $cantidad <= self::RESTO_DE_REDONDEO) {
+                $reparto['datos'][$orden] = 0.0;
+            }
         }
         $aplicado = round(array_sum($reparto['datos']), 3);
         $costeDelEscandallo = 0.0;
