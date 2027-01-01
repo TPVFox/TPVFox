@@ -1053,7 +1053,9 @@ function ajustarDespieceAplicacion(entrada, huella) {
   ajaxAplicarRelacion(parametros, function (respuesta) {
     var obj = JSON.parse(respuesta);
     if (obj.ok) {
-      window.location.href = "../mod_compras/albaran.php?tActual=" + obj.datos.idTemporal;
+      // Sin salir de aquí: puede quedar otra entrada por ajustar. Su fila lleva el enlace para abrirlo en compras.
+      cerrarPopUp();
+      calcularAplicacion();
     } else {
       cerrarPopUp();
       pintarAvisosAplicacion(obj.avisos);

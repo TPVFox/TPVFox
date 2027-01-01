@@ -669,15 +669,21 @@ function peticionDeAjuste($post, $entradasAnteriores)
 function htmlAjusteDeLaFila($fila, $puedePreparar)
 {
     // @ Objetivo:
-    // Lo que lleva al final la fila de una entrada: el botón de ajustar su despiece, o por qué no se puede.
+    // Lo que lleva al final la fila de una entrada: el botón de ajustar su despiece, o por qué no se puede; y si está
+    // sin guardar en compras, el enlace para abrirlo en otra pestaña.
     // @ Parametros:
-    // $fila -> (array) La de RelacionesAplicacion, con numero, ajustable y motivo.
+    // $fila -> (array) La de RelacionesAplicacion, con numero, ajustable, motivo y documentos.
     // $puedePreparar -> (bool) Si el usuario tiene el permiso: sin él no hay botón.
     // @ Devolvemos:
     // (string) El html; vacío si no hay nada que ajustar.
     $html = htmlspecialchars($fila['motivo']);
     if ($fila['ajustable'] && $puedePreparar) {
         $html = '<button type="button" class="btn btn-default btn-xs" onclick="verAjusteAplicacion(' . intval($fila['numero']) . ')">Ajustar</button>';
+    }
+    foreach ($fila['documentos'] as $documento) {
+        if ($documento['idTemporal'] > 0) {
+            $html .= ' <a href="../mod_compras/albaran.php?tActual=' . intval($documento['idTemporal']) . '" target="_blank">Abrir en compras</a>';
+        }
     }
 
     return $html;
@@ -717,7 +723,7 @@ function htmlAjusteDeLaEntrada($ajuste)
     }
     $html .= '<table class="table table-bordered table-hover"><thead><tr><th>Producto</th><th>Tiene</th><th>Tendría</th><th>Quedaría en el periodo</th></tr></thead>'
         . '<tbody>' . $filas . '</tbody></table>';
-    $html .= '<p class="help-block">Se abre en compras para revisarlo. Hasta que lo guardes, no cambia nada.</p>';
+    $html .= '<p class="help-block">Queda abierto en compras, y se abre desde su fila. Hasta que lo guardes allí, no cambia nada.</p>';
     $html .= '<button type="button" class="btn btn-primary" onclick="ajustarDespieceAplicacion(' . intval($fila['numero']) . ', \'' . $ajuste['huella'] . '\')">Ajustar</button>';
 
     return $html;
