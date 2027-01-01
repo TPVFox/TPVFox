@@ -43,7 +43,8 @@ class RelacionesAplicacion extends RelacionesModelo
         //                   receta añadida sin cantidad escrita tome la que cubre lo vendido). Quien
         //                   prepara por entradas añade citaDeLaEntrada, que va tras la relación en el
         //                   detalle de cada línea, y con lo vendido manda cantidades 'escritas': cada
-        //                   receta toma la suya, y vacía, nada. validar ('1') compara el periodo con sus
+        //                   receta toma la suya, y vacía, nada; y loQueSobro, por producto, lo del mes
+        //                   anterior que aún pueden usar sus recetas. validar ('1') compara el periodo con sus
         //                   despieces guardados y deja aplicar lo que falta de uno ya aplicado.
         //                   entradasAnteriores, las que se miran en cuentaPorEntrada().
         //      $consultaDeExistencias -> el objeto que lee los movimientos de un producto en un
@@ -340,9 +341,14 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             $calculadas = $this->recetasCalculadas($recetas, $costeDePartida['coste']);
             $derivados = array();
+            $loQueSobro = null;
+            if ($cita !== '') {
+                // El mes ya contó lo que sobró: cada entrada usa lo que le mandan.
+                $loQueSobro = isset($peticion['loQueSobro']) ? $peticion['loQueSobro'] : array();
+            }
             foreach ($arbol['derivados'] as $grupo) {
                 if (!isset($calculadas['error'])) {
-                    $delDerivado = $this->recetasDelDerivado($grupo, $hermanas, $calculadas['datos'], $costesDeLoGuardado, $periodo, $traspaso, $consultaDeExistencias);
+                    $delDerivado = $this->recetasDelDerivado($grupo, $hermanas, $calculadas['datos'], $costesDeLoGuardado, $loQueSobro, $periodo, $traspaso, $consultaDeExistencias);
                     if (isset($delDerivado['error'])) {
                         $calculadas = $delDerivado;
                     } else {
@@ -405,6 +411,10 @@ class RelacionesAplicacion extends RelacionesModelo
                             'minimo' => $desajuste['datos']['minimos'][$receta['numRelacion']], 'ajustePeso' => (float) $receta['ajustePeso']);
                     }
                     $respuesta['datos']['derivados'] = $derivados;
+                    $avisoDeLoQueSobro = $this->avisoDeLoQueSobro($derivados, $periodo);
+                    if ($avisoDeLoQueSobro !== null) {
+                        $respuesta['avisos'][] = $avisoDeLoQueSobro;
+                    }
                     $avisoDeDesajuste = null;
                     if (count($guardados['despieces']) === 0) {
                         $avisoDeDesajuste = $this->advertenciaDeDesajuste($desajuste['datos'], $entrada, $recetas);
@@ -2504,10 +2514,13 @@ class RelacionesAplicacion extends RelacionesModelo
                 }
             }
         }
+        // Lo que el mes usa de lo que sobró del anterior, que se gasta entre todas las entradas.
+        $loQueSobro = array_column($mes['datos']['derivados'], 'deLoQueSobro', 'idArticulo');
         $porEntrada = array();
         foreach ($restantes as $posicion => $entrada) {
             $suya = $peticion;
             $suya['porEntradas'] = '';
+            $suya['loQueSobro'] = $loQueSobro;
             $suya['citaDeLaEntrada'] = ' · ENT ' . $entrada['numero'];
             $suyas = array();
             foreach ($partes as $numero => $parte) {
@@ -2540,6 +2553,9 @@ class RelacionesAplicacion extends RelacionesModelo
                 foreach ($calculo['datos']['recetas'] as $receta) {
                     $pendiente[$receta['numRelacion']] = max(0.0, round($suyas[$receta['numRelacion']] - $receta['cantidad'], 3));
                 }
+            }
+            foreach ($calculo['datos']['derivados'] as $derivado) {
+                $loQueSobro[$derivado['idArticulo']] = round($loQueSobro[$derivado['idArticulo']] - $derivado['deLoQueSobro'], 3);
             }
             $porEntrada[] = array('numero' => $entrada['numero'], 'fecha' => $entrada['fecha'], 'lineas' => $calculo['datos']['lineas']);
         }
@@ -3625,13 +3641,30 @@ class RelacionesAplicacion extends RelacionesModelo
         return $escritas;
     }
 
+    private function loQueNoAlcanza($escritas, $recetas, $disponible)
+    {
+        // @ Objetivo
+        // Lo que le falta a lo disponible para las recetas calculadas de un producto. Lo escrito a mano no
+        // cuenta: lo que pasa de lo disponible se rechaza.
+        $queda = max(0.0, $disponible - array_sum($escritas));
+        $calculadas = 0.0;
+        foreach ($escritas as $posicion => $escrita) {
+            if ($escrita === null && isset($recetas[$posicion]['calculada'])) {
+                $calculadas += $recetas[$posicion]['calculada'];
+            }
+        }
+
+        return max(0.0, round($calculadas - $queda, 3));
+    }
+
     private function conLoVendido($version, $hermanas, $arbol, $partida, $periodo, $traspaso, $idProveedor, $consultaDeExistencias)
     {
         // @ Objetivo
         // La cantidad que cubre lo vendido, en cada receta añadida que lo toma y no la lleva escrita. Un producto
         // que dan varias cuenta con lo que ellas sacan al cubrir los demás; si no alcanza, lo completa la que
         // dice laQueSeUsa() o, si no se sabe, laQueAlcanza(), y se vuelve a calcular, porque pide más a las de encima.
-        // Si no alcanza ninguna, entra lo que hay en todas, de una en una, y se dice lo que falta.
+        // Si no alcanza ninguna, entra lo que hay en todas, de una en una; después, lo que sobró del mes
+        // anterior, igual; y se dice lo que falta.
         // @ Parametros
         //      $version -> la de la relación elegida.
         //      $hermanas -> las recetas añadidas, de hermanasDeLaPeticion().
@@ -3653,6 +3686,8 @@ class RelacionesAplicacion extends RelacionesModelo
         $completa = array();
         // Por producto que ninguna alcanza a completar, las recetas que ya han dado todo lo que pueden.
         $agotadas = array();
+        // Por producto al que ya no le basta lo del mes, lo mismo que $partida, contando lo que sobró del anterior.
+        $conLoQueSobro = array();
         $avisos = array();
         $dudas = array();
         $opciones = array();
@@ -3694,7 +3729,8 @@ class RelacionesAplicacion extends RelacionesModelo
                             }
                             // Con otro producto ya completado en esta vuelta, lo que cabe ha cambiado: en la siguiente.
                             if (!$otraVez) {
-                                $siguiente = $this->laQueMasDa($linea, $posiciones, $agotadas[$id], $falta['datos'], $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias);
+                                $deDonde = isset($conLoQueSobro[$id]) ? $conLoQueSobro[$id] : $partida;
+                                $siguiente = $this->laQueMasDa($linea, $posiciones, $agotadas[$id], $falta['datos'], $version, $hermanas, $cantidades, $deDonde, $periodo, $traspaso, $consultaDeExistencias);
                                 if (isset($siguiente['error'])) {
                                     $error = $siguiente;
                                     break;
@@ -3704,6 +3740,12 @@ class RelacionesAplicacion extends RelacionesModelo
                                     if ($siguiente['datos']['seAgota']) {
                                         $agotadas[$id][] = $siguiente['datos']['posicion'];
                                     }
+                                    $otraVez = true;
+                                    break;
+                                }
+                                if (!isset($conLoQueSobro[$id])) {
+                                    $conLoQueSobro[$id] = array_merge($partida, array('conLoQueSobro' => true));
+                                    $agotadas[$id] = array();
                                     $otraVez = true;
                                     break;
                                 }
@@ -3936,7 +3978,7 @@ class RelacionesAplicacion extends RelacionesModelo
         // que se vendió de él tal cual.
         // @ Parametros
         //      $cantidades -> lo que entra ahora en cada una.
-        //      $partida -> la de conLoVendido().
+        //      $partida -> la de conLoVendido(); con conLoQueSobro, cuenta también lo que sobró del mes anterior.
         // @ Devolvemos
         //      ['datos'] con la cantidad; o ['error'].
         $idEntrada = $hermanas[$posicion]['idEntrada'];
@@ -3954,6 +3996,14 @@ class RelacionesAplicacion extends RelacionesModelo
             }
             if ($hermanas[$posicion]['toma'] === 'vendido') {
                 $delPeriodo = $this->sinLoVendido($idEntrada, $delPeriodo, $periodo, $traspaso, $consultaDeExistencias);
+                if (isset($partida['conLoQueSobro']) && $error === null) {
+                    $sobro = $this->loQueSobro($idEntrada, $periodo, $traspaso, $consultaDeExistencias);
+                    if (isset($sobro['error'])) {
+                        $error = $sobro;
+                    } else {
+                        $delPeriodo += $sobro['datos'];
+                    }
+                }
             }
             $cabe += $delPeriodo;
             $enLaElegida = $partida['escrita'];
@@ -3997,6 +4047,82 @@ class RelacionesAplicacion extends RelacionesModelo
         $movimientos = $this->movimientosDeLaPieza($idArticulo, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
 
         return min($delPeriodo, round($movimientos['saldoInicial'] + $movimientos['entradas'] - $movimientos['salidas'], 3));
+    }
+
+    private function loQueSobro($idArticulo, $periodo, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Lo que sobró de un producto el mes anterior y aún no se ha usado en este: sin la merma de los despieces, que
+        // está en las existencias y no se puede usar, y nunca más que el saldo con que empieza el mes. Solo al
+        // aplicar un mes; en enero, nada: lo anterior está en otro ejercicio.
+        // @ Devolvemos
+        //      ['datos'] con la cantidad; o ['error'].
+        $respuesta = array('datos' => 0.0);
+        if ($periodo['desde'] !== $periodo['hasta'] && substr($periodo['desde'], 5, 2) !== '01') {
+            $desde = date('Y-m-d', strtotime($periodo['desde'] . ' -1 month'));
+            $hasta = date('Y-m-d', strtotime($periodo['desde'] . ' -1 day'));
+            if (substr($desde, 5, 2) === '01') {
+                // El día 1 entra la apertura del ejercicio, que no es de enero.
+                $desde = substr($desde, 0, 8) . '02';
+            }
+            $delAnterior = $this->sinSuMerma($idArticulo, $desde, $hasta, 0, $consultaDeExistencias);
+            $delMes = $this->sinSuMerma($idArticulo, $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
+            if (isset($delAnterior['error'])) {
+                $respuesta = $delAnterior;
+            } elseif (isset($delMes['error'])) {
+                $respuesta = $delMes;
+            } else {
+                // Si en el mes se gastó más de lo que entró, salió de lo que había sobrado.
+                $sobro = min($delAnterior['datos'], $delMes['saldoInicial']) + min(0.0, $delMes['datos']);
+                $respuesta['datos'] = round(max(0.0, $sobro), 3);
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function sinSuMerma($idArticulo, $desde, $hasta, $traspaso, $consultaDeExistencias)
+    {
+        // @ Objetivo
+        // Lo que entró de un producto en unos días menos lo que salió, sin la merma que dejaron en las existencias sus
+        // despieces guardados y sin lo que sacan los que están sin guardar.
+        // @ Devolvemos
+        //      ['datos'] con la cantidad, negativa si salió más, y ['saldoInicial']; o ['error'].
+        $movimientos = $this->movimientosDeLaPieza($idArticulo, $desde, $hasta, $traspaso, $consultaDeExistencias);
+        $respuesta = $this->loQueSacaronLosDespieces($idArticulo, $desde, $desde, $hasta, $traspaso);
+        if (!isset($respuesta['error'])) {
+            $queda = $movimientos['entradas'] - $movimientos['salidas'];
+            foreach ($respuesta['datos'] as $despiece) {
+                $queda -= $despiece['enTemporal'] ? $despiece['cantidad'] : $despiece['merma'];
+            }
+            $respuesta = array('datos' => round($queda, 3), 'saldoInicial' => $movimientos['saldoInicial']);
+        }
+
+        return $respuesta;
+    }
+
+    private function avisoDeLoQueSobro($derivados, $periodo)
+    {
+        // @ Objetivo
+        // Decir de qué productos, y cuánto, se usa de lo que sobró del mes anterior.
+        // @ Parametros
+        //      $derivados -> los de recetasDelDerivado().
+        // @ Devolvemos
+        //      la advertencia; o null si no se usa nada.
+        $meses = array('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre');
+        $usados = array();
+        foreach ($derivados as $derivado) {
+            if ($derivado['deLoQueSobro'] > 0) {
+                $usados[] = $this->numeroLegible($derivado['deLoQueSobro']) . ' ' . $derivado['unidad'] . ' de «' . trim($derivado['articulo']) . '»';
+            }
+        }
+        $aviso = null;
+        if (count($usados) > 0) {
+            $mes = $meses[(int) date('n', strtotime($periodo['desde'] . ' -1 month')) - 1];
+            $aviso = $this->montarAdvertencia('info', 'De ' . $mes . ' se usan ' . implode(' y ', $usados) . ' que sobraron.');
+        }
+
+        return $aviso;
     }
 
     private function laQueMasDa($linea, $posiciones, $agotadas, $falta, $version, $hermanas, $cantidades, $partida, $periodo, $traspaso, $consultaDeExistencias)
@@ -4512,18 +4638,19 @@ class RelacionesAplicacion extends RelacionesModelo
         return false;
     }
 
-    private function recetasDelDerivado($grupo, $anadidas, $calculadas, $costesDeLoGuardado, $periodo, $traspaso, $consultaDeExistencias)
+    private function recetasDelDerivado($grupo, $anadidas, $calculadas, $costesDeLoGuardado, $loQueSobro, $periodo, $traspaso, $consultaDeExistencias)
     {
         // @ Objetivo
         // Las recetas de un derivado, calculadas: lo generado de él en las recetas ya calculadas, a
-        // la media de sus costes; lo disponible, lo generado más lo del periodo; el reparto entre sus
-        // recetas y su coste de partida.
+        // la media de sus costes; lo disponible, lo generado más lo del periodo y, si para lo vendido no
+        // alcanza, lo que sobró del mes anterior; el reparto entre sus recetas y su coste de partida.
         // @ Parametros
         //      $costesDeLoGuardado -> los de costesDeLasPiezas(): el coste de lo que entra por encima de
         //                   lo generado; el de la ficha, si el derivado no está.
+        //      $loQueSobro -> por producto, lo del mes anterior que se puede usar; null para contarlo.
         // @ Devolvemos
         //      ['datos'] con recetas —las del derivado, calculadas— y derivado —idArticulo, articulo,
-        //      unidad, generado, delPeriodo, disponible, aplicado, costeDelEscandallo, costeDePartida y
+        //      unidad, generado, delPeriodo, deLoQueSobro, disponible, aplicado, costeDelEscandallo, costeDePartida y
         //      origenDelCoste: escandallo, despieces o ficha—, y ['avisos']; o ['error'].
         $idDerivado = $grupo['idArticulo'];
         $primera = $anadidas[$grupo['posiciones'][0]];
@@ -4566,6 +4693,19 @@ class RelacionesAplicacion extends RelacionesModelo
         if (in_array('vendido', array_column($suyas, 'toma'), true)) {
             $libre = round($generado + $this->sinLoVendido($idDerivado, $delPeriodo, $periodo, $traspaso, $consultaDeExistencias), 3);
         }
+        $sinAlcanzar = $this->loQueNoAlcanza($escritas, $suyas, $libre);
+        $sobro = array('datos' => 0.0);
+        if (isset($loQueSobro[$idDerivado])) {
+            $sobro['datos'] = $loQueSobro[$idDerivado];
+        } elseif ($loQueSobro === null && $sinAlcanzar > self::RESTO_DE_REDONDEO) {
+            $sobro = $this->loQueSobro($idDerivado, $periodo, $traspaso, $consultaDeExistencias);
+        }
+        if (isset($sobro['error'])) {
+            return $sobro;
+        }
+        $deLoQueSobro = min($sobro['datos'], $sinAlcanzar);
+        $libre = round($libre + $deLoQueSobro, 3);
+        $disponible = round($disponible + $deLoQueSobro, 3);
         $escritas = $this->conLasCalculadas($escritas, $suyas, $libre);
         // Las que quedan se sirven en su orden: cada una, de lo que dejan las demás.
         foreach ($suyas as $orden => $suya) {
@@ -4615,7 +4755,7 @@ class RelacionesAplicacion extends RelacionesModelo
         }
 
         return array('datos' => array('recetas' => $calculo['datos'], 'derivado' => array('idArticulo' => $idDerivado, 'articulo' => $derivado['articulo'],
-            'unidad' => $derivado['unidad'], 'generado' => $generado, 'delPeriodo' => round($delPeriodo, 3), 'disponible' => $disponible, 'aplicado' => $aplicado,
+            'unidad' => $derivado['unidad'], 'generado' => $generado, 'delPeriodo' => round($delPeriodo, 3), 'deLoQueSobro' => $deLoQueSobro, 'disponible' => $disponible, 'aplicado' => $aplicado,
             'costeDelEscandallo' => round($costeDelEscandallo, 4), 'costeDePartida' => $costeDePartida, 'origenDelCoste' => $origenDelCoste)), 'avisos' => $calculo['avisos']);
     }
 
