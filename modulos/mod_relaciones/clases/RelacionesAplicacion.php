@@ -777,7 +777,7 @@ class RelacionesAplicacion extends RelacionesModelo
         }
         if (count($sinCita) > 0 && $cuenta['disponible'] < -self::RESTO_DE_REDONDEO) {
             $movimientos = $this->movimientosDeLaPieza($entrada['idArticulo'], $periodo['desde'], $periodo['hasta'], $traspaso, $consultaDeExistencias);
-            $deMas = -$cuenta['disponible'] - max(0.0, $movimientos['saldoInicial']);
+            $deMas = -$cuenta['disponible'] - $cuenta['deMas'] - max(0.0, $movimientos['saldoInicial']);
             if ($deMas > self::RESTO_DE_REDONDEO) {
                 $hayDeMas = true;
                 $avisos[] = $this->montarAdvertencia('warning', 'Se despiezó de más: ' . $this->numeroLegible($deMas) . ' ' . $entrada['unidad'] . ' de «' . $entrada['articulo']
@@ -1318,7 +1318,8 @@ class RelacionesAplicacion extends RelacionesModelo
         // @ Devolvemos
         //      ['datos'] con entradas —las del periodo, con numero, fecha, trajo, vendido, toca, citada, queda y
         //      detras, las que entraron después—, sinEntrada, lo vendido en el periodo que no cabe en ninguna, y
-        //      existencias, primeraEntrada, mermaAnterior, enTemporales y disponible; o ['error'].
+        //      existencias, primeraEntrada, mermaAnterior, enTemporales, disponible y deMas, lo que se sacó de
+        //      más de las entradas citadas; o ['error'].
         $inicio = substr($periodo['desde'], 0, 4) . '-01-01';
         $cierre = substr($periodo['desde'], 0, 4) . '-12-31';
         $fin = '2999-12-31';
@@ -1388,6 +1389,14 @@ class RelacionesAplicacion extends RelacionesModelo
                     $porCita[$uno['entradaCitada']] += $uno['cantidad'];
                 }
             }
+            // Lo que se sacó de más de una entrada falta en las otras. Por entradas no: cada una va con lo suyo.
+            $deMas = 0.0;
+            foreach ($cuenta['entradas'] as $una) {
+                if (!$soloSinCitar && isset($porCita[$una['numero']])) {
+                    $deMas += max(0.0, $porCita[$una['numero']] - $una['toca']);
+                }
+            }
+            $sinCita += $deMas;
             $disponible = -$sinCita;
             $suyas = array();
             foreach ($cuenta['entradas'] as $posicion => $una) {
@@ -1415,7 +1424,8 @@ class RelacionesAplicacion extends RelacionesModelo
             $merma = round($merma, 3);
             $enTemporales = round($enTemporales, 3);
             $respuesta['datos'] = array('entradas' => $suyas, 'sinEntrada' => round($sinEntrada, 3), 'existencias' => round($disponible + $merma + $enTemporales, 3),
-                'primeraEntrada' => $primera, 'mermaAnterior' => $merma, 'enTemporales' => $enTemporales, 'disponible' => $disponible);
+                'primeraEntrada' => $primera, 'mermaAnterior' => $merma, 'enTemporales' => $enTemporales, 'disponible' => $disponible,
+                'deMas' => $deMas);
         }
 
         return $respuesta;
