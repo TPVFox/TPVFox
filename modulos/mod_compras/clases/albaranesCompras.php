@@ -349,6 +349,7 @@ class AlbaranesCompras extends ClaseCompras
     {
         // @ Objetivo:
         // Guardar el cierre del año anterior como la apertura del actual: entra entero, con sus existencias, o no entra nada.
+        // El de otro año no entra.
         // @ Parametros:
         //  $albaran -> (array) El de ClaseAlbaranCompraXML::simpleXMLToArrayCambioAno(), con su usuario y su tienda.
         // @ Devolvemos:
@@ -370,7 +371,13 @@ class AlbaranesCompras extends ClaseCompras
         try {
             // El proveedor queda bloqueado: dos importaciones a la vez van una detrás de otra
             $proveedor = parent::consulta('SELECT idProveedor FROM proveedores WHERE idProveedor = ? FOR UPDATE', array($albaran['idProveedor']));
-            if ($proveedor->num_rows === 0) {
+            // El año de la tienda, de esta base: la sesión puede ser la de otro ejercicio
+            $tienda = parent::consulta('SELECT ano FROM tiendas WHERE idTienda = ?', array($albaran['idTienda']))->fetch_assoc();
+            $ano = (int) substr($albaran['fecha'], 0, 4);
+            if ($ano !== (int) $tienda['ano']) {
+                $respuesta['motivo'] = 'El cierre es de ' . ($ano - 1) . ' y se importa en ' . $ano . '. El año de esta tienda es «' . $tienda['ano']
+                    . '». No se ha importado nada.';
+            } elseif ($proveedor->num_rows === 0) {
                 $respuesta['motivo'] = 'El proveedor del cierre no existe en esta base. No se ha importado nada.';
             } elseif ($this->ExisteSuNumeroProveedor($albaran['suNumero'], $albaran['idProveedor'])) {
                 $respuesta['motivo'] = 'Ya existe un albarán de apertura con el mismo número para este proveedor.';

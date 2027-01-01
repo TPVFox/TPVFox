@@ -135,8 +135,8 @@ class ClaseAlbaranCompraXML
     }
 
     // SimpleXMLToArray pero con cambio de año. 
-    // Las referencias de albaran y su_numero se cambian de #C a #A y la fecha se pone al 1 de enero del año actual.
-    // Esto es para importar albaranes de cierre de año anterior y crear albaranes de apertura del año actual.
+    // Las referencias de albaran y su_numero se cambian de #C a #A y la fecha se pone al 1 de enero del año siguiente al del cierre.
+    // Esto es para importar albaranes de cierre de año anterior y crear albaranes de apertura del año siguiente.
     public static function simpleXMLToArrayCambioAno(SimpleXMLElement $xml): array
     {
         $albaran = [];
@@ -144,7 +144,7 @@ class ClaseAlbaranCompraXML
         $cab = $xml->Cabecera;
         $albaran['Numalbpro'] = str_replace('#C', '#A', (string) $cab->Numero);
         $albaran['suNumero'] = str_replace('#C', '#A', (string) $cab->SuNumero);
-        $albaran['fecha'] = date('Y') . '-01-01 00:00:00';
+        $albaran['fecha'] = ((int) substr((string) $cab->Fecha, 0, 4) + 1) . '-01-01 00:00:00';
         $albaran['idTienda'] = (int) $cab->IdTienda;
         $albaran['idProveedor'] = (int) $cab->IdProveedor;
         $albaran['estado'] = 'Importado';
