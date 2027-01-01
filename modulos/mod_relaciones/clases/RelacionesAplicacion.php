@@ -480,7 +480,7 @@ class RelacionesAplicacion extends RelacionesModelo
 
         if ($validar && isset($respuesta['datos']['disponible'])) {
             $respuesta['datos']['validacion'] = $this->validacion($recetas, $version, $guardados, $periodo, $traspaso, $consultaDeExistencias);
-            $porEntrada = $this->entradasDeLosDespieces($guardados, $entrada, $lectura['datos']['entradas'], $periodo, $traspaso);
+            $porEntrada = $this->entradasDeLosDespieces($guardados, $entrada, $lectura['datos'], $periodo, $traspaso);
             if (isset($porEntrada['error'])) {
                 $respuesta['avisos'][] = $porEntrada['error'];
                 $hayQueRevisar = true;
@@ -521,10 +521,11 @@ class RelacionesAplicacion extends RelacionesModelo
         // @ Parametros
         //      $idProducto, $numRelacion -> el producto de partida y la relación elegida.
         // @ Devolvemos
-        //      ['datos'] con despieces —numero, fecha, numRelacion o null, entradaCitada o null, idEntrada,
-        //      entrada, cantidad (la que entró en la receta), despiezado, aMano y piezas—; sinRepartir, los
-        //      números de los albaranes con varios a mano; delProducto, si alguno saca el producto de
-        //      partida; y aMano, si alguno de esos se hizo a mano; o ['error'].
+        //      ['datos'] con despieces —numero, fecha, numRelacion o null, entradaCitada o null, deOtro, si
+        //      gasta una pieza del despiece de la entrada de otro producto, idEntrada, entrada, cantidad (la
+        //      que entró en la receta), despiezado, aMano y piezas—; sinRepartir, los números de los albaranes
+        //      con varios a mano; delProducto, si alguno saca el producto de partida; y aMano, si alguno de
+        //      esos se hizo a mano; o ['error'].
         $sql = 'SELECT c.id, c.Numalbpro, DATE(c.Fecha) AS fecha, l.idArticulo, a.articulo_name, l.cdetalle, l.nunidades, l.costeSiva FROM albprolinea l'
             . ' JOIN albprot c ON c.id = l.idalbpro'
             . ' JOIN articulos a ON a.idArticulo = l.idArticulo'
@@ -551,10 +552,15 @@ class RelacionesAplicacion extends RelacionesModelo
         // @ Devolvemos
         //      ['datos'] con candidatos, los despieces, y mezclados, los grupos con varios a mano; o ['error'].
         $grupos = array();
+        // Las piezas del despiece de cada entrada, por su albarán: la que se gasta en él no es de esa entrada.
+        $loDan = array();
         foreach ($lineas as $linea) {
             $etiqueta = '';
-            if (preg_match('/ · REL \d+ v\d+\.\d+( · ENT \d+)?$/u', (string) $linea['cdetalle'], $partes)) {
+            if (preg_match('/ · REL \d+ v\d+\.\d+( · ENT (\d+))?$/u', (string) $linea['cdetalle'], $partes)) {
                 $etiqueta = $partes[0];
+                if (isset($partes[2]) && $linea['nunidades'] > 0) {
+                    $loDan[$linea['id'] . '-' . $partes[2]][(int) $linea['idArticulo']] = true;
+                }
             }
             $grupos[$linea['id'] . $etiqueta]['etiqueta'] = $etiqueta;
             $grupos[$linea['id'] . $etiqueta][$linea['nunidades'] < 0 ? 'salen' : 'piezas'][] = $linea;
@@ -573,7 +579,7 @@ class RelacionesAplicacion extends RelacionesModelo
                 continue;
             }
             $primera = $grupo['salen'][0];
-            $despiece = array('numero' => (int) $primera['Numalbpro'], 'fecha' => $primera['fecha'], 'numRelacion' => null, 'entradaCitada' => null,
+            $despiece = array('numero' => (int) $primera['Numalbpro'], 'fecha' => $primera['fecha'], 'numRelacion' => null, 'entradaCitada' => null, 'deOtro' => false,
                 'idEntrada' => (int) $primera['idArticulo'], 'entrada' => $primera['articulo_name'], 'cantidad' => 0.0,
                 'despiezado' => -$this->sumaDeUnidades($grupo['salen']), 'aMano' => $grupo['etiqueta'] === '', 'piezas' => array());
             foreach ($grupo['piezas'] as $linea) {
@@ -588,7 +594,8 @@ class RelacionesAplicacion extends RelacionesModelo
             $despiece['cantidad'] = round($despiece['despiezado'] / $lectura['datos']['rendimiento'], 3);
             if (preg_match('/REL (\d+) v\S+( · ENT (\d+))?$/u', $grupo['etiqueta'], $partes)) {
                 $despiece['numRelacion'] = (int) $partes[1];
-                if (isset($partes[3])) {
+                $despiece['deOtro'] = isset($partes[3]) && isset($loDan[$primera['id'] . '-' . $partes[3]][(int) $primera['idArticulo']]);
+                if (isset($partes[3]) && !$despiece['deOtro']) {
                     $despiece['entradaCitada'] = (int) $partes[3];
                 }
             }
@@ -794,7 +801,7 @@ class RelacionesAplicacion extends RelacionesModelo
         return array('avisos' => $avisos, 'deMas' => $hayDeMas);
     }
 
-    private function entradasDeLosDespieces($guardados, $entrada, $entradas, $periodo, $traspaso)
+    private function entradasDeLosDespieces($guardados, $entrada, $cuenta, $periodo, $traspaso)
     {
         // @ Objetivo
         // Si algún despiece del producto de partida cita su entrada, las entradas del periodo con lo que trajo cada
@@ -802,7 +809,7 @@ class RelacionesAplicacion extends RelacionesModelo
         // si se puede ajustar. La citada que ya no está sale también, con la fecha de su despiece.
         // @ Parametros
         //      $guardados -> los de despiecesDelPeriodo().
-        //      $entradas -> las del periodo, de cuentaPorEntrada().
+        //      $cuenta -> la de cuentaPorEntrada().
         // @ Devolvemos
         //      ['datos'] con, por entrada, numero, fecha, unidad, trajo, vendido, toca, despiezado, diferencia,
         //      despieces, estado, documentos, ajustable y motivo, por qué no se ajusta la que no coincide; vacío si
@@ -811,12 +818,13 @@ class RelacionesAplicacion extends RelacionesModelo
         if (!isset($respuesta['error']) && count($respuesta['datos']) > 0) {
             $deLasCitadas = $respuesta['datos'];
             // Un despiece sin cita, o que no se puede repartir, no dice de qué entradas salió.
-            $hayDelMes = count($guardados['sinRepartir']) > 0;
+            $hayDelMes = count($guardados['sinRepartir']) > 0 || $cuenta['deOtros'] > self::RESTO_DE_REDONDEO;
             foreach ($guardados['despieces'] as $despiece) {
-                if ($despiece['idEntrada'] === (int) $entrada['idArticulo'] && $despiece['entradaCitada'] === null) {
+                if ($despiece['idEntrada'] === (int) $entrada['idArticulo'] && $despiece['entradaCitada'] === null && !$despiece['deOtro']) {
                     $hayDelMes = true;
                 }
             }
+            $entradas = $cuenta['entradas'];
             $lasQueEstan = array_column($entradas, 'numero');
             foreach ($deLasCitadas as $numero => $documentos) {
                 if (!in_array($numero, $lasQueEstan, true)) {
@@ -853,8 +861,8 @@ class RelacionesAplicacion extends RelacionesModelo
     {
         // @ Objetivo
         // Los albaranes y los temporales de proveedores «Especial» del periodo que citan de qué entrada sacaron el
-        // producto. De uno que compras tiene reabierto y «Sin Guardar» cuenta su temporal; de un ajuste abierto, su
-        // albarán, que sigue guardado.
+        // producto, si no sale también de ellos (entradaDeLaLinea()). De uno que compras tiene reabierto y «Sin
+        // Guardar» cuenta su temporal; de un ajuste abierto, su albarán, que sigue guardado.
         // @ Devolvemos
         //      ['datos'] con, por número de entrada, una lista de id, idTemporal (0 si no tiene), numero (0 en un
         //      temporal nuevo), fecha, estado, conPedidos y cantidad, con su merma; o ['error'].
@@ -872,17 +880,21 @@ class RelacionesAplicacion extends RelacionesModelo
             . " WHERE p.estado = 'Especial' AND (a.id IS NULL OR a.estado = 'Sin Guardar')"
             . ' AND DATE(t.Fecha) BETWEEN ? AND ? AND NOT (t.idProveedor = ? AND DATE(t.Fecha) IN (?, ?)) ORDER BY t.Fecha, t.id';
         $temporales = $this->consultaPreparada($sql, $limites);
+        $loDan = $this->despiecesQueLoDan($idArticulo, $periodo['desde'], $periodo['hasta']);
         $respuesta = array('datos' => array());
         $lineas = array();
         if (isset($albaranes['error'])) {
             $respuesta = $albaranes;
         } elseif (isset($temporales['error'])) {
             $respuesta = $temporales;
+        } elseif (isset($loDan['error'])) {
+            $respuesta = $loDan;
         } else {
             foreach ($albaranes['datos'] as $linea) {
                 if ($linea['estado'] !== 'Sin Guardar' || $linea['idTemporal'] === null) {
                     $lineas[] = array('id' => (int) $linea['id'], 'idTemporal' => (int) $linea['idTemporal'], 'numero' => (int) $linea['numero'], 'fecha' => $linea['fecha'],
-                        'estado' => $linea['estado'], 'conPedidos' => (int) $linea['pedidos'] > 0, 'nunidades' => (float) $linea['nunidades'], 'cdetalle' => (string) $linea['cdetalle']);
+                        'entrada' => $this->entradaDeLaLinea('albaran-' . $linea['id'], (string) $linea['cdetalle'], $loDan['datos']), 'estado' => $linea['estado'],
+                        'conPedidos' => (int) $linea['pedidos'] > 0, 'nunidades' => (float) $linea['nunidades'], 'cdetalle' => (string) $linea['cdetalle']);
                 }
             }
             foreach ($temporales['datos'] as $temporal) {
@@ -895,25 +907,26 @@ class RelacionesAplicacion extends RelacionesModelo
                 foreach ($this->lineasActivas($temporal['Productos'], $idArticulo) as $producto) {
                     if ((float) $producto['nunidades'] < 0) {
                         $lineas[] = array('id' => (int) $temporal['idAlbaran'], 'idTemporal' => (int) $temporal['id'], 'numero' => (int) $temporal['numero'], 'fecha' => $temporal['fecha'],
-                            'estado' => $estado, 'conPedidos' => $conPedidos, 'nunidades' => (float) $producto['nunidades'], 'cdetalle' => (string) $producto['cdetalle']);
+                            'entrada' => $this->entradaDeLaLinea('temporal-' . $temporal['id'], (string) $producto['cdetalle'], $loDan['datos']), 'estado' => $estado,
+                            'conPedidos' => $conPedidos, 'nunidades' => (float) $producto['nunidades'], 'cdetalle' => (string) $producto['cdetalle']);
                     }
                 }
             }
         }
         $documentos = array();
         foreach ($lineas as $linea) {
-            if (!isset($respuesta['error']) && preg_match('/ · ENT (\d+)$/u', $linea['cdetalle'], $partes)) {
+            if (!isset($respuesta['error']) && $linea['entrada'] !== null) {
                 $lectura = $this->lecturaDeLaLinea($idArticulo, $linea['cdetalle']);
                 if (isset($lectura['error'])) {
                     $respuesta = $lectura;
                 } else {
                     // Las líneas de una entrada en un mismo albarán, una por receta, se suman.
                     $documento = $linea['id'] . '-' . $linea['idTemporal'];
-                    if (!isset($documentos[(int) $partes[1]][$documento])) {
-                        $documentos[(int) $partes[1]][$documento] = array('id' => $linea['id'], 'idTemporal' => $linea['idTemporal'], 'numero' => $linea['numero'],
+                    if (!isset($documentos[$linea['entrada']][$documento])) {
+                        $documentos[$linea['entrada']][$documento] = array('id' => $linea['id'], 'idTemporal' => $linea['idTemporal'], 'numero' => $linea['numero'],
                             'fecha' => $linea['fecha'], 'estado' => $linea['estado'], 'conPedidos' => $linea['conPedidos'], 'cantidad' => 0.0);
                     }
-                    $documentos[(int) $partes[1]][$documento]['cantidad'] += -$linea['nunidades'] / $lectura['datos']['rendimiento'];
+                    $documentos[$linea['entrada']][$documento]['cantidad'] += -$linea['nunidades'] / $lectura['datos']['rendimiento'];
                 }
             }
         }
@@ -1808,7 +1821,8 @@ class RelacionesAplicacion extends RelacionesModelo
         //      ['datos'] con entradas —las del periodo, con numero, fecha, trajo, vendido, toca, citada, queda y
         //      detras, las que entraron después—, sinEntrada, lo vendido en el periodo que no cabe en ninguna, y
         //      existencias, primeraEntrada, mermaAnterior, enTemporales, disponible y deMas, lo que se sacó de
-        //      más de las entradas citadas; o ['error'].
+        //      más de las entradas citadas, y deOtros, lo que gastaron de él los despieces de otros productos
+        //      además de lo que dieron; o ['error'].
         $inicio = substr($periodo['desde'], 0, 4) . '-01-01';
         $cierre = substr($periodo['desde'], 0, 4) . '-12-31';
         $fin = '2999-12-31';
@@ -1866,18 +1880,35 @@ class RelacionesAplicacion extends RelacionesModelo
             $enTemporales = 0.0;
             $sinCita = 0.0;
             $porCita = array_fill_keys($susNumeros, 0.0);
+            $deOtros = 0.0;
+            $enSuDespiece = array();
             foreach ($sacado['datos'] as $uno) {
                 if ($uno['enTemporal']) {
                     $enTemporales += $uno['cantidad'];
                 } else {
                     $merma += $uno['merma'];
                 }
-                if ($uno['entradaCitada'] === null) {
+                if ($uno['deSuDespiece'] !== null) {
+                    $deOtros += $uno['cantidad'];
+                    if (!isset($enSuDespiece[$uno['deSuDespiece']])) {
+                        $enSuDespiece[$uno['deSuDespiece']] = 0.0;
+                    }
+                    $enSuDespiece[$uno['deSuDespiece']] += $uno['cantidad'];
+                } elseif ($uno['entradaCitada'] === null) {
                     $sinCita += $uno['cantidad'];
                 } elseif (isset($porCita[$uno['entradaCitada']])) {
                     $porCita[$uno['entradaCitada']] += $uno['cantidad'];
                 }
             }
+            // Lo que gastó el despiece de otro producto sale de lo que dio él; solo lo demás, de las otras entradas.
+            foreach ($cuenta['entradas'] as $posicion => $una) {
+                if (isset($enSuDespiece[$una['numero']])) {
+                    $suyo = min($una['toca'], $enSuDespiece[$una['numero']]);
+                    $cuenta['entradas'][$posicion]['toca'] = round($una['toca'] - $suyo, 3);
+                    $deOtros -= $suyo;
+                }
+            }
+            $sinCita += $deOtros;
             // Lo que se sacó de más de una entrada falta en las otras. Por entradas no: cada una va con lo suyo.
             $deMas = 0.0;
             foreach ($cuenta['entradas'] as $una) {
@@ -1914,7 +1945,7 @@ class RelacionesAplicacion extends RelacionesModelo
             $enTemporales = round($enTemporales, 3);
             $respuesta['datos'] = array('entradas' => $suyas, 'sinEntrada' => round($sinEntrada, 3), 'existencias' => round($disponible + $merma + $enTemporales, 3),
                 'primeraEntrada' => $primera, 'mermaAnterior' => $merma, 'enTemporales' => $enTemporales, 'disponible' => $disponible,
-                'deMas' => $deMas);
+                'deMas' => $deMas, 'deOtros' => round($deOtros, 3));
         }
 
         return $respuesta;
@@ -1993,31 +2024,36 @@ class RelacionesAplicacion extends RelacionesModelo
         // temporales sin guardar, desde un día del periodo; sin los del proveedor de traspaso de los dos bordes. De un
         // ajuste abierto cuenta su albarán, que sigue guardado, y no el temporal.
         // @ Devolvemos
-        //      ['datos'] con, por línea, cantidad, la merma que va en ella, enTemporal y entradaCitada, o null;
-        //      o ['error'].
-        $sql = 'SELECT l.nunidades, l.cdetalle FROM albprolinea l'
+        //      ['datos'] con, por línea, cantidad, la merma que va en ella, enTemporal, entradaCitada, la de
+        //      entradaDeLaLinea(), o null, y deSuDespiece, el albarán del despiece del que sale también el producto
+        //      —0 si está en un temporal—, o null; o ['error'].
+        $sql = 'SELECT c.id, c.Numalbpro, l.nunidades, l.cdetalle FROM albprolinea l'
             . ' JOIN albprot c ON c.id = l.idalbpro'
             . ' JOIN proveedores p ON p.idProveedor = c.idProveedor'
             . " WHERE p.estado = 'Especial' AND l.idArticulo = ? AND l.estadoLinea = 'Activo' AND l.nunidades < 0"
             . " AND c.estado IN ('Guardado', 'Facturado', 'Exportado', 'Importado')"
             . ' AND DATE(c.Fecha) BETWEEN ? AND ? AND NOT (c.idProveedor = ? AND DATE(c.Fecha) IN (?, ?))';
         $guardadas = $this->consultaPreparada($sql, array($idArticulo, $primera, $hasta, $traspaso, $desde, $hasta));
-        $sql = 'SELECT t.Productos FROM albproltemporales t'
+        $sql = 'SELECT t.id, t.Productos FROM albproltemporales t'
             . ' JOIN proveedores p ON p.idProveedor = t.idProveedor'
             . ' LEFT JOIN albprot a ON a.id = t.Numalbpro'
             . " WHERE (p.estado = 'Especial' OR a.estado = 'Sin Guardar')"
             . " AND (a.id IS NULL OR a.estado = 'Sin Guardar')"
             . ' AND DATE(t.Fecha) BETWEEN ? AND ? AND NOT (t.idProveedor = ? AND DATE(t.Fecha) IN (?, ?))';
         $temporales = $this->consultaPreparada($sql, array($primera, $hasta, $traspaso, $desde, $hasta));
+        $loDan = $this->despiecesQueLoDan($idArticulo, $primera, $hasta);
         $respuesta = array('datos' => array());
         $lineas = array();
         if (isset($guardadas['error'])) {
             $respuesta = $guardadas;
         } elseif (isset($temporales['error'])) {
             $respuesta = $temporales;
+        } elseif (isset($loDan['error'])) {
+            $respuesta = $loDan;
         } else {
             foreach ($guardadas['datos'] as $linea) {
-                $lineas[] = array('nunidades' => (float) $linea['nunidades'], 'cdetalle' => (string) $linea['cdetalle'], 'enTemporal' => false);
+                $lineas[] = array('nunidades' => (float) $linea['nunidades'], 'cdetalle' => (string) $linea['cdetalle'], 'enTemporal' => false,
+                    'documento' => 'albaran-' . $linea['id'], 'numero' => (int) $linea['Numalbpro']);
             }
             foreach ($temporales['datos'] as $temporal) {
                 $productos = json_decode((string) $temporal['Productos'], true);
@@ -2026,7 +2062,8 @@ class RelacionesAplicacion extends RelacionesModelo
                         // Solo saca lo que va en negativo: una entrada no cuenta hasta que se guarda.
                         if (isset($producto['idArticulo']) && isset($producto['nunidades']) && (int) $producto['idArticulo'] === $idArticulo
                             && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo') && (float) $producto['nunidades'] < 0) {
-                            $lineas[] = array('nunidades' => (float) $producto['nunidades'], 'cdetalle' => (string) ($producto['cdetalle'] ?? ''), 'enTemporal' => true);
+                            $lineas[] = array('nunidades' => (float) $producto['nunidades'], 'cdetalle' => (string) ($producto['cdetalle'] ?? ''), 'enTemporal' => true,
+                                'documento' => 'temporal-' . $temporal['id'], 'numero' => 0);
                         }
                     }
                 }
@@ -2039,16 +2076,74 @@ class RelacionesAplicacion extends RelacionesModelo
                 break;
             }
             $cantidad = -$linea['nunidades'] / $lectura['datos']['rendimiento'];
-            $entradaCitada = null;
-            if (preg_match('/ · ENT (\d+)$/u', $linea['cdetalle'], $partes)) {
-                $entradaCitada = (int) $partes[1];
+            $entradaCitada = $this->entradaDeLaLinea($linea['documento'], $linea['cdetalle'], $loDan['datos']);
+            $deSuDespiece = null;
+            if ($entradaCitada === null && preg_match('/ · ENT \d+$/u', $linea['cdetalle'])) {
+                $deSuDespiece = $linea['numero'];
             }
             // Los movimientos ya restan lo despiezado de un albarán guardado: lo que falta es la merma.
             $respuesta['datos'][] = array('cantidad' => $cantidad, 'merma' => $cantidad + $linea['nunidades'], 'enTemporal' => $linea['enTemporal'],
-                'entradaCitada' => $entradaCitada);
+                'entradaCitada' => $entradaCitada, 'deSuDespiece' => $deSuDespiece);
         }
 
         return $respuesta;
+    }
+
+    private function despiecesQueLoDan($idArticulo, $desde, $hasta)
+    {
+        // @ Objetivo
+        // Los despieces de una entrada de los que sale el producto como pieza, en los albaranes y los temporales de
+        // unos días.
+        // @ Devolvemos
+        //      ['datos'] con una clave por despiece, «albaran-<id>-<entrada>» o «temporal-<id>-<entrada>»; o ['error'].
+        $sql = 'SELECT l.idalbpro, l.cdetalle FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro'
+            . " WHERE l.idArticulo = ? AND l.estadoLinea = 'Activo' AND l.nunidades > 0 AND l.cdetalle LIKE '% · ENT %'"
+            . ' AND DATE(c.Fecha) BETWEEN ? AND ?';
+        $albaranes = $this->consultaPreparada($sql, array((int) $idArticulo, $desde, $hasta));
+        $temporales = $this->consultaPreparada('SELECT id, Productos FROM albproltemporales WHERE DATE(Fecha) BETWEEN ? AND ?', array($desde, $hasta));
+        $respuesta = array('datos' => array());
+        if (isset($albaranes['error'])) {
+            $respuesta = $albaranes;
+        } elseif (isset($temporales['error'])) {
+            $respuesta = $temporales;
+        } else {
+            $detalles = array();
+            foreach ($albaranes['datos'] as $linea) {
+                $detalles[] = array('documento' => 'albaran-' . $linea['idalbpro'], 'cdetalle' => (string) $linea['cdetalle']);
+            }
+            foreach ($temporales['datos'] as $temporal) {
+                foreach ($this->lineasActivas($temporal['Productos'], $idArticulo) as $producto) {
+                    if ((float) $producto['nunidades'] > 0) {
+                        $detalles[] = array('documento' => 'temporal-' . $temporal['id'], 'cdetalle' => (string) ($producto['cdetalle'] ?? ''));
+                    }
+                }
+            }
+            foreach ($detalles as $detalle) {
+                if (preg_match('/ · ENT (\d+)$/u', $detalle['cdetalle'], $partes)) {
+                    $respuesta['datos'][$detalle['documento'] . '-' . $partes[1]] = true;
+                }
+            }
+        }
+
+        return $respuesta;
+    }
+
+    private function entradaDeLaLinea($documento, $detalle, $loDan)
+    {
+        // @ Objetivo
+        // La entrada que cita una línea de un producto. Si el producto sale de ese mismo despiece, no es el de una
+        // entrada suya sino el de otro producto, y es como si no citara ninguna.
+        // @ Parametros
+        //      $documento -> 'albaran-<id>' o 'temporal-<id>'.
+        //      $loDan -> los datos de despiecesQueLoDan().
+        // @ Devolvemos
+        //      (int) el número de la entrada, o null.
+        $entrada = null;
+        if (preg_match('/ · ENT (\d+)$/u', $detalle, $partes) && !isset($loDan[$documento . '-' . $partes[1]])) {
+            $entrada = (int) $partes[1];
+        }
+
+        return $entrada;
     }
 
     public function rendimiento($lineas)
@@ -4801,21 +4896,28 @@ class RelacionesAplicacion extends RelacionesModelo
     {
         // @ Objetivo
         // Las entradas que cita alguna línea del producto, en un albarán de proveedor que cuenta para lo
-        // disponible o en un temporal, del periodo: su detalle termina en « · ENT <número>».
+        // disponible o en un temporal, del periodo, si el producto no sale de ese despiece (entradaDeLaLinea()).
         // @ Devolvemos
         //      ['datos'] con los números citados como claves; o ['error'].
         $citadas = array();
-        $sql = 'SELECT l.cdetalle FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro'
+        $sql = 'SELECT l.idalbpro, l.cdetalle FROM albprolinea l JOIN albprot c ON c.id = l.idalbpro'
             . " WHERE l.idArticulo = ? AND l.estadoLinea = 'Activo' AND l.cdetalle LIKE ?"
             . " AND c.estado IN ('Guardado', 'Facturado', 'Exportado', 'Importado', 'Sin Guardar') AND DATE(c.Fecha) BETWEEN ? AND ?";
         $lineas = $this->consultaPreparada($sql, array((int) $idArticulo, '% · ENT %', $desde, $hasta));
         if (isset($lineas['error'])) {
             return $lineas;
         }
-        $detalles = array_column($lineas['datos'], 'cdetalle');
-        $temporales = $this->consultaPreparada('SELECT Productos FROM albproltemporales WHERE DATE(Fecha) BETWEEN ? AND ?', array($desde, $hasta));
+        $temporales = $this->consultaPreparada('SELECT id, Productos FROM albproltemporales WHERE DATE(Fecha) BETWEEN ? AND ?', array($desde, $hasta));
         if (isset($temporales['error'])) {
             return $temporales;
+        }
+        $loDan = $this->despiecesQueLoDan($idArticulo, $desde, $hasta);
+        if (isset($loDan['error'])) {
+            return $loDan;
+        }
+        $entradas = array();
+        foreach ($lineas['datos'] as $linea) {
+            $entradas[] = $this->entradaDeLaLinea('albaran-' . $linea['idalbpro'], (string) $linea['cdetalle'], $loDan['datos']);
         }
         foreach ($temporales['datos'] as $temporal) {
             $productos = json_decode((string) $temporal['Productos'], true);
@@ -4823,14 +4925,14 @@ class RelacionesAplicacion extends RelacionesModelo
                 foreach ($productos as $producto) {
                     if (isset($producto['idArticulo']) && (int) $producto['idArticulo'] === (int) $idArticulo
                         && (!isset($producto['estado']) || strtolower($producto['estado']) === 'activo') && isset($producto['cdetalle'])) {
-                        $detalles[] = (string) $producto['cdetalle'];
+                        $entradas[] = $this->entradaDeLaLinea('temporal-' . $temporal['id'], (string) $producto['cdetalle'], $loDan['datos']);
                     }
                 }
             }
         }
-        foreach ($detalles as $detalle) {
-            if (preg_match('/ · ENT (\d+)$/u', $detalle, $partes)) {
-                $citadas[(int) $partes[1]] = true;
+        foreach ($entradas as $entrada) {
+            if ($entrada !== null) {
+                $citadas[$entrada] = true;
             }
         }
 
